@@ -1,0 +1,13 @@
+{
+  "name": "mednivo-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "pnpm --filter @mednivo/mobile-web dev",
+    "build": "pnpm --filter @mednivo/mobile-web build",
+    "test": "pnpm --filter @mednivo/api test"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.4"
+  }
+}

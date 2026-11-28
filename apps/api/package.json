@@ -1,0 +1,11 @@
+{
+  "name": "@mednivo/api",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test src/*.spec.mjs"
+  },
+  "dependencies": {
+    "@mednivo/types": "workspace:*"
+  }
+}

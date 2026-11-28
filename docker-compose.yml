@@ -1,0 +1,33 @@
+services:
+  mobile-web:
+    build:
+      context: .
+      dockerfile: apps/mobile-web/Dockerfile
+    container_name: mednivo-mobile-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=development
+      - CHOKIDAR_USEPOLLING=true
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    volumes:
+      - .:/app
+      - /app/node_modules
+      - /app/apps/mobile-web/node_modules
+      - /app/apps/api/node_modules
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  api-tests:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: mednivo-api-tests
+    profiles: ["test"]
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
