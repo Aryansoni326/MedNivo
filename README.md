@@ -1,4 +1,4 @@
-# MedNivo — Medicine Near You
+# MedNivo - Medicine Near You
 
 > **Product Built by TechTeros**
 
