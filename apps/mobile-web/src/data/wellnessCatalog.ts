@@ -41,12 +41,18 @@ export const WELLNESS_CATEGORIES: WellnessCategory[] = [
 export interface WellnessProduct {
   id: string;
   name: string;
+  nameHi?: string;
+  nameGu?: string;
   brand: string;
   categoryId: CategoryId;
   categoryName: string;
   medicineSubCategoryId?: string;
   medicineSubCategoryName?: string;
   packSize: string;
+  packSizeHi?: string;
+  packSizeGu?: string;
+  unitsPerPack?: number;
+  dosageForm?: string;
   price: number;
   mrp: number;
   discountPercent: number;
@@ -57,6 +63,8 @@ export interface WellnessProduct {
   providerDistanceText: string;
   images: string[];
   description: string;
+  descriptionHi?: string;
+  descriptionGu?: string;
   rxRequired?: boolean;
   // ML Popularity & Repeat Purchase Signals
   isPopular?: boolean;
@@ -90,10 +98,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_soap_01',
     name: 'Cetaphil Gentle Skin Cleansing Bar',
+    nameHi: 'सेटाफिल जेंटल स्किन क्लींजिंग बार',
+    nameGu: 'સેટાફિલ જેન્ટલ સ્કિન ક્લીન્ઝિંગ બાર',
     brand: 'Cetaphil',
     categoryId: 'personal-care',
     categoryName: 'Personal Care',
     packSize: 'Pack of 3 (127g each)',
+    packSizeHi: '3 का पैक (प्रत्येक 127g)',
+    packSizeGu: '3 નો પેક (દરેક 127g)',
     price: 495,
     mrp: 585,
     discountPercent: 15,
@@ -116,10 +128,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_nutrition_01',
     name: 'Cadbury Bournvita Health Drink Jar',
+    nameHi: 'कैडबरी बोर्नविटा हेल्थ ड्रिंक जार',
+    nameGu: 'કેડબરી બોર્નવિટા હેલ્થ ડ્રિંક જાર',
     brand: 'Bournvita',
     categoryId: 'nutrition',
     categoryName: 'Nutrition',
     packSize: '750g Refill + Jar',
+    packSizeHi: '750g रिफिल + जार',
+    packSizeGu: '750g રિફિલ + જાર',
     price: 335,
     mrp: 380,
     discountPercent: 12,
@@ -142,10 +158,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_beauty_01',
     name: 'DermaGlow Hypoallergenic Makeup Kit',
+    nameHi: 'डर्माग्लो हाइपोएलर्जेनिक मेकअप किट',
+    nameGu: 'ડર્માગ્લો હાઇપોએલર્જેનિક મેકઅપ કિટ',
     brand: 'DermaGlow',
     categoryId: 'beauty-care',
     categoryName: 'Beauty Care',
     packSize: '6-Piece Complete Kit',
+    packSizeHi: '6-पीस पूरा किट',
+    packSizeGu: '6-પીસ સંપૂર્ણ કિટ',
     price: 1199,
     mrp: 1599,
     discountPercent: 25,
@@ -167,10 +187,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_skin_01',
     name: 'La Shield Matte Sunscreen Gel SPF 50',
+    nameHi: 'ला शील्ड मैट सनस्क्रीन जेल SPF 50',
+    nameGu: 'લા શિલ્ડ મેટ સનસ્ક્રીન જેલ SPF 50',
     brand: 'La Shield',
     categoryId: 'skin-care',
     categoryName: 'Skin Care',
     packSize: '60g Tube',
+    packSizeHi: '60g ट्यूब',
+    packSizeGu: '60g ટ્યુબ',
     price: 620,
     mrp: 790,
     discountPercent: 22,
@@ -193,10 +217,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_fitness_01',
     name: 'MuscleBlaze Biozyme Whey Protein',
+    nameHi: 'मसलब्लेज़ बायोज़ाइम व्हे प्रोटीन',
+    nameGu: 'મસલબ્લેઝ બાયોઝાઇમ વ્હે પ્રોટીન',
     brand: 'MuscleBlaze',
     categoryId: 'fitness',
     categoryName: 'Fitness',
     packSize: '1 kg Rich Chocolate',
+    packSizeHi: '1 kg रिच चॉकलेट',
+    packSizeGu: '1 kg રિચ ચોકલેટ',
     price: 2299,
     mrp: 2799,
     discountPercent: 18,
@@ -219,10 +247,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_baby_01',
     name: 'Sebamed Baby Protective Lotion & Wash',
+    nameHi: 'सेबामेड बेबी प्रोटेक्टिव लोशन और वॉश',
+    nameGu: 'સેબામેડ બેબી પ્રોટેક્ટિવ લોશન અને વૉશ',
     brand: 'Sebamed Baby',
     categoryId: 'baby-care',
     categoryName: 'Baby Care',
     packSize: 'Combo 200ml + 200ml',
+    packSizeHi: 'कॉम्बो 200ml + 200ml',
+    packSizeGu: 'કોમ્બો 200ml + 200ml',
     price: 890,
     mrp: 1050,
     discountPercent: 15,
@@ -244,10 +276,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_ayurveda_01',
     name: 'Dabur Chyawanprash Awaleha Immunity',
+    nameHi: 'डाबर च्यवनप्राश अवलेह इम्यूनिटी',
+    nameGu: 'ડાબર ચ્યવનપ્રાશ અવલેહ ઇમ્યુનિટી',
     brand: 'Dabur',
     categoryId: 'ayurveda',
     categoryName: 'Ayurveda',
     packSize: '950g Family Jar',
+    packSizeHi: '950g फैमिली जार',
+    packSizeGu: '950g ફેમિલી જાર',
     price: 365,
     mrp: 425,
     discountPercent: 14,
@@ -270,10 +306,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_hair_01',
     name: 'Minimalist Hair Growth Actives Serum',
+    nameHi: 'मिनिमलिस्ट हेयर ग्रोथ एक्टिव्स सीरम',
+    nameGu: 'મિનિમલિસ્ટ હેર ગ્રોથ એક્ટિવ્સ સીરમ',
     brand: 'Minimalist',
     categoryId: 'hair-care',
     categoryName: 'Hair Care',
     packSize: '30ml Dropper Bottle',
+    packSizeHi: '30ml ड्रॉपर बोतल',
+    packSizeGu: '30ml ડ્રોપર બોટલ',
     price: 759,
     mrp: 799,
     discountPercent: 5,
@@ -295,10 +335,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_healthcare_01',
     name: 'Accu-Chek Active Blood Glucometer Kit',
+    nameHi: 'एक्यू-चेक एक्टिव ब्लड ग्लूकोमीटर किट',
+    nameGu: 'એક્યુ-ચેક એક્ટિવ બ્લડ ગ્લુકોમીટર કિટ',
     brand: 'Accu-Chek',
     categoryId: 'healthcare',
     categoryName: 'Healthcare',
     packSize: 'Device + 10 Strips',
+    packSizeHi: 'डिवाइस + 10 स्ट्रिप्स',
+    packSizeGu: 'ડિવાઇસ + 10 સ્ટ્રિપ્સ',
     price: 1099,
     mrp: 1399,
     discountPercent: 21,
@@ -321,10 +365,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_mens_01',
     name: 'Beardo Activated Charcoal Face & Beard Kit',
+    nameHi: 'बियर्डो चारकोल फेस और बियर्ड किट',
+    nameGu: 'બિયર્ડો ચારકોલ ફેસ અને બિયર્ડ કિટ',
     brand: 'Beardo',
     categoryId: 'mens-care',
     categoryName: "Men's Care",
     packSize: '3-in-1 Grooming Pack',
+    packSizeHi: '3-इन-1 ग्रूमिंग पैक',
+    packSizeGu: '3-ઇન-1 ગ્રૂમિંગ પેક',
     price: 549,
     mrp: 750,
     discountPercent: 27,
@@ -346,10 +394,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_womens_01',
     name: 'Sirona Herbal Menstrual Pain Relief & Hygiene Kit',
+    nameHi: 'सिरोना हर्बल पीरियड पेन रिलीफ किट',
+    nameGu: 'સિરોના હર્બલ પીરિયડ પેઇન રિલીફ કિટ',
     brand: 'Sirona',
     categoryId: 'womens-care',
     categoryName: "Women's Care",
     packSize: 'Heat Patches + Wash',
+    packSizeHi: 'हीट पैच + वॉश',
+    packSizeGu: 'હીટ પેચ + વૉશ',
     price: 449,
     mrp: 540,
     discountPercent: 17,
@@ -371,10 +423,14 @@ export const WELLNESS_PRODUCTS: WellnessProduct[] = [
   {
     id: 'wp_soap_02',
     name: 'Dettol Original Germ Protection Bathing Soap',
+    nameHi: 'डेटॉल ओरिजिनल कीटाणु सुरक्षा साबुन',
+    nameGu: 'ડેટોલ ઓરિજિનલ જર્મ પ્રોટેક્શન સાબુ',
     brand: 'Dettol',
     categoryId: 'personal-care',
     categoryName: 'Personal Care',
     packSize: 'Pack of 5 (125g each)',
+    packSizeHi: '5 का पैक (प्रत्येक 125g)',
+    packSizeGu: '5 નો પેક (દરેક 125g)',
     price: 235,
     mrp: 275,
     discountPercent: 15,
@@ -494,17 +550,63 @@ function mapTherapeuticToSubCategory(therapeuticCategory: string): { id: string;
 }
 
 // Map ALL medicines from MEDICINE_CATALOGUE into WellnessProduct format with Medicine Sub-Categories
+// Pack size translations for medicines
+const PACK_SIZE_HI: Record<string, string> = {
+  'TABLET': 'गोलियों की पट्टी',
+  'CAPSULE': 'कैप्सूल की पट्टी',
+  'SYRUP': 'बोतल',
+  'INJECTION': 'इंजेक्शन',
+  'CREAM': 'ट्यूब',
+  'INHALER': 'इनहेलर',
+  'DROPS': 'बूंदें',
+  'SUSPENSION': 'सस्पेंशन',
+  'SPRAY': 'स्प्रे',
+  'GEL': 'जेल',
+  'OINTMENT': 'मलहम',
+  'POWDER': 'पाउडर',
+};
+const PACK_SIZE_GU: Record<string, string> = {
+  'TABLET': 'ગોળીઓની પટ્ટી',
+  'CAPSULE': 'કેપ્સ્યુલની પટ્ટી',
+  'SYRUP': 'બોટલ',
+  'INJECTION': 'ઇન્જેક્શન',
+  'CREAM': 'ટ્યુબ',
+  'INHALER': 'ઇન્હેલર',
+  'DROPS': 'ટીપાં',
+  'SUSPENSION': 'સસ્પેન્શન',
+  'SPRAY': 'સ્પ્રે',
+  'GEL': 'જેલ',
+  'OINTMENT': 'મલમ',
+  'POWDER': 'પાઉડર',
+};
+
+function translatePackSize(packSize: string, dosageForm: string, unitsPerPack: number, langMap: Record<string, string>): string {
+  const formTranslation = langMap[dosageForm] || packSize;
+  if (unitsPerPack > 0) {
+    return `${unitsPerPack} ${formTranslation}`;
+  }
+  return formTranslation;
+}
+
 export const MEDICINE_AS_PRODUCTS: WellnessProduct[] = MEDICINE_CATALOGUE.map((med, idx) => {
   const subCat = mapTherapeuticToSubCategory(med.therapeuticCategory);
+  const nameHi = med.brandNameHi ? `${med.brandNameHi} (${med.strength})` : undefined;
+  const nameGu = med.brandNameGu ? `${med.brandNameGu} (${med.strength})` : undefined;
   return {
     id: med.id,
     name: `${med.brandName} (${med.strength})`,
+    nameHi,
+    nameGu,
     brand: med.manufacturer,
-    categoryId: 'medicine',
+    categoryId: 'medicine' as CategoryId,
     categoryName: 'Medicine',
     medicineSubCategoryId: subCat.id,
     medicineSubCategoryName: subCat.name,
     packSize: med.packSize,
+    packSizeHi: translatePackSize(med.packSize, med.dosageForm, med.unitsPerPack, PACK_SIZE_HI),
+    packSizeGu: translatePackSize(med.packSize, med.dosageForm, med.unitsPerPack, PACK_SIZE_GU),
+    unitsPerPack: med.unitsPerPack,
+    dosageForm: med.dosageForm,
     price: med.discountedPrice || Math.round(med.mrp * 0.88),
     mrp: med.mrp,
     discountPercent: med.discountedPrice ? Math.round(((med.mrp - med.discountedPrice) / med.mrp) * 100) : 12,
@@ -530,6 +632,97 @@ export const MEDICINE_AS_PRODUCTS: WellnessProduct[] = MEDICINE_CATALOGUE.map((m
     mlTrendBadge: idx < 3 ? '💊 Frequently Reordered' : undefined,
   };
 });
+
+export function getLocalizedProduct(prod: WellnessProduct, langCode: string = 'en') {
+  const isHi = langCode === 'hi';
+  const isGu = langCode === 'gu';
+  return {
+    name: (isGu && prod.nameGu) || (isHi && prod.nameHi) || prod.name,
+    packSize: (isGu && prod.packSizeGu) || (isHi && prod.packSizeHi) || prod.packSize,
+    description: (isGu && prod.descriptionGu) || (isHi && prod.descriptionHi) || prod.description,
+    isNativeLocalized: (isGu && Boolean(prod.nameGu)) || (isHi && Boolean(prod.nameHi)),
+  };
+}
+
+export function supportsUnitPurchase(prod: WellnessProduct): boolean {
+  return Boolean(prod.unitsPerPack && prod.unitsPerPack > 1);
+}
+
+export function getEffectiveUnitPricing(
+  prod: WellnessProduct,
+  mode: 'pack' | 'unit' = 'pack'
+): { price: number; mrp: number; label: string } {
+  const units = prod.unitsPerPack && prod.unitsPerPack > 1 ? prod.unitsPerPack : 1;
+  if (mode === 'unit' && units > 1) {
+    const unitLabel =
+      prod.dosageForm === 'CAPSULE' ? 'capsule' : prod.dosageForm === 'TABLET' ? 'tablet' : 'unit';
+    return {
+      price: Number((prod.price / units).toFixed(2)),
+      mrp: Number((prod.mrp / units).toFixed(2)),
+      label: unitLabel,
+    };
+  }
+  return {
+    price: prod.price,
+    mrp: prod.mrp,
+    label: units > 1 ? `strip (${units})` : 'pack',
+  };
+}
+
+export function calculateFulfillmentCharges(
+  subtotal: number,
+  fulfillmentMode: 'delivery' | 'pickup'
+): {
+  deliveryFee: number;
+  platformFee: number;
+  loyaltyCoinsEarned: number;
+  gstIncluded: number;
+  freeDeliveryThreshold: number;
+  amountNeededForFreeDelivery: number;
+  grandTotal: number;
+  isFreeDelivery: boolean;
+} {
+  const freeDeliveryThreshold = 99;
+  if (subtotal <= 0) {
+    return {
+      deliveryFee: 0,
+      platformFee: 0,
+      loyaltyCoinsEarned: 0,
+      gstIncluded: 0,
+      freeDeliveryThreshold,
+      amountNeededForFreeDelivery: freeDeliveryThreshold,
+      grandTotal: 0,
+      isFreeDelivery: true,
+    };
+  }
+
+  // Transparent tiny platform care & pharmacist QC fee (2% capped between Rs 2 and Rs 5) so MedNivo earns sustainably
+  const platformFee = Math.min(5, Math.max(2, Math.round(subtotal * 0.02)));
+  // Reward customer loyalty with Care Coins (~2% value redeemable on next order)
+  const loyaltyCoinsEarned = Math.max(1, Math.round(subtotal * 0.02));
+  const gstIncluded = Number(((subtotal * 0.05) / 1.05).toFixed(2));
+
+  let deliveryFee = 0;
+  let isFreeDelivery = true;
+  let amountNeededForFreeDelivery = 0;
+
+  if (fulfillmentMode === 'delivery' && subtotal < freeDeliveryThreshold) {
+    deliveryFee = subtotal < 50 ? 22 : 15;
+    isFreeDelivery = false;
+    amountNeededForFreeDelivery = Number((freeDeliveryThreshold - subtotal).toFixed(2));
+  }
+
+  return {
+    deliveryFee,
+    platformFee,
+    loyaltyCoinsEarned,
+    gstIncluded,
+    freeDeliveryThreshold,
+    amountNeededForFreeDelivery,
+    grandTotal: Number((subtotal + platformFee + deliveryFee).toFixed(2)),
+    isFreeDelivery,
+  };
+}
 
 export const ALL_CATALOG_PRODUCTS: WellnessProduct[] = [
   ...WELLNESS_PRODUCTS.map(p => {

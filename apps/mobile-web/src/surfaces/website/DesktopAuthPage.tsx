@@ -77,11 +77,12 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
           <span>Back to Home</span>
         </button>
 
-        <div className="flex items-center space-x-2">
-          <div className="w-8 h-8 rounded-xl bg-purple-600 dark:bg-purple-500 text-white dark:text-slate-950 flex items-center justify-center font-black text-sm">
-            M
-          </div>
-          <span className="text-base font-black">MedNivo</span>
+        <div className="inline-flex items-center px-3 py-1 rounded-xl bg-white/95">
+          <img
+            src="/mednivo-logo.png"
+            alt="MedNivo - Medicine Near You"
+            className="h-9 w-auto object-contain select-none"
+          />
         </div>
 
         <button

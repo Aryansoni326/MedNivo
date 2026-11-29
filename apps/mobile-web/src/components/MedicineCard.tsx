@@ -1,21 +1,17 @@
 import React from 'react';
 import { MedicineProduct } from '@mednivo/types';
 import { MedicineVisual } from './MedicineVisual';
-import { ShieldCheck, AlertCircle, ChevronRight, Scale, Check, Clock } from 'lucide-react';
+import { ShieldCheck, AlertCircle, ChevronRight, Check, Clock } from 'lucide-react';
 
 interface MedicineCardProps {
   medicine: MedicineProduct;
   onSelect: (med: MedicineProduct) => void;
-  onToggleCompare?: (med: MedicineProduct) => void;
-  isCompared?: boolean;
   lang?: 'en' | 'hi' | 'gu';
 }
 
 export const MedicineCard: React.FC<MedicineCardProps> = ({
   medicine,
   onSelect,
-  onToggleCompare,
-  isCompared = false,
   lang = 'en',
 }) => {
   const brandName = lang === 'gu' && medicine.brandNameGu ? medicine.brandNameGu : lang === 'hi' && medicine.brandNameHi ? medicine.brandNameHi : medicine.brandName;
@@ -24,11 +20,7 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
   const unitPrice = Math.round(((medicine.discountedPrice || medicine.mrp) / Math.max(1, medicine.unitsPerPack)) * 100) / 100;
 
   return (
-    <div className={`p-4 rounded-3xl border transition-all duration-200 bg-white dark:bg-[#120F1D] shadow-xs hover:shadow-md ${
-      isCompared
-        ? 'border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/50 dark:bg-purple-950/30'
-        : 'border-purple-100 dark:border-[#27203D] hover:border-purple-300 dark:hover:border-purple-500/40'
-    }`}>
+    <div className="p-4 rounded-3xl border transition-all duration-200 bg-white dark:bg-[#120F1D] shadow-xs hover:shadow-md border-purple-100 dark:border-[#27203D] hover:border-purple-300 dark:hover:border-purple-500/40">
       {/* Top Meta Badges Bar */}
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
@@ -112,21 +104,6 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
 
         {/* Action Controls */}
         <div className="flex items-center space-x-2">
-          {onToggleCompare && (
-            <button
-              onClick={() => onToggleCompare(medicine)}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center space-x-1 transition ${
-                isCompared
-                  ? 'bg-brand text-white shadow-xs'
-                  : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title="Add to Comparison Drawer"
-            >
-              <Scale className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">{isCompared ? 'Compared' : 'Compare'}</span>
-            </button>
-          )}
-
           <button
             onClick={() => onSelect(medicine)}
             className="px-3 py-1.5 rounded-lg bg-brand/10 dark:bg-brand/20 hover:bg-brand hover:text-white text-brand dark:text-emerald-300 text-xs font-bold transition flex items-center space-x-1"

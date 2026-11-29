@@ -11,6 +11,7 @@ import { ReservationTimeline } from '../../components/reservation/ReservationTim
 import { CountdownRing } from '../../components/reservation/CountdownRing';
 import { QrScreen } from '../../components/reservation/QrScreen';
 import { colors, radii, shadows } from '../../../../../design-system/tokens';
+import { ArrowLeft } from 'lucide-react';
 
 interface ReservationFlowPageProps {
   initialMedicineId?: string;
@@ -221,9 +222,10 @@ export const ReservationFlowPage: React.FC<ReservationFlowPageProps> = ({
             <button
               type="button"
               onClick={onNavigatePharmacies || onNavigateHome}
-              className="px-2.5 py-1.5 rounded-xl bg-purple-50 dark:bg-[#120F1D] border border-purple-200 dark:border-[#2E254B] text-purple-700 dark:text-purple-300 text-[11px] font-bold shrink-0"
+              aria-label="Go back"
+              className="w-9 h-9 rounded-2xl bg-purple-50 border border-purple-200 text-purple-700 flex items-center justify-center hover:bg-purple-100 transition shrink-0 cursor-pointer"
             >
-              ← Back
+              <ArrowLeft className="w-4 h-4" />
             </button>
             <div className="min-w-0">
               <h1 className="text-sm font-black text-slate-900 dark:text-white truncate">

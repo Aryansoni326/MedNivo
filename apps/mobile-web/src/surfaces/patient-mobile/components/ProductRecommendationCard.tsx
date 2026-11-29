@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Heart, Star, ShoppingCart, Zap, Store } from 'lucide-react';
-import { WellnessProduct } from '../../../data/wellnessCatalog';
+import { WellnessProduct, getLocalizedProduct } from '../../../data/wellnessCatalog';
 
 interface ProductRecommendationCardProps {
+  langCode?: string;
   product: WellnessProduct;
   isWishlisted: boolean;
   onToggleWishlist: (product: WellnessProduct) => void;
@@ -12,6 +13,7 @@ interface ProductRecommendationCardProps {
 }
 
 export const ProductRecommendationCard: React.FC<ProductRecommendationCardProps> = ({
+  langCode = 'en',
   product,
   isWishlisted,
   onToggleWishlist,
@@ -20,6 +22,7 @@ export const ProductRecommendationCard: React.FC<ProductRecommendationCardProps>
   compact = false,
 }) => {
   const [slideIdx, setSlideIdx] = useState(0);
+  const loc = getLocalizedProduct(product, langCode);
 
   // Auto-slide product photos every 3 seconds
   useEffect(() => {
@@ -119,8 +122,11 @@ export const ProductRecommendationCard: React.FC<ProductRecommendationCardProps>
           </div>
 
           {/* Product Name */}
-          <h4 className={`${compact ? 'text-[11px]' : 'text-xs'} font-extrabold text-slate-900 dark:text-white line-clamp-2 leading-tight`}>
-            {product.name}
+          <h4
+            data-no-translate={loc.isNativeLocalized ? 'true' : undefined}
+            className={`${compact ? 'text-[11px]' : 'text-xs'} font-extrabold text-slate-900 dark:text-white line-clamp-2 leading-tight`}
+          >
+            {loc.name}
           </h4>
 
           {/* Provider Pharmacy */}

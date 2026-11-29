@@ -208,26 +208,28 @@ export class OrderPaymentService {
   /**
    * Transparent Price Calculator (Zero Dark Patterns)
    */
-  public calculatePriceBreakdown(items: { unitPrice: number; mrp: number; quantity: number }[], speed: DeliverySpeed): PriceBreakdown {
-    const itemsTotalMrp = items.reduce((acc, i) => acc + (i.mrp * i.quantity), 0);
-    const itemsSubtotal = items.reduce((acc, i) => acc + (i.unitPrice * i.quantity), 0);
-    const itemsDiscount = Math.max(0, itemsTotalMrp - itemsSubtotal);
+  public calculatePriceBreakdown(
+    items: { unitPrice: number; mrp: number; quantity: number }[],
+    _speed: DeliverySpeed,
+    fulfillmentMode: 'delivery' | 'pickup' = 'delivery'
+  ): PriceBreakdown {
+    const itemsTotalMrp = Number(items.reduce((acc, i) => acc + (i.mrp * i.quantity), 0).toFixed(2));
+    const itemsSubtotal = Number(items.reduce((acc, i) => acc + (i.unitPrice * i.quantity), 0).toFixed(2));
+    const itemsDiscount = Math.max(0, Number((itemsTotalMrp - itemsSubtotal).toFixed(2)));
 
-    // Delivery fee rule: Free above ₹400 for standard, ₹35 for express 45m cold-chain
+    // Store Pickup is always free (Rs 0) for any order value.
+    // Home Delivery is FREE at Rs 99+; orders under Rs 99 carry a modest tiered fee (Rs 22 under Rs 50, Rs 15 for Rs 50-98) so pharmacies stay profitable.
     let deliveryFee = 0;
-    if (speed === 'EXPRESS_45MIN') {
-      deliveryFee = itemsSubtotal >= 400 ? 0 : 35;
-    } else {
-      deliveryFee = itemsSubtotal >= 300 ? 0 : 25;
+    if (fulfillmentMode === 'delivery' && itemsSubtotal > 0 && itemsSubtotal < 99) {
+      deliveryFee = itemsSubtotal < 50 ? 22 : 15;
     }
 
-    // Cold-chain packaging: 0 extra hidden charge (complimentary safety assurance)
-    const coldChainPackagingFee = 0;
-
-    // GST Form 20 tax is already inclusive in MRP/UnitPrice per DPCO / Indian pharmacy statutory regulations
+    // Transparent MedNivo Care & Cold-Chain Verification Fee (Rs 2 - Rs 5)
+    const coldChainPackagingFee =
+      itemsSubtotal > 0 ? Math.min(5, Math.max(2, Math.round(itemsSubtotal * 0.02))) : 0;
     const gstTaxes = parseFloat(((itemsSubtotal * 0.05) / 1.05).toFixed(2));
-    const totalPayable = itemsSubtotal + deliveryFee + coldChainPackagingFee;
-    const savingsTotal = itemsDiscount + (deliveryFee === 0 ? 35 : 0);
+    const totalPayable = Number((itemsSubtotal + deliveryFee + coldChainPackagingFee).toFixed(2));
+    const savingsTotal = Number((itemsDiscount + (deliveryFee === 0 ? 22 : 0)).toFixed(2));
 
     return {
       itemsTotalMrp,

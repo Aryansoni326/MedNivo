@@ -1,36 +1,83 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Receipt,
   ArrowLeft,
-  Calendar,
   Store,
-  FileText,
   Download,
   RotateCcw,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   MapPin,
-  ExternalLink
+  Clock,
+  ShoppingBag,
+  Heart,
+  ShoppingCart,
 } from 'lucide-react';
 import { TranslationKeys } from '@mednivo/i18n';
 import { OrderHistoryItem } from '@mednivo/types';
 import { supportService } from '../../../../api/src/support.service';
+import {
+  MobileHistoryScreen,
+  MobileMedicineRequest,
+} from '../../surfaces/patient-mobile/screens/MobileHistoryScreen';
+import {
+  WishlistView,
+  CartView,
+  CartItemEntry,
+} from '../../surfaces/patient-mobile/screens/WishlistAndCartViews';
+import { WellnessProduct } from '../../data/wellnessCatalog';
 
 interface OrderHistoryScreenProps {
   onBack: () => void;
   onReReserve?: (medicineName: string) => void;
+  requests?: MobileMedicineRequest[];
+  onCreateNewRequest?: () => void;
+  initialTab?: 'orders' | 'history' | 'wishlist' | 'cart';
+  langCode?: string;
+  wishlistIds?: string[];
+  cartItems?: CartItemEntry[];
+  fulfillmentMode?: 'delivery' | 'pickup';
+  onChangeFulfillmentMode?: (mode: 'delivery' | 'pickup') => void;
+  onToggleWishlist?: (product: WellnessProduct) => void;
+  onAddToCart?: (product: WellnessProduct, quantity?: number, purchaseMode?: 'pack' | 'unit') => void;
+  onBuyNow?: (product: WellnessProduct, quantity?: number, purchaseMode?: 'pack' | 'unit') => void;
+  onUpdateCartQuantity?: (productId: string, delta: number) => void;
+  onChangePurchaseMode?: (productId: string, mode: 'pack' | 'unit') => void;
+  onRemoveCartItem?: (productId: string) => void;
+  onProceedToCheckout?: () => void;
   t: TranslationKeys;
 }
 
 export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   onBack,
   onReReserve,
-  t,
+  requests = [],
+  onCreateNewRequest,
+  initialTab = 'orders',
+  langCode = 'en',
+  wishlistIds = [],
+  cartItems = [],
+  fulfillmentMode = 'delivery',
+  onChangeFulfillmentMode,
+  onToggleWishlist,
+  onAddToCart,
+  onBuyNow,
+  onUpdateCartQuantity,
+  onChangePurchaseMode,
+  onRemoveCartItem,
+  onProceedToCheckout,
+  t: _t,
 }) => {
+  const [activeSubTab, setActiveSubTab] = useState<'orders' | 'history' | 'wishlist' | 'cart'>(initialTab);
   const [orders] = useState<OrderHistoryItem[]>(() => supportService.getOrderHistory('default'));
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>('ord-101');
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
+  const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  useEffect(() => {
+    setActiveSubTab(initialTab);
+  }, [initialTab]);
 
   const toggleExpand = (id: string) => {
     setExpandedOrderId(prev => (prev === id ? null : id));
@@ -44,35 +91,129 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-[#FAF8FF] dark:bg-[#07060B] text-slate-900 dark:text-white overflow-y-auto">
+    <div className="flex-1 flex flex-col bg-[#FAF8FF] text-slate-900 overflow-y-auto">
       {/* Top Header */}
-      <div className="sticky top-0 z-20 px-4 py-3 bg-white/95 dark:bg-[#0D0B14]/95 backdrop-blur-md border-b border-purple-100 dark:border-[#27203D] flex items-center justify-between">
+      <div className="sticky top-0 z-20 px-4 py-3 bg-white/95 backdrop-blur-md border-b border-purple-100 flex items-center justify-between">
         <div className="flex items-center space-x-3">
           <button
+            type="button"
             onClick={onBack}
-            aria-label="Back to home"
-            className="w-9 h-9 rounded-2xl flex items-center justify-center bg-purple-50 dark:bg-[#120F1D] border border-purple-200 dark:border-[#2E254B] text-purple-600 dark:text-purple-300 transition shrink-0"
+            aria-label="Back"
+            className="w-9 h-9 rounded-2xl flex items-center justify-center bg-purple-50 border border-purple-200 text-purple-600 hover:bg-purple-100 transition shrink-0 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
-            <h1 className="text-sm font-black text-slate-900 dark:text-white flex items-center space-x-2">
-              <span>Order History &amp; Invoices</span>
-              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300">
+            <h1 className="text-sm font-black text-slate-900 flex items-center space-x-2">
+              <span>Orders &amp; History</span>
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-purple-100 text-purple-700">
                 {orders.length} ORDERS
               </span>
             </h1>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400">
-              Verified pharmacy receipts &amp; Schedule H1 records
+            <p className="text-[10px] text-slate-500">
+              Verified orders, invoices &amp; medicine request history
             </p>
           </div>
         </div>
       </div>
 
+      {/* Sub-Tabs Inside Orders: Separate [Wishlist | Cart] row on top + [Orders | History] row below */}
+      <div className="px-4 pt-3 space-y-2.5">
+        {/* Top Bar: Wishlist | Cart */}
+        <div className="p-1 rounded-2xl bg-white border border-purple-100 grid grid-cols-2 gap-1.5 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('wishlist')}
+            className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+              activeSubTab === 'wishlist'
+                ? 'bg-purple-600 text-white shadow-xs'
+                : 'text-slate-700 hover:bg-purple-50'
+            }`}
+          >
+            <Heart className="w-3.5 h-3.5 shrink-0" />
+            <span>Wishlist ({wishlistIds.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('cart')}
+            className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+              activeSubTab === 'cart'
+                ? 'bg-purple-600 text-white shadow-xs'
+                : 'text-slate-700 hover:bg-purple-50'
+            }`}
+          >
+            <ShoppingCart className="w-3.5 h-3.5 shrink-0" />
+            <span>Cart ({totalCartCount})</span>
+          </button>
+        </div>
+
+        {/* Bottom Bar: Orders | History */}
+        <div className="p-1 rounded-2xl bg-white border border-purple-100 grid grid-cols-2 gap-1.5 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('orders')}
+            className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+              activeSubTab === 'orders'
+                ? 'bg-purple-600 text-white shadow-xs'
+                : 'text-slate-700 hover:bg-purple-50'
+            }`}
+          >
+            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+            <span>Orders ({orders.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('history')}
+            className={`py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+              activeSubTab === 'history'
+                ? 'bg-purple-600 text-white shadow-xs'
+                : 'text-slate-700 hover:bg-purple-50'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5 shrink-0" />
+            <span>History ({requests.length})</span>
+          </button>
+        </div>
+      </div>
+
+      {activeSubTab === 'history' ? (
+        <MobileHistoryScreen
+          requests={requests}
+          onCreateNewRequest={onCreateNewRequest || onBack}
+          embedded
+        />
+      ) : activeSubTab === 'wishlist' ? (
+        <WishlistView
+          langCode={langCode}
+          wishlistIds={wishlistIds}
+          cartCount={totalCartCount}
+          onBack={onBack}
+          onOpenCart={() => setActiveSubTab('cart')}
+          onToggleWishlist={onToggleWishlist || (() => {})}
+          onAddToCart={onAddToCart || (() => {})}
+          onBuyNow={onBuyNow || (() => setActiveSubTab('cart'))}
+          embedded
+        />
+      ) : activeSubTab === 'cart' ? (
+        <CartView
+          langCode={langCode}
+          cartItems={cartItems}
+          fulfillmentMode={fulfillmentMode}
+          onChangeFulfillmentMode={onChangeFulfillmentMode}
+          onBack={onBack}
+          onOpenWishlist={() => setActiveSubTab('wishlist')}
+          onUpdateQuantity={onUpdateCartQuantity || (() => {})}
+          onChangePurchaseMode={onChangePurchaseMode}
+          onRemoveItem={onRemoveCartItem || (() => {})}
+          onProceedToCheckout={onProceedToCheckout || (() => {})}
+          embedded
+        />
+      ) : (
+        <>
       {/* Download Alert Notification */}
       {downloadNotice && (
-        <div className="mx-4 mt-3 p-3 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center space-x-2">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
+        <div className="mx-4 mt-3 p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center space-x-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
           <span>{downloadNotice}</span>
         </div>
       )}
@@ -217,6 +358,8 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
           })
         )}
       </div>
+        </>
+      )}
     </div>
   );
 };

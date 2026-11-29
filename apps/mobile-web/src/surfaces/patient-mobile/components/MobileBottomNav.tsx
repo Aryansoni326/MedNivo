@@ -1,60 +1,121 @@
 import React from 'react';
-import { Home, Heart, Package, Search, ShoppingCart } from 'lucide-react';
+import { Home, MapPin, ShoppingBag, Mic, ClipboardList } from 'lucide-react';
 
-export type BottomNavTab = 'home' | 'wishlist' | 'orders' | 'search' | 'cart';
+export type BottomNavTab = 'home' | 'all-pharmacies' | 'my-orders' | 'orders' | 'request';
 
 interface MobileBottomNavProps {
   activeTab: BottomNavTab | string;
   onSelectTab: (tab: BottomNavTab) => void;
-  wishlistCount: number;
-  cartCount: number;
+  onOpenVoiceSearch: () => void;
+  isVoiceOpen?: boolean;
+  pendingRequestCount?: number;
+  ordersCount?: number;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   activeTab,
   onSelectTab,
-  wishlistCount,
-  cartCount,
+  onOpenVoiceSearch,
+  isVoiceOpen = false,
+  pendingRequestCount = 0,
+  ordersCount = 0,
 }) => {
-  const tabs: Array<{ id: BottomNavTab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { id: 'home', label: 'Home', icon: <Home className="w-5 h-5" /> },
-    { id: 'wishlist', label: 'Wishlist', icon: <Heart className="w-5 h-5" />, badge: wishlistCount },
-    { id: 'orders', label: 'Orders', icon: <Package className="w-5 h-5" /> },
-    { id: 'search', label: 'Search Meds', icon: <Search className="w-5 h-5" /> },
-    { id: 'cart', label: 'Your Cart', icon: <ShoppingCart className="w-5 h-5" />, badge: cartCount },
-  ];
+  const isOrdersActive = activeTab === 'my-orders' || activeTab === 'orders';
 
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="sticky bottom-0 z-30 w-full bg-white/95 dark:bg-[#07060B]/95 backdrop-blur-lg border-t border-purple-100 dark:border-[#27203D] px-2 py-1.5 flex items-center justify-around"
+      className="sticky bottom-0 z-30 w-full bg-white/95 backdrop-blur-lg border-t border-purple-100 px-1.5 py-1.5 grid grid-cols-5 items-end"
     >
-      {tabs.map(tab => {
-        const isActive = activeTab === tab.id;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => onSelectTab(tab.id)}
-            aria-label={tab.label}
-            className={`relative flex flex-col items-center justify-center py-1.5 px-2.5 rounded-2xl min-w-[58px] transition-all ${
-              isActive
-                ? 'text-purple-700 dark:text-purple-300 bg-purple-100/80 dark:bg-purple-950/60 font-extrabold'
-                : 'text-slate-500 dark:text-slate-400 hover:text-purple-600 dark:hover:text-purple-300 font-medium'
-            }`}
-          >
-            <div className="relative">
-              {tab.icon}
-              {tab.badge !== undefined && tab.badge > 0 && (
-                <span className="absolute -top-1.5 -right-2 min-w-[16px] h-[16px] px-1 rounded-full bg-purple-600 dark:bg-purple-400 text-white dark:text-slate-950 text-[9px] font-black flex items-center justify-center">
-                  {tab.badge}
-                </span>
-              )}
-            </div>
-            <span className="text-[10px] mt-0.5 leading-none">{tab.label}</span>
-          </button>
-        );
-      })}
+      {/* 1. Home */}
+      <button
+        type="button"
+        onClick={() => onSelectTab('home')}
+        aria-label="Home"
+        className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all cursor-pointer ${
+          activeTab === 'home'
+            ? 'text-purple-700 font-extrabold'
+            : 'text-slate-400 hover:text-purple-600 font-semibold'
+        }`}
+      >
+        <Home className="w-5 h-5" />
+        <span className="text-[11px] mt-0.5 leading-none">Home</span>
+      </button>
+
+      {/* 2. Nearby */}
+      <button
+        type="button"
+        onClick={() => onSelectTab('all-pharmacies')}
+        aria-label="Nearby"
+        className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all cursor-pointer ${
+          activeTab === 'all-pharmacies' || activeTab === 'pharmacy-store'
+            ? 'text-purple-700 font-extrabold'
+            : 'text-slate-400 hover:text-purple-600 font-semibold'
+        }`}
+      >
+        <MapPin className="w-5 h-5" />
+        <span className="text-[11px] mt-0.5 leading-none">Nearby</span>
+      </button>
+
+      {/* 3. Orders (Center - includes Orders & History tabs inside) */}
+      <button
+        type="button"
+        onClick={() => onSelectTab('my-orders')}
+        aria-label="Orders"
+        className="relative flex flex-col items-center justify-center pb-1 pt-0.5 transition-all cursor-pointer group"
+      >
+        <div
+          className={`relative -mt-4 w-11 h-11 rounded-2xl flex items-center justify-center shadow-md transition-all ${
+            isOrdersActive
+              ? 'bg-purple-700 text-white shadow-purple-500/40 scale-105'
+              : 'bg-purple-600 text-white shadow-purple-500/25 group-hover:bg-purple-700'
+          }`}
+        >
+          <ShoppingBag className="w-5 h-5" />
+          {(ordersCount + pendingRequestCount) > 0 && (
+            <span className="absolute -top-1 -right-1 min-w-[16px] h-[16px] px-1 rounded-full bg-emerald-500 text-white text-[9px] font-black flex items-center justify-center border border-white">
+              {ordersCount + pendingRequestCount}
+            </span>
+          )}
+        </div>
+        <span
+          className={`text-[11px] mt-1 leading-none ${
+            isOrdersActive ? 'text-purple-700 font-black' : 'text-purple-600 font-bold'
+          }`}
+        >
+          Orders
+        </span>
+      </button>
+
+      {/* 4. Voice Mic (Direct Voice Access in bottom bar) */}
+      <button
+        type="button"
+        onClick={onOpenVoiceSearch}
+        aria-label="Voice"
+        className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all cursor-pointer ${
+          isVoiceOpen
+            ? 'text-purple-700 font-extrabold'
+            : 'text-slate-500 hover:text-purple-600 font-semibold'
+        }`}
+      >
+        <Mic className="w-5 h-5 text-purple-600" />
+        <span className="text-[11px] mt-0.5 leading-none">Voice</span>
+      </button>
+
+      {/* 5. Request */}
+      <button
+        type="button"
+        onClick={() => onSelectTab('request')}
+        aria-label="Request"
+        className={`relative flex flex-col items-center justify-center py-1.5 px-1 rounded-2xl transition-all cursor-pointer ${
+          activeTab === 'request'
+            ? 'text-purple-700 font-extrabold'
+            : 'text-slate-400 hover:text-purple-600 font-semibold'
+        }`}
+      >
+        <ClipboardList className="w-5 h-5" />
+        <span className="text-[11px] mt-0.5 leading-none">Request</span>
+      </button>
     </nav>
   );
 };

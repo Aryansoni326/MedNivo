@@ -10,7 +10,7 @@ interface PharmacyCardProps {
   isInComparison?: boolean;
   onSelect: (stock: EvaluatedPharmacyStock) => void;
   onToggleFavourite: (branchId: string) => void;
-  onToggleCompare: (branchId: string) => void;
+  onToggleCompare?: (branchId: string) => void;
   onViewDetails: (stock: EvaluatedPharmacyStock) => void;
   onReserve: (stock: EvaluatedPharmacyStock) => void;
   onRequestConfirm: (branchId: string, medicineId: string) => void;
@@ -24,7 +24,6 @@ export const PharmacyCard: React.FC<PharmacyCardProps> = ({
   isInComparison = false,
   onSelect,
   onToggleFavourite,
-  onToggleCompare,
   onViewDetails,
   onReserve,
   onRequestConfirm,
@@ -280,26 +279,6 @@ export const PharmacyCard: React.FC<PharmacyCardProps> = ({
           }}
         >
           {availabilityStatus === 'OUT_OF_STOCK' ? 'Unavailable' : 'Smart Reserve (60m Hold)'}
-        </button>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleCompare(branch.id);
-          }}
-          style={{
-            padding: '9px 12px',
-            borderRadius: radii.md,
-            backgroundColor: isInComparison ? colors.brand.accentSubtle : '#F1F5F9',
-            color: isInComparison ? colors.brand.accent : colors.brand.primary,
-            border: isInComparison ? `1.5px solid ${colors.brand.accent}` : '1px solid #E2E8F0',
-            fontSize: '12px',
-            fontWeight: 700,
-            cursor: 'pointer',
-          }}
-        >
-          {isInComparison ? '✓ Added' : 'Compare'}
         </button>
 
         <button

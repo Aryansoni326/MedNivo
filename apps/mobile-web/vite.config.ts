@@ -23,8 +23,16 @@ export default defineConfig({
       '@mednivo/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
     },
   },
+  optimizeDeps: {
+    include: ['react', 'react-dom', 'lucide-react'],
+  },
   server: {
     port: 3000,
     host: true,
+    watch: {
+      usePolling: true,
+      interval: 400,
+      ignored: ['**/node_modules/**', '**/.git/**', '**/dist/**'],
+    },
   },
 });

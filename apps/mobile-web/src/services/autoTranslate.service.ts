@@ -1,3 +1,5 @@
+import { MEDICINE_CATALOGUE } from '@mednivo/types';
+
 export interface IndianLanguageOption {
   code: string;
   name: string;
@@ -30,7 +32,32 @@ const translatedToOriginalMap = new Map<string, string>();
 
 // In-memory + localStorage translation cache: `${lang}::${text}` -> translatedText
 const memoryCache = new Map<string, string>();
-const STORAGE_KEY = 'mednivo_i18n_cache_v2';
+const STORAGE_KEY = 'mednivo_i18n_cache_v3';
+
+// Seed local instant dictionary from backend MEDICINE_CATALOGUE so brand names, compositions, and strengths NEVER remain untranslated in HI/GU
+for (const med of MEDICINE_CATALOGUE) {
+  const fullEn = `${med.brandName} (${med.strength})`;
+  if (med.brandNameHi) {
+    memoryCache.set(`hi::${med.brandName}`, med.brandNameHi);
+    memoryCache.set(`hi::${fullEn}`, `${med.brandNameHi} (${med.strength})`);
+    translatedToOriginalMap.set(med.brandNameHi, med.brandName);
+    translatedToOriginalMap.set(`${med.brandNameHi} (${med.strength})`, fullEn);
+  }
+  if (med.brandNameGu) {
+    memoryCache.set(`gu::${med.brandName}`, med.brandNameGu);
+    memoryCache.set(`gu::${fullEn}`, `${med.brandNameGu} (${med.strength})`);
+    translatedToOriginalMap.set(med.brandNameGu, med.brandName);
+    translatedToOriginalMap.set(`${med.brandNameGu} (${med.strength})`, fullEn);
+  }
+  if (med.genericCompositionHi) {
+    memoryCache.set(`hi::${med.genericComposition}`, med.genericCompositionHi);
+    translatedToOriginalMap.set(med.genericCompositionHi, med.genericComposition);
+  }
+  if (med.genericCompositionGu) {
+    memoryCache.set(`gu::${med.genericComposition}`, med.genericCompositionGu);
+    translatedToOriginalMap.set(med.genericCompositionGu, med.genericComposition);
+  }
+}
 
 try {
   if (typeof localStorage !== 'undefined') {
@@ -155,7 +182,8 @@ function getOriginalPlaceholder(inp: HTMLInputElement): string {
   return originalPlaceholderMap.get(inp) || currentPh;
 }
 
-// Epoch counter prevents stale in-flight translations from overwriting a newer language switch (e.g. back to 'en')
+// Track active language rather than incrementing on same-language DOM mutations so rotating timers don't cancel in-flight translations
+let activeTranslationLang = 'en';
 let translationEpoch = 0;
 
 function applyCachedTranslationsToNodes(
@@ -197,7 +225,11 @@ export async function translateEntireAppDom(targetLang: string): Promise<void> {
   const root = document.getElementById('root');
   if (!root) return;
 
-  const myEpoch = ++translationEpoch;
+  if (activeTranslationLang !== targetLang) {
+    activeTranslationLang = targetLang;
+    translationEpoch += 1;
+  }
+  const myEpoch = translationEpoch;
 
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
   const textNodes: Text[] = [];

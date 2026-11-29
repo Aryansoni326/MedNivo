@@ -9,3 +9,8 @@ npm-debug.log*
 pnpm-debug.log*
 .DS_Store
 Thumbs.db
+
+apps/android-app/.gradle/
+apps/android-app/build/
+apps/android-app/app/build/
+apps/android-app/local.properties

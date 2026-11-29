@@ -8,7 +8,6 @@ services:
       - "3000:3000"
     environment:
       - NODE_ENV=development
-      - CHOKIDAR_USEPOLLING=true
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
     volumes:
       - .:/app
@@ -18,10 +17,71 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 15s
+      interval: 5s
       timeout: 5s
-      retries: 5
-      start_period: 15s
+      retries: 10
+      start_period: 5s
+
+  website:
+    image: node:24-alpine
+    container_name: mednivo-website
+    depends_on:
+      mobile-web:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+    command:
+      - node
+      - -e
+      - |
+        const net = require('net');
+        const server = net.createServer((client) => {
+          const upstream = net.connect(3000, 'mobile-web');
+          client.pipe(upstream);
+          upstream.pipe(client);
+          client.on('error', () => upstream.destroy());
+          upstream.on('error', () => client.destroy());
+        });
+        server.listen(3001, '0.0.0.0', () => {
+          console.log('  -> MedNivo Website:           http://localhost:3001/');
+        });
+    restart: unless-stopped
+
+  pharmacy-software:
+    image: node:24-alpine
+    container_name: mednivo-pharmacy-software
+    depends_on:
+      mobile-web:
+        condition: service_healthy
+      website:
+        condition: service_started
+    ports:
+      - "3002:3002"
+    command:
+      - node
+      - -e
+      - |
+        const net = require('net');
+        const server = net.createServer((client) => {
+          const upstream = net.connect(3000, 'mobile-web');
+          client.pipe(upstream);
+          upstream.pipe(client);
+          client.on('error', () => upstream.destroy());
+          upstream.on('error', () => client.destroy());
+        });
+        server.listen(3002, '0.0.0.0', () => {
+          setTimeout(() => {
+            console.log('');
+            console.log('==========================================================');
+            console.log('  MedNivo Platform Ready - Open Any Service Link:');
+            console.log('  1. Mobile App        : http://localhost:3000/');
+            console.log('  2. Website           : http://localhost:3001/');
+            console.log('  3. Pharmacy Software : http://localhost:3002/');
+            console.log('==========================================================');
+            console.log('');
+          }, 500);
+        });
+    restart: unless-stopped
 
   api-tests:
     build:

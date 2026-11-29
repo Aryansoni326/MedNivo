@@ -1,5 +1,5 @@
-import React, { ReactNode } from 'react';
-import { Smartphone, Monitor, Globe, Moon, Sun, RotateCcw, ShieldCheck } from 'lucide-react';
+import React, { ReactNode, useState, useEffect } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import { SupportedLanguage } from '@mednivo/types';
 
 interface DeviceFrameProps {
@@ -18,114 +18,50 @@ interface DeviceFrameProps {
 export const DeviceFrame: React.FC<DeviceFrameProps> = ({
   children,
   isMobileView,
-  onToggleView,
-  lang,
-  onChangeLang,
-  isDark,
-  onToggleDark,
-  onReset,
   currentStepIndex = 0,
-  totalSteps = 11,
 }) => {
-  const safeStep = Number.isFinite(currentStepIndex) ? currentStepIndex : 0;
+
+  // Render full-bleed native mobile experience on real mobile devices / Android APK WebView
+  const [isNativeOrSmallViewport, setIsNativeOrSmallViewport] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const isAndroidApp = Boolean((window as any).MedNivoNative) || /Android.*wv\)|MedNivoApp/i.test(navigator.userAgent);
+    return isAndroidApp || (isMobileView && window.innerWidth <= 560);
+  });
+
+  useEffect(() => {
+    const checkViewport = () => {
+      const isAndroidApp = Boolean((window as any).MedNivoNative) || /Android.*wv\)|MedNivoApp/i.test(navigator.userAgent);
+      setIsNativeOrSmallViewport(isAndroidApp || (isMobileView && window.innerWidth <= 560));
+    };
+    checkViewport();
+    window.addEventListener('resize', checkViewport);
+    return () => window.removeEventListener('resize', checkViewport);
+  }, [isMobileView]);
+
+  if (isNativeOrSmallViewport) {
+    return (
+      <div className="min-h-screen h-[100dvh] w-full bg-white text-slate-900 flex flex-col overflow-hidden">
+        {children}
+      </div>
+    );
+  }
+
   return (
-    <div className={`min-h-screen ${isDark ? 'dark bg-[#07060B] text-slate-100' : 'bg-[#FAF8FF] text-slate-900'} flex flex-col transition-colors duration-200`}>
-      {/* Top Global Command Bar */}
-      <header className="w-full bg-white/85 dark:bg-[#0D0B14]/85 backdrop-blur-md border-b border-purple-100 dark:border-[#27203D] py-2.5 px-4 sticky top-0 z-50 flex items-center justify-between">
-        {/* Left: Brand Identity & Step Counter */}
-        <div className="flex items-center space-x-3">
-          <div className="flex items-center space-x-2">
-            <div className="w-7 h-7 rounded-lg bg-purple-600 dark:bg-purple-500 flex items-center justify-center text-white dark:text-slate-950 font-bold text-xs shadow-sm shadow-purple-500/30">
-              M
-            </div>
-            <span className="font-extrabold text-sm tracking-tight text-purple-700 dark:text-purple-300">
-              MedNivo
-            </span>
-          </div>
-
-          <div className="hidden sm:flex items-center space-x-1.5 bg-purple-50 dark:bg-[#161224] px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-purple-700 dark:text-purple-300 border border-purple-100 dark:border-[#27203D]">
-            <span>Step {safeStep + 1} of {totalSteps}</span>
-            <div className="w-16 h-1.5 bg-purple-200 dark:bg-[#27203D] rounded-full overflow-hidden ml-1">
-              <div
-                className="h-full bg-purple-600 dark:bg-purple-400 rounded-full transition-all duration-300"
-                style={{ width: `${((safeStep + 1) / totalSteps) * 100}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Right: Controls & Toggles */}
-        <div className="flex items-center space-x-2">
-          {/* Vernacular Language Switcher */}
-          <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-lg p-0.5 text-xs font-semibold">
-            {(['en', 'hi', 'gu'] as SupportedLanguage[]).map(l => (
-              <button
-                key={l}
-                onClick={() => onChangeLang(l)}
-                className={`px-2 py-1 rounded-md transition-all ${
-                  lang === l
-                    ? 'bg-brand text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                }`}
-              >
-                {l === 'en' ? 'EN' : l === 'hi' ? 'हिन्दी' : 'ગુજરાતી'}
-              </button>
-            ))}
-          </div>
-
-          {/* Device Frame Viewport Toggle */}
-          <button
-            onClick={onToggleView}
-            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
-            title="Toggle between Mobile Simulator & Responsive Desktop Layout"
-          >
-            {isMobileView ? (
-              <>
-                <Monitor className="w-3.5 h-3.5 text-brand" />
-                <span className="hidden md:inline">Desktop Web</span>
-              </>
-            ) : (
-              <>
-                <Smartphone className="w-3.5 h-3.5 text-brand" />
-                <span className="hidden md:inline">Mobile Frame</span>
-              </>
-            )}
-          </button>
-
-          {/* Dark / Light Toggle */}
-          <button
-            onClick={onToggleDark}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
-            aria-label="Toggle Theme"
-          >
-            {isDark ? <Sun className="w-4 h-4 text-brand-gold" /> : <Moon className="w-4 h-4 text-slate-600" />}
-          </button>
-
-          {/* Reset Flow */}
-          <button
-            onClick={onReset}
-            className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 transition"
-            title="Restart Onboarding Experience"
-          >
-            <RotateCcw className="w-4 h-4 text-slate-500" />
-          </button>
-        </div>
-      </header>
-
+    <div className="min-h-screen bg-[#FAF8FF] text-slate-900 flex flex-col transition-colors duration-200">
       {/* Main Experience Viewport */}
-      <main className="flex-1 flex items-center justify-center p-2 sm:p-6 overflow-y-auto">
+      <main className="flex-1 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
         {isMobileView ? (
-          /* Realistic iPhone 15 Pro Device Chassis */
-          <div className="relative w-full max-w-[412px] h-[860px] max-h-[92vh] bg-slate-900 rounded-[48px] p-3 shadow-2xl ring-1 ring-slate-800 shadow-slate-900/40 flex flex-col overflow-hidden">
+          /* Realistic iPhone 16 Pro Max Device Chassis (440x956 logical viewport) */
+          <div className="relative w-full max-w-[458px] h-[956px] max-h-[94vh] bg-slate-950 rounded-[54px] p-2.5 shadow-2xl ring-1 ring-slate-800 shadow-slate-900/45 flex flex-col overflow-hidden">
             {/* Outer Frame Bezel */}
-            <div className="relative w-full h-full bg-white dark:bg-[#090D16] rounded-[38px] overflow-hidden flex flex-col border border-slate-200 dark:border-slate-800">
+            <div className="relative w-full h-full bg-white rounded-[44px] overflow-hidden flex flex-col border border-slate-200">
               
               {/* Dynamic Island & Status Bar */}
-              <div className="w-full h-11 px-6 flex items-center justify-between text-xs font-semibold text-slate-900 dark:text-slate-100 z-40 select-none">
+              <div className="w-full h-11 px-6 flex items-center justify-between text-xs font-semibold text-slate-900 z-40 select-none shrink-0">
                 <span>9:41</span>
                 {/* Dynamic Island pill */}
-                <div className="w-24 h-5 bg-black rounded-full flex items-center justify-center space-x-1.5">
-                  <div className="w-2.5 h-2.5 rounded-full bg-brand" />
+                <div className="w-28 h-5 bg-black rounded-full flex items-center justify-center space-x-1.5">
+                  <div className="w-2.5 h-2.5 rounded-full bg-purple-500" />
                   <div className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                 </div>
                 <div className="flex items-center space-x-1">
@@ -142,8 +78,8 @@ export const DeviceFrame: React.FC<DeviceFrameProps> = ({
               </div>
 
               {/* iOS Home Indicator Bar */}
-              <div className="w-full h-4 flex items-center justify-center pb-1">
-                <div className="w-32 h-1 bg-slate-300 dark:bg-slate-700 rounded-full" />
+              <div className="w-full h-4 flex items-center justify-center pb-1 shrink-0 bg-white">
+                <div className="w-32 h-1 bg-slate-300 rounded-full" />
               </div>
             </div>
           </div>

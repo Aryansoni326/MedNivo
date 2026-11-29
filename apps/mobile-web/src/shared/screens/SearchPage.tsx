@@ -1,25 +1,26 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { MedicineProduct, SearchFilters, SortOption, DosageForm } from '@mednivo/types';
 import { MedicineSearchEngine } from '../../../../api/src/search-engine';
 import { SearchAutocomplete } from '../../components/SearchAutocomplete';
 import { MedicineCard } from '../../components/MedicineCard';
 import { ProductDetailModal } from '../../components/ProductDetailModal';
-import { ComparisonView } from '../../components/ComparisonView';
 import {
+  ArrowLeft,
   Filter,
   SlidersHorizontal,
-  Scale,
   Sparkles,
   ShieldCheck,
   RotateCcw,
-  Clock,
-  Layers,
-  ArrowUpDown,
 } from 'lucide-react';
 
 interface SearchPageProps {
   onBackToOnboarding?: () => void;
   lang?: 'en' | 'hi' | 'gu';
+  initialQuery?: string;
+  initialSelectedProduct?: MedicineProduct | null;
+  onOpenVoiceSearch?: () => void;
+  onSmartReserve?: (medicine: MedicineProduct) => void;
+  onBuyMedicine?: (medicine: MedicineProduct, quantity: number, purchaseMode: 'pack' | 'unit') => void;
 }
 
 const searchEngine = new MedicineSearchEngine();
@@ -27,13 +28,19 @@ const searchEngine = new MedicineSearchEngine();
 export const SearchPage: React.FC<SearchPageProps> = ({
   onBackToOnboarding,
   lang = 'en',
+  initialQuery = '',
+  initialSelectedProduct = null,
+  onOpenVoiceSearch,
+  onSmartReserve,
+  onBuyMedicine,
 }) => {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState<SortOption>('RELEVANCE');
   const [filters, setFilters] = useState<SearchFilters>({});
   
-  // URL Params initialization
+  // URL Params or Voice Search initialization
   const [selectedProduct, setSelectedProduct] = useState<MedicineProduct | null>(() => {
+    if (initialSelectedProduct) return initialSelectedProduct;
     if (typeof window === 'undefined') return null;
     const params = new URLSearchParams(window.location.search);
     const detailId = params.get('detail');
@@ -43,22 +50,17 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     return null;
   });
 
-  const [comparedProducts, setComparedProducts] = useState<MedicineProduct[]>(() => {
-    if (typeof window === 'undefined') return [];
-    const params = new URLSearchParams(window.location.search);
-    const compareIds = params.get('compare');
-    if (compareIds) {
-      const ids = compareIds.split(',');
-      return searchEngine['catalogue'].filter(m => ids.includes(m.id));
+  useEffect(() => {
+    if (initialQuery !== undefined) {
+      setQuery(initialQuery);
     }
-    return [];
-  });
+  }, [initialQuery]);
 
-  const [showComparisonDrawer, setShowComparisonDrawer] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    const params = new URLSearchParams(window.location.search);
-    return params.get('compare') !== null;
-  });
+  useEffect(() => {
+    if (initialSelectedProduct) {
+      setSelectedProduct(initialSelectedProduct);
+    }
+  }, [initialSelectedProduct]);
 
   // Search Results
   const searchResult = useMemo(() => {
@@ -66,11 +68,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   }, [query, filters, sort]);
 
   const { results, suggestions, queryTimeMs } = searchResult;
-
-  // Comparison Analysis
-  const comparisonAnalysis = useMemo(() => {
-    return searchEngine.analyzeComparison(comparedProducts);
-  }, [comparedProducts]);
 
   // Alternatives for currently selected product
   const selectedAlternatives = useMemo(() => {
@@ -81,20 +78,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         r.id !== selectedProduct.id
     );
   }, [selectedProduct, results]);
-
-  const handleToggleCompare = (med: MedicineProduct) => {
-    const exists = comparedProducts.some(p => p.id === med.id);
-    if (exists) {
-      setComparedProducts(prev => prev.filter(p => p.id !== med.id));
-    } else {
-      if (comparedProducts.length >= 3) {
-        alert('You can compare a maximum of 3 medicines simultaneously.');
-        return;
-      }
-      setComparedProducts(prev => [...prev, med]);
-      setShowComparisonDrawer(true);
-    }
-  };
 
   const handleToggleFormFilter = (form: DosageForm) => {
     setFilters(prev => {
@@ -118,8 +101,18 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   return (
     <div className="flex-1 overflow-y-auto bg-[#FAF8FF] dark:bg-[#07060B] text-slate-900 dark:text-white">
       {/* Search Header Bar */}
-      <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#0D0B14]/95 backdrop-blur-md border-b border-purple-100 dark:border-[#27203D] px-3.5 py-3 space-y-2.5">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-purple-100 px-3.5 py-3 space-y-2.5">
         <div className="flex items-center gap-2">
+          {onBackToOnboarding && (
+            <button
+              type="button"
+              onClick={onBackToOnboarding}
+              aria-label="Go back"
+              className="w-9 h-9 rounded-2xl bg-[#FAF8FF] border border-purple-200 flex items-center justify-center text-purple-600 hover:bg-purple-50 transition shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+          )}
           <div className="flex-1 min-w-0">
             <SearchAutocomplete
               query={query}
@@ -127,6 +120,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
               suggestions={suggestions}
               onSelectMedicine={setSelectedProduct}
               onSubmitSearch={() => {}}
+              onOpenVoiceSearch={onOpenVoiceSearch}
               lang={lang}
             />
           </div>
@@ -135,10 +129,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             type="button"
             onClick={() => setShowFilters(prev => !prev)}
             aria-label="Toggle filters"
-            className={`p-2.5 rounded-xl border transition shrink-0 ${
+            className={`p-2.5 rounded-xl border transition shrink-0 cursor-pointer ${
               showFilters
                 ? 'bg-purple-600 text-white border-purple-600'
-                : 'bg-purple-50 dark:bg-[#120F1D] text-purple-600 dark:text-purple-300 border-purple-200 dark:border-[#2E254B]'
+                : 'bg-purple-50 text-purple-600 border-purple-200'
             }`}
           >
             <SlidersHorizontal className="w-4 h-4" />
@@ -180,16 +174,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           >
             Price: Low-High
           </button>
-          {comparedProducts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setShowComparisonDrawer(true)}
-              className="px-2.5 py-1 rounded-full bg-purple-600 text-white font-bold text-[10px] flex items-center space-x-1 shrink-0"
-            >
-              <Scale className="w-3 h-3" />
-              <span>Compare ({comparedProducts.length})</span>
-            </button>
-          )}
         </div>
 
         {/* Live Search Metadata Sub-bar */}
@@ -270,8 +254,6 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                   key={med.id}
                   medicine={med}
                   onSelect={setSelectedProduct}
-                  onToggleCompare={handleToggleCompare}
-                  isCompared={comparedProducts.some(p => p.id === med.id)}
                   lang={lang}
                 />
               ))}
@@ -297,29 +279,19 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             </div>
           )}
         </section>
-
-        {/* PANE 3: DESKTOP COMPARISON DRAWER (Right Column when Active) */}
-        {showComparisonDrawer && (
-          <aside className="lg:col-span-4 sticky top-28 space-y-4">
-            <ComparisonView
-              products={comparedProducts}
-              analysis={comparisonAnalysis}
-              onRemoveProduct={id => setComparedProducts(prev => prev.filter(p => p.id !== id))}
-              onClose={() => setShowComparisonDrawer(false)}
-              onSelectProduct={setSelectedProduct}
-            />
-          </aside>
-        )}
       </main>
 
       {/* Product Detail Modal */}
       <ProductDetailModal
         medicine={selectedProduct}
         onClose={() => setSelectedProduct(null)}
-        onToggleCompare={handleToggleCompare}
-        isCompared={selectedProduct ? comparedProducts.some(p => p.id === selectedProduct.id) : false}
         alternatives={selectedAlternatives}
         onSelectAlternative={setSelectedProduct}
+        onSmartReserve={med => {
+          setSelectedProduct(null);
+          onSmartReserve?.(med);
+        }}
+        onBuyMedicine={onBuyMedicine}
         lang={lang}
       />
     </div>

@@ -717,68 +717,7 @@ export const PharmacyDiscoveryPage: React.FC<PharmacyDiscoveryPageProps> = ({
             isConfirmingId={isConfirmingId}
           />
 
-          {/* Floating Comparison Tray (Sticky across Desktop & Mobile) */}
-          {comparisonIds.length > 0 && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '20px',
-                right: '70px',
-                zIndex: 35,
-                backgroundColor: '#FFFFFF',
-                borderRadius: '14px',
-                padding: '10px 16px',
-                boxShadow: '0 8px 24px rgba(15, 76, 92, 0.18)',
-                border: `1.5px solid ${colors.brand.primary}`,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                animation: 'fadeInDown 0.25s ease',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <span style={{ fontSize: '18px' }}>⚖️</span>
-                <span style={{ fontSize: '13px', fontWeight: 800, color: colors.light.textPrimary }}>
-                  {comparisonIds.length} Stores Selected
-                </span>
-              </div>
-
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button
-                  type="button"
-                  onClick={() => setShowComparisonModal(true)}
-                  style={{
-                    padding: '8px 14px',
-                    borderRadius: '8px',
-                    backgroundColor: colors.brand.primary,
-                    color: '#FFFFFF',
-                    border: 'none',
-                    fontSize: '12px',
-                    fontWeight: 800,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Compare Side-by-Side ➔
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setComparisonIds([])}
-                  style={{
-                    padding: '8px',
-                    borderRadius: '8px',
-                    backgroundColor: '#F1F5F9',
-                    border: 'none',
-                    color: colors.light.textSecondary,
-                    cursor: 'pointer',
-                    fontSize: '12px',
-                  }}
-                  title="Clear comparison"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
+          {/* Floating Comparison Tray removed cleanly */}
         </main>
 
         {/* MOBILE BOTTOM SHEET (Rendered only on narrow mobile screens) */}
@@ -796,23 +735,6 @@ export const PharmacyDiscoveryPage: React.FC<PharmacyDiscoveryPageProps> = ({
                     {activeMedicine.brandName} · {city}
                   </div>
                 </div>
-                {comparisonIds.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowComparisonModal(true)}
-                    style={{
-                      padding: '6px 10px',
-                      borderRadius: '6px',
-                      backgroundColor: colors.brand.primary,
-                      color: '#FFFFFF',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      border: 'none',
-                    }}
-                  >
-                    Compare ({comparisonIds.length})
-                  </button>
-                )}
               </div>
             }
           >

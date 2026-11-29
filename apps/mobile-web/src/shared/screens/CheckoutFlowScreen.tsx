@@ -26,16 +26,23 @@ import { PaymentSuccessScreen, PaymentFailureScreen } from '../../components/ord
 import { LiveTrackingMapTimeline } from '../../components/orders/LiveTrackingMapTimeline';
 import { TaxInvoiceModal } from '../../components/orders/TaxInvoiceModal';
 import { orderPaymentService } from '../../../../api/src/order-payment.service.ts';
+import { getEffectiveUnitPricing } from '../../data/wellnessCatalog';
+import type { CartItemEntry } from '../../surfaces/patient-mobile/screens/WishlistAndCartViews';
 
 interface CheckoutFlowScreenProps {
   onBackToHome?: () => void;
   initialOrderId?: string;
+  cartItems?: CartItemEntry[];
+  initialFulfillmentMode?: 'delivery' | 'pickup';
 }
 
 export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
   onBackToHome,
   initialOrderId,
+  cartItems,
+  initialFulfillmentMode = 'delivery',
 }) => {
+  const [fulfillmentMode, setFulfillmentMode] = useState<'delivery' | 'pickup'>(initialFulfillmentMode);
   // Current active view: 'CHECKOUT' | 'SUCCESS' | 'FAILURE' | 'LIVE_TRACKING'
   const [activeTab, setActiveTab] = useState<'CHECKOUT' | 'SUCCESS' | 'FAILURE' | 'LIVE_TRACKING'>(() => {
     if (typeof window !== 'undefined') {
@@ -71,59 +78,88 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
   const [paymentErrorMessage, setPaymentErrorMessage] = useState<string>('');
   const [isInvoiceOpen, setIsInvoiceOpen] = useState<boolean>(false);
 
-  // Cart Items for Demo Checkout (Telma 40 Rx + Dolo 650 OTC)
-  const [checkoutItems, setCheckoutItems] = useState<OrderItem[]>([
-    {
-      productId: 'med_015',
-      medicineName: 'Telma 40',
-      genericComposition: 'Telmisartan (40mg)',
-      strength: '40mg',
-      dosageForm: 'TABLET',
-      packSize: 'Strip of 15 Tablets',
-      quantity: 2,
-      unitPrice: 128.50,
-      mrp: 145.00,
-      rxRequired: true,
-      batchNumber: 'TL-9941',
-      expiryDate: '10/2028'
-    },
-    {
-      productId: 'med_009',
-      medicineName: 'Dolo 650',
-      genericComposition: 'Paracetamol (650mg)',
-      strength: '650mg',
-      dosageForm: 'TABLET',
-      packSize: 'Strip of 15 Tablets',
-      quantity: 1,
-      unitPrice: 30.00,
-      mrp: 34.00,
-      rxRequired: false,
-      batchNumber: 'DL-8821',
-      expiryDate: '11/2028'
+  // Build Checkout Items from live mobile cart (including loose tablet/unit quantities) when available
+  const [checkoutItems] = useState<OrderItem[]>(() => {
+    if (cartItems && cartItems.length > 0) {
+      return cartItems.map(ci => {
+        const eff = getEffectiveUnitPricing(ci.product, ci.purchaseMode || 'pack');
+        return {
+          productId: ci.product.id,
+          medicineName: ci.product.name,
+          genericComposition: ci.product.brand,
+          strength: ci.product.packSize,
+          dosageForm: (ci.product.dosageForm as any) || 'TABLET',
+          packSize:
+            ci.purchaseMode === 'unit'
+              ? `Loose (${ci.quantity} ${eff.label}${ci.quantity > 1 ? 's' : ''})`
+              : ci.product.packSize,
+          quantity: ci.quantity,
+          unitPrice: eff.price,
+          mrp: eff.mrp,
+          rxRequired: Boolean(ci.product.rxRequired),
+          batchNumber: 'MN-2026',
+          expiryDate: '12/2028',
+        };
+      });
     }
-  ]);
+    return [
+      {
+        productId: 'med_015',
+        medicineName: 'Telma 40',
+        genericComposition: 'Telmisartan (40mg)',
+        strength: '40mg',
+        dosageForm: 'TABLET',
+        packSize: 'Strip of 15 Tablets',
+        quantity: 2,
+        unitPrice: 128.50,
+        mrp: 145.00,
+        rxRequired: true,
+        batchNumber: 'TL-9941',
+        expiryDate: '10/2028',
+      },
+      {
+        productId: 'med_009',
+        medicineName: 'Dolo 650',
+        genericComposition: 'Paracetamol (650mg)',
+        strength: '650mg',
+        dosageForm: 'TABLET',
+        packSize: 'Strip of 15 Tablets',
+        quantity: 1,
+        unitPrice: 30.00,
+        mrp: 34.00,
+        rxRequired: false,
+        batchNumber: 'DL-8821',
+        expiryDate: '11/2028',
+      },
+    ];
+  });
 
   // Current active order state (either loaded seed order or newly created order)
   const [currentOrder, setCurrentOrder] = useState<DeliveryOrder>(() => {
-    const seed = orderPaymentService.getOrder('ord_seed_001');
-    if (seed) return seed;
+    if (!cartItems || cartItems.length === 0) {
+      const seed = orderPaymentService.getOrder('ord_seed_001');
+      if (seed) return seed;
+    }
 
-    // Fallback: create fresh order
     return orderPaymentService.createOrder({
       userId: 'user_aarav_01',
-      patientAlias: 'Bauji & Aarav',
+      patientAlias: 'Aarav Mehta',
       branchId: 'pharma_vastrapur_01',
       items: checkoutItems,
       deliverySpeed: 'EXPRESS_45MIN',
       deliveryAddress: address,
       deliveryInstructions,
       paymentMethod: 'UPI_INTENT',
-      idempotencyKey: `idem_ui_${Date.now()}`
+      idempotencyKey: `idem_ui_${Date.now()}`,
     });
   });
 
-  // Calculate live breakdown
-  const priceBreakdown = orderPaymentService.calculatePriceBreakdown(checkoutItems, deliverySpeed);
+  // Calculate live breakdown using >= Rs 99 free delivery / Rs 0 free pickup rule
+  const priceBreakdown = orderPaymentService.calculatePriceBreakdown(
+    checkoutItems,
+    deliverySpeed,
+    fulfillmentMode
+  );
 
   // Handler: Simulate Pharmacist Prescription Approval
   const handleSimulatePharmacistApproval = () => {
@@ -250,15 +286,49 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
         {/* VIEW 1: CHECKOUT SCREEN */}
         {activeTab === 'CHECKOUT' && (
           <div className="space-y-4">
+            {/* Delivery vs Free Store Pickup Toggle */}
+            <div className="p-3 rounded-3xl bg-white border border-purple-200 grid grid-cols-2 gap-2 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode('delivery')}
+                className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                  fulfillmentMode === 'delivery'
+                    ? 'bg-purple-600 text-white border-purple-600'
+                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100'
+                }`}
+              >
+                <div className="text-xs font-black">Home Delivery</div>
+                <div className={`text-[10px] mt-0.5 ${fulfillmentMode === 'delivery' ? 'text-purple-100' : 'text-slate-500'}`}>
+                  Free ≥ ₹99 (small order ₹15–₹22)
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode('pickup')}
+                className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                  fulfillmentMode === 'pickup'
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100'
+                }`}
+              >
+                <div className="text-xs font-black">Store Pickup</div>
+                <div className={`text-[10px] mt-0.5 ${fulfillmentMode === 'pickup' ? 'text-emerald-100' : 'text-emerald-700 font-bold'}`}>
+                  ₹0 FREE (Any order amount)
+                </div>
+              </button>
+            </div>
+
             {/* Delivery Speed and Address Selection */}
-            <DeliverySelector
-              selectedSpeed={deliverySpeed}
-              onSelectSpeed={setDeliverySpeed}
-              selectedAddress={address}
-              deliveryInstructions={deliveryInstructions}
-              onChangeInstructions={setDeliveryInstructions}
-              pharmacyName={currentOrder.pharmacyName}
-            />
+            {fulfillmentMode === 'delivery' && (
+              <DeliverySelector
+                selectedSpeed={deliverySpeed}
+                onSelectSpeed={setDeliverySpeed}
+                selectedAddress={address}
+                deliveryInstructions={deliveryInstructions}
+                onChangeInstructions={setDeliveryInstructions}
+                pharmacyName={currentOrder.pharmacyName}
+              />
+            )}
 
             {/* Bill Summary with Zero Dark Patterns */}
             <CheckoutPriceBreakdown

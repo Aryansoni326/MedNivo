@@ -64,14 +64,16 @@ export const CheckoutPriceBreakdown: React.FC<CheckoutPriceBreakdownProps> = ({
           )}
         </div>
 
-        {/* Cold-Chain Packaging */}
+        {/* Platform Fee */}
         <div className="flex justify-between items-center text-slate-600">
           <span className="flex items-center gap-1">
-            Cold-Chain Thermal Pouch (2°C-8°C)
+            Platform Fee
           </span>
-          <span className="font-semibold text-emerald-700">
-            <span className="line-through text-slate-400 font-normal mr-1">₹40</span> FREE
-          </span>
+          {priceBreakdown.coldChainPackagingFee === 0 ? (
+            <span className="font-semibold text-emerald-700">FREE</span>
+          ) : (
+            <span className="font-medium text-slate-700">₹{priceBreakdown.coldChainPackagingFee.toFixed(2)}</span>
+          )}
         </div>
 
         {/* GST Form 20 Tax Breakdown */}
@@ -106,10 +108,12 @@ export const CheckoutPriceBreakdown: React.FC<CheckoutPriceBreakdownProps> = ({
         )}
       </div>
 
-      {/* Zero Dark Pattern Trust Pledge */}
-      <div className="bg-slate-50 rounded-xl p-2.5 text-[11px] text-slate-500 leading-relaxed border border-slate-100">
-        <p className="font-semibold text-slate-700 mb-0.5">MedNivo Pricing Pledge:</p>
-        No convenience charges, no pre-selected donation checkboxes, and no surge pricing on essential prescription medicines.
+      {/* Transparent Trust & Loyalty Pledge */}
+      <div className="bg-purple-50/70 rounded-xl p-2.5 text-[11px] text-slate-600 leading-relaxed border border-purple-100">
+        <p className="font-semibold text-purple-800 mb-0.5">
+          MedNivo Transparent Pricing &amp; Loyalty (+{Math.max(1, Math.round(priceBreakdown.itemsSubtotal * 0.02))} Care Coins earned):
+        </p>
+        Item price matches the store price 1:1. Only a small ₹{priceBreakdown.coldChainPackagingFee.toFixed(0)} Platform Fee supports pharmacist QC &amp; digital Rx encryption.
       </div>
     </div>
   );

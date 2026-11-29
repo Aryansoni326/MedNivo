@@ -55,7 +55,7 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-async function getBestCoordinates(): Promise<{ latitude: number; longitude: number; accuracy: number }> {
+export async function getBestCoordinates(): Promise<{ latitude: number; longitude: number; accuracy: number }> {
   return new Promise((resolve, reject) => {
     let bestPos: GeolocationPosition | null = null;
     let settled = false;
@@ -109,7 +109,7 @@ async function getBestCoordinates(): Promise<{ latitude: number; longitude: numb
   });
 }
 
-async function resolveExactAddress(latitude: number, longitude: number, accuracy: number): Promise<string> {
+export async function resolveExactAddress(latitude: number, longitude: number, accuracy: number): Promise<string> {
   // 1. Check precision POI spatial anchor when within known zone (handles laptop Wi-Fi/IP drift)
   let nearestAnchor = null as (typeof PRECISION_POI_ANCHORS)[0] | null;
   let nearestDist = Infinity;
@@ -296,19 +296,19 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/55 backdrop-blur-xs">
-      <div className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-white dark:bg-[#120F1D] border-t sm:border border-purple-200 dark:border-[#2E254B] rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl">
-        {/* Header */}
+      <div className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-white border-t sm:border border-purple-200 rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl text-slate-900">
+        {/* Header matching Reference #1 */}
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
-            <div className="w-9 h-9 rounded-2xl bg-purple-100 dark:bg-purple-950/70 text-purple-600 dark:text-purple-300 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-2xl bg-purple-100 text-purple-600 flex items-center justify-center">
               <MapPin className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                Set Delivery Location
+              <h3 className="text-base font-black text-slate-900">
+                Select Location
               </h3>
-              <p className="text-[10px] text-purple-600 dark:text-purple-400 font-semibold">
-                Exact GPS, Add, Edit or Delete Addresses
+              <p className="text-[10px] text-purple-600 font-semibold">
+                Exact GPS &amp; Saved Medical Store Areas
               </p>
             </div>
           </div>
@@ -320,34 +320,55 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
               onClose();
             }}
             aria-label="Close location picker"
-            className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-[#1A1528] text-purple-600 dark:text-purple-300 flex items-center justify-center"
+            className="w-8 h-8 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center hover:bg-purple-100"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* 1. Use My Live Location Button */}
-        <button
-          type="button"
-          onClick={handleUseLiveGps}
-          disabled={isDetectingGps}
-          className="w-full py-3 px-4 rounded-2xl bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-400 text-white dark:text-slate-950 font-extrabold text-xs flex items-center justify-center space-x-2 shadow-md shadow-purple-500/25 transition active:scale-98"
-        >
-          {isDetectingGps ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Detecting Your Live location</span>
-            </>
-          ) : (
-            <>
-              <Navigation className="w-4 h-4" />
-              <span>Use My Live Location</span>
-            </>
-          )}
-        </button>
+        {/* 1. Use Current Location Card matching Reference #1 */}
+        <div className="rounded-2xl border-2 border-emerald-500/80 bg-emerald-50/40 overflow-hidden shadow-xs">
+          <button
+            type="button"
+            onClick={handleUseLiveGps}
+            disabled={isDetectingGps}
+            className="w-full p-3.5 flex items-center justify-between gap-3 text-left hover:bg-emerald-50/80 transition cursor-pointer"
+          >
+            <div className="flex items-start space-x-3 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
+                {isDetectingGps ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Navigation className="w-4 h-4" />
+                )}
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-black text-emerald-600">
+                  {isDetectingGps ? 'Detecting Exact GPS...' : 'Use Current Location'}
+                </div>
+                <p className="text-xs text-slate-600 leading-snug mt-0.5 line-clamp-2">
+                  {currentLocation}
+                </p>
+              </div>
+            </div>
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              resetForm();
+              setShowManualForm(true);
+            }}
+            className="w-full px-3.5 py-2.5 border-t border-emerald-200/70 bg-white flex items-center space-x-2 text-xs font-bold text-purple-700 hover:bg-purple-50 transition"
+          >
+            <MapPin className="w-3.5 h-3.5 text-purple-600" />
+            <span>Place a pin on the map / enter manually</span>
+          </button>
+        </div>
 
         {gpsError && (
-          <div className="p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-200 text-[11px] font-semibold flex items-start space-x-2">
+          <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold flex items-start space-x-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{gpsError}</span>
           </div>

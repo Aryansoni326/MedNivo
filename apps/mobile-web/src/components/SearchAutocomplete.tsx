@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Search, X, Sparkles, AlertTriangle, ArrowRight, CornerDownLeft, Layers } from 'lucide-react';
+import { Search, X, Sparkles, AlertTriangle, ArrowRight, CornerDownLeft, Layers, Mic } from 'lucide-react';
 import { GroupedSuggestions, SearchSuggestionItem, MedicineProduct } from '@mednivo/types';
 import { MedicineVisual } from './MedicineVisual';
 
@@ -9,6 +9,7 @@ interface SearchAutocompleteProps {
   suggestions: GroupedSuggestions;
   onSelectMedicine: (med: MedicineProduct) => void;
   onSubmitSearch: () => void;
+  onOpenVoiceSearch?: () => void;
   lang?: 'en' | 'hi' | 'gu';
   placeholder?: string;
 }
@@ -19,6 +20,7 @@ export const SearchAutocomplete: React.FC<SearchAutocompleteProps> = ({
   suggestions,
   onSelectMedicine,
   onSubmitSearch,
+  onOpenVoiceSearch,
   lang = 'en',
   placeholder = 'Search Augmentin 625, Dolo 650, Telma 40, Paracetamol, barcode...',
 }) => {
@@ -81,28 +83,43 @@ export const SearchAutocomplete: React.FC<SearchAutocompleteProps> = ({
             }
           }}
           placeholder={placeholder}
-          className="w-full pl-11 pr-24 py-3.5 rounded-2xl border-2 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-950 dark:text-white outline-none focus:border-brand shadow-sm transition-all"
+          className="w-full pl-11 pr-28 py-3 rounded-2xl border-2 border-purple-200 bg-white text-sm font-semibold text-slate-900 outline-none focus:border-purple-500 shadow-xs transition-all"
         />
 
-        <div className="absolute right-3 flex items-center space-x-1.5">
+        <div className="absolute right-2.5 flex items-center space-x-1">
           {query && (
             <button
+              type="button"
               onClick={() => {
                 onChangeQuery('');
                 setIsOpen(false);
               }}
-              className="p-1 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
+              aria-label="Clear search"
+              className="p-1.5 rounded-full hover:bg-purple-50 text-slate-400 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           )}
 
+          {onOpenVoiceSearch && (
+            <button
+              type="button"
+              onClick={onOpenVoiceSearch}
+              aria-label="Voice Search in any language"
+              title="Voice Search (Any Language)"
+              className="p-1.5 rounded-xl bg-purple-50 text-purple-600 hover:bg-purple-100 transition cursor-pointer"
+            >
+              <Mic className="w-4 h-4" />
+            </button>
+          )}
+
           <button
+            type="button"
             onClick={() => {
               onSubmitSearch();
               setIsOpen(false);
             }}
-            className="p-1.5 rounded-xl bg-brand text-white text-xs font-bold hover:bg-brand-hover shadow-xs transition"
+            className="p-1.5 rounded-xl bg-purple-600 text-white text-xs font-bold hover:bg-purple-700 shadow-xs transition cursor-pointer"
             title="Execute Search"
           >
             <ArrowRight className="w-4 h-4" />

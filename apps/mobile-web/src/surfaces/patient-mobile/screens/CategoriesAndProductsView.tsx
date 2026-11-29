@@ -12,6 +12,7 @@ import {
 import { ProductRecommendationCard } from '../components/ProductRecommendationCard';
 
 interface CategoriesAndProductsViewProps {
+  langCode?: string;
   mode: 'all-categories' | 'category-products' | 'all-wellness' | 'all-popular';
   selectedCategory: WellnessCategory | null;
   wishlistIds: string[];
@@ -23,6 +24,7 @@ interface CategoriesAndProductsViewProps {
 }
 
 export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps> = ({
+  langCode = 'en',
   mode,
   selectedCategory,
   wishlistIds,
@@ -123,6 +125,7 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
           {productsToShow.map(product => (
             <ProductRecommendationCard
               key={`all_${product.id}`}
+              langCode={langCode}
               product={product}
               isWishlisted={wishlistIds.includes(product.id)}
               onToggleWishlist={onToggleWishlist}
@@ -291,6 +294,7 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
           {filteredProducts.map(product => (
             <ProductRecommendationCard
               key={product.id}
+              langCode={langCode}
               product={product}
               isWishlisted={wishlistIds.includes(product.id)}
               onToggleWishlist={onToggleWishlist}

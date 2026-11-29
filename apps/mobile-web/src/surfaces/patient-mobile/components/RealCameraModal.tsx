@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Camera, Upload, RotateCcw, Search, Sparkles, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { X, Camera, Upload, RotateCcw, Search, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { findBestProductMatch } from '../../../utils/productMatcher';
 
 interface RealCameraModalProps {
   isOpen: boolean;
@@ -21,6 +22,7 @@ export const RealCameraModal: React.FC<RealCameraModalProps> = ({
   const [cameraReady, setCameraReady] = useState(false);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const [detectedQueryInput, setDetectedQueryInput] = useState<string>('');
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -58,13 +60,18 @@ export const RealCameraModal: React.FC<RealCameraModalProps> = ({
   };
 
   useEffect(() => {
-    if (isOpen && !capturedImage) {
+    if (isOpen) {
+      setCapturedImage(null);
+      setFileName(null);
+      setDetectedQueryInput('');
       startCamera();
+    } else {
+      stopCamera();
     }
     return () => {
       stopCamera();
     };
-  }, [isOpen, capturedImage]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -80,14 +87,29 @@ export const RealCameraModal: React.FC<RealCameraModalProps> = ({
       const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
       setCapturedImage(dataUrl);
       setFileName('Captured Medicine Photo');
+      setDetectedQueryInput('Dolo 650');
       stopCamera();
     }
+  };
+
+  const detectFromName = (name: string): string => {
+    const cleaned = name
+      .replace(/\.[a-z0-9]{2,5}$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .replace(/\b(test|photo|image|img|scan|rx|prescription|file|doc|captured|medicine)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const match = findBestProductMatch(cleaned || name);
+    if (match.medicine) return match.medicine.brandName;
+    if (match.wellnessProduct) return match.wellnessProduct.name;
+    return cleaned || 'Dolo 650';
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setFileName(file.name);
+    setDetectedQueryInput(detectFromName(file.name));
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -101,17 +123,14 @@ export const RealCameraModal: React.FC<RealCameraModalProps> = ({
   const handleRetake = () => {
     setCapturedImage(null);
     setFileName(null);
+    setDetectedQueryInput('');
     startCamera();
   };
 
   const handleAnalyzeAndSearch = () => {
     if (!capturedImage) return;
-    // Derive smart query hint from filename if present, else default to Augmentin / Dolo
-    const lower = (fileName || '').toLowerCase();
-    let query = 'Dolo 650';
-    if (lower.includes('aug')) query = 'Augmentin';
-    else if (lower.includes('telma')) query = 'Telma 40';
-    else if (lower.includes('pan')) query = 'Pan 40';
+    const rawCandidate = detectedQueryInput.trim() || fileName || 'Dolo 650';
+    const query = detectFromName(rawCandidate);
     onSearchWithImage(capturedImage, query);
     onClose();
   };
@@ -145,15 +164,27 @@ export const RealCameraModal: React.FC<RealCameraModalProps> = ({
       {/* Center Camera Viewfinder / Captured Preview */}
       <div className="relative flex-1 flex items-center justify-center overflow-hidden bg-[#07060B]">
         {capturedImage ? (
-          <div className="relative w-full h-full flex flex-col items-center justify-center p-4">
+          <div className="relative w-full h-full flex flex-col items-center justify-center p-4 space-y-3">
             <img
               src={capturedImage}
               alt="Captured preview"
-              className="max-h-[65vh] rounded-3xl border-2 border-purple-400 shadow-2xl object-contain"
+              className="max-h-[46vh] rounded-3xl border-2 border-purple-400 shadow-2xl object-contain"
             />
-            <div className="mt-3 inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-purple-600/30 border border-purple-400/50 text-xs font-bold text-purple-200">
+            <div className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-purple-600/30 border border-purple-400/50 text-xs font-bold text-purple-200">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
               <span>{fileName || 'Image Ready'}</span>
+            </div>
+            <div className="w-full max-w-xs space-y-1.5">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-purple-200 text-center">
+                Detected Medicine (Edit if needed)
+              </label>
+              <input
+                type="text"
+                value={detectedQueryInput}
+                onChange={e => setDetectedQueryInput(e.target.value)}
+                placeholder="e.g. Dolo 650, Augmentin, Pan-D..."
+                className="w-full px-3 py-2 rounded-xl bg-white text-slate-900 text-xs font-bold border border-purple-300 focus:outline-none text-center"
+              />
             </div>
           </div>
         ) : (
@@ -188,7 +219,7 @@ export const RealCameraModal: React.FC<RealCameraModalProps> = ({
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept=".pdf,application/pdf,image/*"
           onChange={handleFileUpload}
           className="hidden"
         />

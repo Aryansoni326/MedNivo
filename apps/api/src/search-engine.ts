@@ -47,6 +47,33 @@ export function transliterateToLatin(text: string): string {
   return result.toLowerCase();
 }
 
+/** Normalize phonetic variants produced by speech-to-text across EN/HI/GU */
+export function normalizePhoneticLatin(latinText: string): string {
+  let s = latinText.toLowerCase().trim();
+  s = s
+    .replace(/aa/g, 'a')
+    .replace(/ee/g, 'i')
+    .replace(/oo/g, 'u')
+    .replace(/ph/g, 'f')
+    .replace(/v/g, 'v')
+    .replace(/fivar/g, 'fever')
+    .replace(/fiver/g, 'fever')
+    .replace(/hedek/g, 'headache')
+    .replace(/dayabitis/g, 'diabetes')
+    .replace(/daibitis/g, 'diabetes')
+    .replace(/shugar/g, 'sugar')
+    .replace(/stamach|stamak/g, 'stomach')
+    .replace(/esiditi/g, 'acidity')
+    .replace(/alarji/g, 'allergy')
+    .replace(/asthama/g, 'asthma')
+    .replace(/thayroid|thairoid/g, 'thyroid')
+    .replace(/ogmentin|ogamentin|augmenten/g, 'augmentin')
+    .replace(/klavam/g, 'clavam')
+    .replace(/telma/g, 'telma')
+    .replace(/paindis|pendi/g, 'pan d');
+  return s;
+}
+
 // --- Damerau-Levenshtein Distance & String Similarity ---
 
 export function computeLevenshteinDistance(a: string, b: string): number {
@@ -85,9 +112,13 @@ export function computeLevenshteinDistance(a: string, b: string): number {
 export function computeSimilarityScore(source: string, target: string): number {
   const s = source.toLowerCase().trim();
   const t = target.toLowerCase().trim();
+  if (!s || !t) return 0;
   if (s === t) return 1.0;
-  if (t.includes(s) || s.includes(t)) {
+  if (s.length >= 3 && (t.startsWith(s) || s.startsWith(t))) {
     return 0.9;
+  }
+  if (s.length >= 4 && (t.includes(s) || s.includes(t))) {
+    return 0.85;
   }
 
   const maxLen = Math.max(s.length, t.length);
@@ -95,6 +126,12 @@ export function computeSimilarityScore(source: string, target: string): number {
   const dist = computeLevenshteinDistance(s, t);
   return Math.max(0, 1 - dist / maxLen);
 }
+
+const SEARCH_STOP_WORDS = new Set([
+  'want', 'need', 'have', 'give', 'show', 'find', 'search', 'look', 'looking',
+  'buy', 'order', 'please', 'medicine', 'medicines', 'tablet', 'tablets',
+  'capsule', 'capsules', 'syrup', 'pill', 'pills', 'with', 'from', 'for', 'the',
+]);
 
 // --- Search Engine Class ---
 
@@ -130,8 +167,10 @@ export class MedicineSearchEngine {
       };
     }
 
-    const latinQuery = transliterateToLatin(query);
-    const queryTokens = latinQuery.split(/\s+/).filter(Boolean);
+    const latinQuery = normalizePhoneticLatin(transliterateToLatin(query));
+    const rawTokens = latinQuery.split(/\s+/).filter(Boolean);
+    const meaningfulTokens = rawTokens.filter(t => t.length >= 2 && !SEARCH_STOP_WORDS.has(t));
+    const queryTokens = meaningfulTokens.length > 0 ? meaningfulTokens : rawTokens;
 
     const scoredItems: Array<{
       medicine: MedicineProduct;
@@ -143,9 +182,18 @@ export class MedicineSearchEngine {
 
     // Evaluate each medicine in catalog
     for (const med of this.catalogue) {
-      const brandLatin = transliterateToLatin(med.brandName);
-      const genericLatin = transliterateToLatin(med.genericComposition);
+      const brandLatin = normalizePhoneticLatin(transliterateToLatin(med.brandName));
+      const brandHiLatin = med.brandNameHi ? normalizePhoneticLatin(transliterateToLatin(med.brandNameHi)) : '';
+      const brandGuLatin = med.brandNameGu ? normalizePhoneticLatin(transliterateToLatin(med.brandNameGu)) : '';
+      const genericLatin = normalizePhoneticLatin(transliterateToLatin(med.genericComposition));
       const mfgLatin = transliterateToLatin(med.manufacturer);
+      const keywordsText = [
+        ...(med.searchKeywords || []),
+        med.therapeuticCategory,
+        med.description,
+      ]
+        .join(' ')
+        .toLowerCase();
 
       let bestScore = 0;
       let bestType: 'EXACT' | 'COMPOSITION' | 'ALTERNATIVE' = 'EXACT';
@@ -160,10 +208,14 @@ export class MedicineSearchEngine {
         matchedText = med.barcode;
       }
 
-      // 2. Brand Name Match & Transliterations
+      // 2. Brand Name Match (EN, HI, GU) & Transliterations
       const brandSim = Math.max(
         computeSimilarityScore(latinQuery, brandLatin),
-        ...(med.transliterations || []).map(t => computeSimilarityScore(latinQuery, transliterateToLatin(t)))
+        brandHiLatin ? computeSimilarityScore(latinQuery, brandHiLatin) : 0,
+        brandGuLatin ? computeSimilarityScore(latinQuery, brandGuLatin) : 0,
+        ...(med.transliterations || []).map(t =>
+          computeSimilarityScore(latinQuery, normalizePhoneticLatin(transliterateToLatin(t)))
+        )
       );
 
       if (brandLatin === latinQuery) {
@@ -171,7 +223,10 @@ export class MedicineSearchEngine {
         bestType = 'EXACT';
         bestField = 'brand';
         matchedText = med.brandName;
-      } else if (brandLatin.startsWith(latinQuery) || latinQuery.startsWith(brandLatin)) {
+      } else if (
+        latinQuery.length >= 3 &&
+        (brandLatin.startsWith(latinQuery) || latinQuery.startsWith(brandLatin))
+      ) {
         bestScore = Math.max(bestScore, 0.98);
         bestType = 'EXACT';
         bestField = 'brand';
@@ -218,12 +273,13 @@ export class MedicineSearchEngine {
         }
       }
 
-      // Check individual salts (e.g., "Paracetamol", "Amoxicillin", "Metformin")
+      // Check individual salts (only meaningful tokens >= 4 chars to avoid spurious short-substring hits)
       const saltTokens = genericLatin.split(/[\s+,()]+/).filter(s => s.length >= 4);
       for (const salt of saltTokens) {
         for (const qTok of queryTokens) {
+          if (qTok.length < 4 || SEARCH_STOP_WORDS.has(qTok)) continue;
           const sim = computeSimilarityScore(qTok, salt);
-          if (sim >= 0.75) {
+          if (sim >= 0.78) {
             const compositeScore = 0.82 + sim * 0.1;
             if (compositeScore > bestScore) {
               bestScore = compositeScore;
@@ -247,6 +303,19 @@ export class MedicineSearchEngine {
         bestType = 'EXACT';
         bestField = 'manufacturer';
         matchedText = med.manufacturer;
+      }
+
+      // 6. Backend searchKeywords & therapeuticCategory matching
+      for (const qTok of queryTokens) {
+        if (qTok.length >= 3 && keywordsText.includes(qTok)) {
+          const kwScore = 0.72;
+          if (kwScore > bestScore) {
+            bestScore = kwScore;
+            bestType = 'COMPOSITION';
+            bestField = 'generic';
+            matchedText = med.therapeuticCategory;
+          }
+        }
       }
 
       if (bestScore >= 0.45) {
