@@ -1,0 +1,549 @@
+import React, { useState } from 'react';
+import {
+  Users,
+  Building2,
+  Bell,
+  Settings,
+  ShieldCheck,
+  Plug,
+  Lock,
+  CreditCard,
+  HelpCircle,
+  Globe,
+  CheckCircle2,
+  Plus,
+  Download,
+  RefreshCw,
+} from 'lucide-react';
+import { SupportedLanguage } from '@mednivo/types';
+import {
+  AuditLogEntry,
+  PharmaModuleId,
+  PharmaNotificationItem,
+  PharmaSettingsState,
+  PharmacyBranchRecord,
+  StaffMemberRecord,
+  StaffRoleId,
+  SupportTicketItem,
+} from '../pharmaOsTypes';
+import { ROLE_MATRIX } from '../pharmaOsData';
+
+interface EnterpriseAdminModulesProps {
+  activeView:
+    | 'staff'
+    | 'branches'
+    | 'notifications'
+    | 'settings'
+    | 'compliance'
+    | 'integrations'
+    | 'security'
+    | 'subscription'
+    | 'support'
+    | 'super-admin'
+    | 'access-matrix';
+  staff: StaffMemberRecord[];
+  branches: PharmacyBranchRecord[];
+  notifications: PharmaNotificationItem[];
+  settings: PharmaSettingsState;
+  auditLogs: AuditLogEntry[];
+  tickets: SupportTicketItem[];
+  activeRole: StaffRoleId;
+  onChangeRole: (role: StaffRoleId) => void;
+  onAddStaff: (s: StaffMemberRecord) => void;
+  onToggleStaffStatus: (id: string) => void;
+  onAddBranch: (b: PharmacyBranchRecord) => void;
+  onToggleBranchMedRoute: (id: string) => void;
+  onMarkAllNotifRead: () => void;
+  onNavigate: (mod: PharmaModuleId) => void;
+  onSaveSettings: (s: PharmaSettingsState) => void;
+  onCreateTicket: (t: SupportTicketItem) => void;
+  onShowToast: (msg: string) => void;
+}
+
+export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
+  activeView,
+  staff,
+  branches,
+  notifications,
+  settings,
+  auditLogs,
+  tickets,
+  activeRole,
+  onChangeRole,
+  onAddStaff,
+  onToggleStaffStatus,
+  onAddBranch,
+  onToggleBranchMedRoute,
+  onMarkAllNotifRead,
+  onNavigate,
+  onSaveSettings,
+  onCreateTicket,
+  onShowToast,
+}) => {
+  const [staffForm, setStaffForm] = useState({ name: '', mobile: '', role: 'BILLING_STAFF' as StaffRoleId, regNo: '' });
+  const [branchForm, setBranchForm] = useState({ name: '', address: '', gps: '23.0300, 72.5600', manager: '', phone: '' });
+  const [localSettings, setLocalSettings] = useState<PharmaSettingsState>(settings);
+  const [ticketForm, setTicketForm] = useState({ subject: '', priority: 'MEDIUM' as SupportTicketItem['priority'] });
+  const [selectedPlan, setSelectedPlan] = useState<'FREE_TRIAL' | 'STARTER' | 'GROWTH' | 'PRO'>('GROWTH');
+  const [notifPrefs, setNotifPrefs] = useState({ whatsapp: true, sms: true, email: true, inApp: true });
+
+  if (activeView === 'staff') {
+    return (
+      <div className="space-y-5">
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
+          <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+            <Users className="w-5 h-5 text-purple-600" />
+            <span>Staff, Pharmacist Credentials &amp; Role Management</span>
+          </h1>
+          <p className="text-xs text-slate-500">Add employees, assign RBAC roles, track attendance, sales performance, login history &amp; activation</p>
+        </div>
+
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            if (!staffForm.name.trim()) return;
+            onAddStaff({
+              id: `st_${Date.now()}`,
+              name: staffForm.name.trim(),
+              mobile: staffForm.mobile || '+91 98000 11223',
+              role: staffForm.role,
+              pharmacistRegNo: staffForm.regNo || undefined,
+              isActive: true,
+              attendanceToday: 'PRESENT',
+              lastLogin: 'Just added',
+              salesHandledToday: 0,
+            });
+            setStaffForm({ name: '', mobile: '', role: 'BILLING_STAFF', regNo: '' });
+          }}
+          className="p-4 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-5 gap-2.5 shadow-2xs"
+        >
+          <input required placeholder="Employee Name" value={staffForm.name} onChange={e => setStaffForm(p => ({ ...p, name: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+          <input placeholder="Mobile Number" value={staffForm.mobile} onChange={e => setStaffForm(p => ({ ...p, mobile: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+          <select value={staffForm.role} onChange={e => setStaffForm(p => ({ ...p, role: e.target.value as StaffRoleId }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
+            {ROLE_MATRIX.filter(r => r.role !== 'SUPER_ADMIN').map(r => (
+              <option key={r.role} value={r.role}>{r.title}</option>
+            ))}
+          </select>
+          <input placeholder="Pharmacist Reg No (if RPh)" value={staffForm.regNo} onChange={e => setStaffForm(p => ({ ...p, regNo: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
+          <button type="submit" className="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">+ Add Employee</button>
+        </form>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {staff.map(s => (
+            <div key={s.id} className="p-4 rounded-3xl bg-white border border-purple-100 flex items-center justify-between gap-3 shadow-2xs">
+              <div>
+                <div className="flex items-center space-x-2">
+                  <span className="text-sm font-black text-slate-900">{s.name}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">{s.role.replace('_', ' ')}</span>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {s.mobile} {s.pharmacistRegNo ? `• Reg: ${s.pharmacistRegNo}` : ''} • Last login: {s.lastLogin}
+                </p>
+                <p className="text-[11px] font-bold text-emerald-700 mt-0.5">
+                  Attendance: {s.attendanceToday} • Sales Handled Today: ₹{s.salesHandledToday}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onToggleStaffStatus(s.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${
+                  s.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                }`}
+              >
+                {s.isActive ? 'Active' : 'Deactivated'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeView === 'branches') {
+    return (
+      <div className="space-y-5">
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
+          <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+            <Building2 className="w-5 h-5 text-purple-600" />
+            <span>Multi-Branch Consolidated Network &amp; Stock Transfer</span>
+          </h1>
+          <p className="text-xs text-slate-500">Add/edit branches, GPS coordinates, branch-wise sales/stock, MedRoute availability &amp; inter-branch stock transfers</p>
+        </div>
+
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            if (!branchForm.name.trim()) return;
+            onAddBranch({
+              id: `br_${Date.now()}`,
+              name: branchForm.name.trim(),
+              address: branchForm.address || 'Ahmedabad, Gujarat',
+              gps: branchForm.gps,
+              phone: branchForm.phone || '+91 98250 00000',
+              manager: branchForm.manager || 'Branch Manager',
+              staffCount: 3,
+              stockCount: 150,
+              todaySales: 0,
+              monthlySales: 0,
+              medRouteEnabled: true,
+              isActive: true,
+            });
+            setBranchForm({ name: '', address: '', gps: '23.0300, 72.5600', manager: '', phone: '' });
+          }}
+          className="p-4 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-5 gap-2.5 shadow-2xs"
+        >
+          <input required placeholder="Branch Name" value={branchForm.name} onChange={e => setBranchForm(p => ({ ...p, name: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+          <input placeholder="Address" value={branchForm.address} onChange={e => setBranchForm(p => ({ ...p, address: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+          <input placeholder="GPS Lat, Lng" value={branchForm.gps} onChange={e => setBranchForm(p => ({ ...p, gps: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
+          <input placeholder="Branch Manager" value={branchForm.manager} onChange={e => setBranchForm(p => ({ ...p, manager: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+          <button type="submit" className="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">+ Add Branch</button>
+        </form>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {branches.map(b => (
+            <div key={b.id} className="p-5 rounded-3xl bg-white border border-purple-100 space-y-3 shadow-2xs">
+              <div className="flex items-start justify-between">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">{b.name}</h3>
+                  <p className="text-[11px] text-slate-500">{b.address} • GPS {b.gps}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onToggleBranchMedRoute(b.id)}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold cursor-pointer ${
+                    b.medRouteEnabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                  }`}
+                >
+                  {b.medRouteEnabled ? 'MedRoute Active' : 'MedRoute Paused'}
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs bg-[#FAF8FF] p-2.5 rounded-2xl">
+                <div><span className="text-[10px] text-slate-400 block">Today Sales</span><strong>₹{b.todaySales.toLocaleString('en-IN')}</strong></div>
+                <div><span className="text-[10px] text-slate-400 block">Stock SKUs</span><strong>{b.stockCount}</strong></div>
+                <div><span className="text-[10px] text-slate-400 block">Staff</span><strong>{b.staffCount}</strong></div>
+              </div>
+              <button type="button" onClick={() => onShowToast(`Inter-branch stock transfer initiated from ${b.name}`)} className="w-full py-2 rounded-xl bg-purple-50 text-purple-700 text-xs font-extrabold cursor-pointer">
+                Initiate Branch Stock Transfer
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeView === 'notifications') {
+    return (
+      <div className="space-y-5">
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+          <div>
+            <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+              <Bell className="w-5 h-5 text-purple-600" />
+              <span>Notification Hub &amp; Channel Preferences</span>
+            </h1>
+            <p className="text-xs text-slate-500">Orders, MedRoute missions, reservations, expiry, low-stock, supplier payments &amp; staff alerts</p>
+          </div>
+          <button type="button" onClick={onMarkAllNotifRead} className="px-4 py-2 rounded-2xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
+            Mark All Read
+          </button>
+        </div>
+
+        <div className="p-4 rounded-3xl bg-white border border-purple-100 flex flex-wrap gap-4 text-xs font-bold shadow-2xs">
+          {(['inApp', 'whatsapp', 'sms', 'email'] as const).map(ch => (
+            <label key={ch} className="flex items-center space-x-2 cursor-pointer">
+              <input type="checkbox" checked={notifPrefs[ch]} onChange={() => setNotifPrefs(p => ({ ...p, [ch]: !p[ch] }))} />
+              <span className="uppercase">{ch} Alerts</span>
+            </label>
+          ))}
+        </div>
+
+        <div className="space-y-2.5">
+          {notifications.map(n => (
+            <div key={n.id} className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${n.read ? 'bg-white border-purple-100' : 'bg-purple-50/60 border-purple-300'}`}>
+              <div>
+                <div className="flex items-center space-x-2">
+                  <span className="px-2 py-0.5 rounded bg-purple-100 text-purple-700 text-[9px] font-black">{n.category}</span>
+                  <span className="text-xs font-black text-slate-900">{n.title}</span>
+                  <span className="text-[10px] text-slate-400">• {n.channel} • {n.time}</span>
+                </div>
+                <p className="text-[11px] text-slate-600 mt-0.5">{n.detail}</p>
+              </div>
+              <button type="button" onClick={() => onNavigate(n.targetModule)} className="px-3 py-1.5 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer shrink-0">
+                Open Module
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeView === 'settings') {
+    return (
+      <form
+        onSubmit={e => {
+          e.preventDefault();
+          onSaveSettings(localSettings);
+        }}
+        className="space-y-5"
+      >
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 flex items-center justify-between shadow-2xs">
+          <div>
+            <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+              <Settings className="w-5 h-5 text-purple-600" />
+              <span>PharmaOS Settings &amp; Multilingual Configuration</span>
+            </h1>
+            <p className="text-xs text-slate-500">Invoice prefix, GST/Tax, discount, printer, barcode, expiry rules, reservation hold, EN/HI/GU &amp; backups</p>
+          </div>
+          <button type="submit" className="px-5 py-2.5 rounded-2xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
+            Save All Settings
+          </button>
+        </div>
+
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 shadow-2xs">
+          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Invoice Prefix</label><input value={localSettings.invoicePrefix} onChange={e => setLocalSettings(p => ({ ...p, invoicePrefix: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" /></div>
+          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Default GST (%)</label><input type="number" value={localSettings.defaultGstPct} onChange={e => setLocalSettings(p => ({ ...p, defaultGstPct: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" /></div>
+          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Default Discount (%)</label><input type="number" value={localSettings.defaultDiscountPct} onChange={e => setLocalSettings(p => ({ ...p, defaultDiscountPct: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" /></div>
+          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Printer Width</label><select value={localSettings.thermalPrinterWidth} onChange={e => setLocalSettings(p => ({ ...p, thermalPrinterWidth: e.target.value as any }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"><option value="80mm">Thermal 80mm</option><option value="58mm">Thermal 58mm</option><option value="A4">A4 Laser</option></select></div>
+          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Expiry Alert Window (Days)</label><input type="number" value={localSettings.expiryAlertDays} onChange={e => setLocalSettings(p => ({ ...p, expiryAlertDays: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" /></div>
+          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Reservation Hold (Minutes)</label><input type="number" value={localSettings.reservationHoldMinutes} onChange={e => setLocalSettings(p => ({ ...p, reservationHoldMinutes: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" /></div>
+          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Interface Language</label><select value={localSettings.language} onChange={e => setLocalSettings(p => ({ ...p, language: e.target.value as SupportedLanguage }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"><option value="en">English (EN)</option><option value="hi">हिंदी (Hindi)</option><option value="gu">ગુજરાતી (Gujarati)</option></select></div>
+          <div className="sm:col-span-2"><label className="block text-[11px] font-bold text-slate-500 mb-1">MedRoute Webhook URL</label><input value={localSettings.apiWebhookUrl} onChange={e => setLocalSettings(p => ({ ...p, apiWebhookUrl: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" /></div>
+        </div>
+      </form>
+    );
+  }
+
+  if (activeView === 'compliance' || activeView === 'security') {
+    return (
+      <div className="space-y-5">
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
+          <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+            {activeView === 'compliance' ? <ShieldCheck className="w-5 h-5 text-emerald-600" /> : <Lock className="w-5 h-5 text-purple-600" />}
+            <span>{activeView === 'compliance' ? 'Pharmacy Verification, Drug Compliance & Batch Traceability' : 'Security, RBAC Tenant Isolation & Audit Trails'}</span>
+          </h1>
+          <p className="text-xs text-slate-500">
+            Schedule H/H1/X blocking, dispensing records, recall management, AES-256 Rx encryption, MFA &amp; immutable audit trails
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="p-4 rounded-3xl bg-white border border-purple-100"><span className="text-xs font-extrabold text-emerald-700">✓ Drug Licence &amp; RPh Verified</span><p className="text-[11px] text-slate-500 mt-1">Form 20/21 + GSPC Pharmacist credentials active</p></div>
+          <div className="p-4 rounded-3xl bg-white border border-purple-100"><span className="text-xs font-extrabold text-purple-700">✓ Schedule H / H1 / X Guards</span><p className="text-[11px] text-slate-500 mt-1">Restricted medicines blocked without Rx verification</p></div>
+          <div className="p-4 rounded-3xl bg-white border border-purple-100"><span className="text-xs font-extrabold text-slate-900">✓ Tenant Isolation &amp; TLS 1.3</span><p className="text-[11px] text-slate-500 mt-1">Zero cross-pharmacy business record leakage</p></div>
+        </div>
+
+        <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-2.5 shadow-2xs">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-black text-slate-900">Immutable Audit Logs</h2>
+            <button type="button" onClick={() => onShowToast('Audit trail exported cleanly')} className="text-xs font-extrabold text-purple-600 flex items-center space-x-1 cursor-pointer">
+              <Download className="w-3.5 h-3.5" />
+              <span>Export Audit</span>
+            </button>
+          </div>
+          {auditLogs.map(log => (
+            <div key={log.id} className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div><strong className="text-purple-700">[{log.module}]</strong> <strong>{log.action}</strong> - {log.detail}</div>
+              <span className="text-[10px] font-mono text-slate-500">{log.actor} • {log.timestamp}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeView === 'integrations') {
+    const connectors = [
+      { name: 'MedRoute Real-Time API', status: 'Connected', detail: 'Shared DB sync across Mobile App, Website & POS' },
+      { name: 'Marg ERP / Existing POS Adapter', status: 'Ready', detail: 'Subject to available POS bridge interface' },
+      { name: 'CSV / Excel Bulk Stock Sync', status: 'Active', detail: 'Automated SKU & batch import/export' },
+      { name: 'Thermal Printer & Barcode Scanner', status: 'Connected', detail: '80mm ESC/POS & USB/HID EAN-13' },
+      { name: 'UPI / Payment Gateway & GST Tally', status: 'Connected', detail: 'Razorpay UPI + GSTR-1/2B export' },
+      { name: 'WhatsApp Business, SMS & Email', status: 'Active', detail: 'Customer pickup QR & refill reminders' },
+    ];
+    return (
+      <div className="space-y-5">
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
+          <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+            <Plug className="w-5 h-5 text-purple-600" />
+            <span>API, POS Bridges &amp; Third-Party Integrations</span>
+          </h1>
+          <p className="text-xs text-slate-500">MedRoute API, Marg adapter, hardware scanners, GST accounting, WhatsApp Business &amp; webhook health</p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {connectors.map(c => (
+            <div key={c.name} className="p-5 rounded-3xl bg-white border border-purple-100 space-y-2 shadow-2xs">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-black text-slate-900">{c.name}</h3>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">{c.status}</span>
+              </div>
+              <p className="text-xs text-slate-500">{c.detail}</p>
+              <button type="button" onClick={() => onShowToast(`Tested ${c.name} webhook successfully`)} className="px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 text-xs font-extrabold flex items-center space-x-1 cursor-pointer">
+                <RefreshCw className="w-3 h-3" />
+                <span>Test Sync</span>
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeView === 'subscription') {
+    const plans = [
+      { id: 'FREE_TRIAL' as const, name: 'Free Trial', price: '₹0 / 30d', limits: '1 Branch • 2 Staff • MedRoute Basic' },
+      { id: 'STARTER' as const, name: 'Starter', price: '₹799 / mo', limits: '1 Branch • 5 Staff • POS + Expiry' },
+      { id: 'GROWTH' as const, name: 'Growth', price: '₹1,499 / mo', limits: '3 Branches • 15 Staff • AI Assistant + OCR' },
+      { id: 'PRO' as const, name: 'Pro Enterprise', price: '₹2,999 / mo', limits: 'Unlimited Branches • P2P + API Webhooks' },
+    ];
+    return (
+      <div className="space-y-5">
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
+          <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+            <CreditCard className="w-5 h-5 text-purple-600" />
+            <span>PharmaOS SaaS Subscription &amp; Billing</span>
+          </h1>
+          <p className="text-xs text-slate-500">Manage Starter / Growth / Pro plan upgrades, branch &amp; user limits, renewal invoices &amp; payment history</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {plans.map(p => (
+            <div key={p.id} className={`p-5 rounded-3xl border space-y-3 ${selectedPlan === p.id ? 'bg-purple-600 text-white border-purple-600' : 'bg-white border-purple-100'}`}>
+              <div className="text-sm font-black">{p.name}</div>
+              <div className="text-2xl font-black">{p.price}</div>
+              <p className={`text-xs ${selectedPlan === p.id ? 'text-purple-100' : 'text-slate-500'}`}>{p.limits}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedPlan(p.id);
+                  onShowToast(`Switched subscription plan to ${p.name}`);
+                }}
+                className={`w-full py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+                  selectedPlan === p.id ? 'bg-white text-purple-700' : 'bg-purple-50 text-purple-700'
+                }`}
+              >
+                {selectedPlan === p.id ? 'Current Active Plan ✓' : 'Select Plan'}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeView === 'support') {
+    return (
+      <div className="space-y-5">
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
+          <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+            <HelpCircle className="w-5 h-5 text-purple-600" />
+            <span>Help Center, Onboarding Guides &amp; Support Tickets</span>
+          </h1>
+          <p className="text-xs text-slate-500">User guides, FAQs, system status (99.98% uptime), bug reports &amp; priority pharmacy technical support</p>
+        </div>
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            if (!ticketForm.subject.trim()) return;
+            onCreateTicket({
+              id: `TKT-${Math.floor(205 + Math.random() * 700)}`,
+              subject: ticketForm.subject.trim(),
+              priority: ticketForm.priority,
+              status: 'OPEN',
+              createdAt: '2026-11-29',
+            });
+            setTicketForm({ subject: '', priority: 'MEDIUM' });
+          }}
+          className="p-4 rounded-3xl bg-white border border-purple-100 flex flex-wrap items-center gap-2.5 shadow-2xs"
+        >
+          <input required placeholder="Describe support issue or onboarding request..." value={ticketForm.subject} onChange={e => setTicketForm(p => ({ ...p, subject: e.target.value }))} className="flex-1 min-w-[220px] px-3.5 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+          <select value={ticketForm.priority} onChange={e => setTicketForm(p => ({ ...p, priority: e.target.value as any }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
+            <option value="LOW">Low</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="HIGH">High</option>
+            <option value="CRITICAL">Critical</option>
+          </select>
+          <button type="submit" className="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">+ Create Ticket</button>
+        </form>
+        <div className="space-y-2.5">
+          {tickets.map(t => (
+            <div key={t.id} className="p-4 rounded-2xl bg-white border border-purple-100 flex items-center justify-between text-xs shadow-2xs">
+              <div><strong className="font-mono text-purple-700">{t.id}</strong> - <strong>{t.subject}</strong> <span className="text-slate-400">({t.createdAt})</span></div>
+              <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">{t.priority} • {t.status}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (activeView === 'super-admin') {
+    return (
+      <div className="space-y-5">
+        <div className="p-5 rounded-3xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span className="px-2.5 py-0.5 rounded-full bg-purple-500/30 text-purple-200 text-[10px] font-extrabold uppercase">MedRoute Platform Owner Console</span>
+            <h1 className="text-lg font-black mt-1 flex items-center space-x-2">
+              <Globe className="w-5 h-5 text-purple-300" />
+              <span>Super Admin Network Governance Dashboard</span>
+            </h1>
+            <p className="text-xs text-slate-300">Platform-wide pharmacies, verification queue, catalogue sync, missions, commissions &amp; API health</p>
+          </div>
+          <span className="px-3 py-1.5 rounded-2xl bg-emerald-500/20 text-emerald-300 text-xs font-extrabold">
+            API Uptime: 99.98%
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {[
+            { label: 'Registered Pharmacies', val: '1,248', sub: '1,180 Verified • 42 Pending • 26 Suspended' },
+            { label: 'Active Branches', val: String(branches.length + 1420), sub: 'Across Gujarat & India' },
+            { label: 'Platform Missions', val: '48,920', sub: '96.4% Fulfilment Rate' },
+            { label: 'Active Reservations', val: '312', sub: 'Commission: 0% Direct Pickup' },
+          ].map(card => (
+            <div key={card.label} className="p-4 rounded-3xl bg-white border border-purple-100 space-y-1 shadow-2xs">
+              <span className="text-[11px] font-bold text-slate-500">{card.label}</span>
+              <div className="text-2xl font-black text-slate-900">{card.val}</div>
+              <div className="text-[10px] font-semibold text-purple-600">{card.sub}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------- ACCESS MATRIX ----------------
+  return (
+    <div className="space-y-5">
+      <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
+        <h1 className="text-lg font-black text-slate-900">
+          Complete Role-Based Dashboard Access Matrix (Active: {activeRole.replace('_', ' ')})
+        </h1>
+        <p className="text-xs text-slate-500">Click any role below to preview its operational responsibilities and sidebar scope</p>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {ROLE_MATRIX.map(r => {
+          const isCurrent = activeRole === r.role;
+          return (
+            <button
+              key={r.role}
+              type="button"
+              onClick={() => onChangeRole(r.role)}
+              className={`p-4 rounded-3xl border text-left transition cursor-pointer flex items-start justify-between gap-3 ${
+                isCurrent ? 'bg-purple-600 text-white border-purple-600 shadow-md' : 'bg-white border-purple-100 hover:border-purple-300'
+              }`}
+            >
+              <div>
+                <div className="text-sm font-black">{r.title}</div>
+                <p className={`text-xs mt-1 ${isCurrent ? 'text-purple-100' : 'text-slate-600'}`}>{r.responsibilities}</p>
+                <div className={`text-[10px] font-bold mt-2 ${isCurrent ? 'text-purple-200' : 'text-purple-600'}`}>
+                  Scope: {r.allowedModules}
+                </div>
+              </div>
+              {isCurrent && <CheckCircle2 className="w-5 h-5 shrink-0 text-white" />}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+};

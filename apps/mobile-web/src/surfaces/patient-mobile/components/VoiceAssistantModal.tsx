@@ -349,15 +349,15 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
       setDetectedSummary('Opening Medicine Request...');
     } else if (parsed.action === 'product' && parsed.matchedMedicine) {
       setDetectedSummary(
-        `Found "${parsed.matchedMedicine.brandName}" (${parsed.matchedMedicine.strength}) — opening details...`
+        `Found "${parsed.matchedMedicine.brandName}" (${parsed.matchedMedicine.strength}) - opening details...`
       );
     } else if (parsed.action === 'product' && parsed.matchedWellnessProduct) {
       setDetectedSummary(
-        `Found "${parsed.matchedWellnessProduct.name}" — opening product details...`
+        `Found "${parsed.matchedWellnessProduct.name}" - opening product details...`
       );
     } else if (parsed.action === 'concern-products' && parsed.concernResult) {
       setDetectedSummary(
-        `Found ${parsed.concernResult.products.length} medicines for "${parsed.concernResult.concernLabel}" — showing results...`
+        `Found ${parsed.concernResult.products.length} medicines for "${parsed.concernResult.concernLabel}" - showing results...`
       );
     } else if (parsed.action === 'category') {
       setDetectedSummary(`Opening "${parsed.query || rawTranscript}" category...`);

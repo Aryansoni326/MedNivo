@@ -3,9 +3,11 @@
 @tailwind utilities;
 
 @layer base {
+  html,
   body {
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
   }
 }
 

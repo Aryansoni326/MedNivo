@@ -17,7 +17,7 @@ import {
   supportsUnitPurchase,
   getEffectiveUnitPricing,
 } from '../../../data/wellnessCatalog';
-import { getDisplayProductImage } from '../screens/MobileConcernsScreen';
+import { getProductGalleryImages } from '../screens/ProductPageScreen';
 
 interface WellnessProductDetailModalProps {
   langCode?: string;
@@ -55,10 +55,7 @@ export const WellnessProductDetailModal: React.FC<WellnessProductDetailModalProp
   const lineTotal = Number((effective.price * quantity).toFixed(2));
   const lineMrp = Number((effective.mrp * quantity).toFixed(2));
 
-  const images =
-    product.images && product.images.length > 0
-      ? product.images
-      : [getDisplayProductImage(product, 0)];
+  const images = getProductGalleryImages(product);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-slate-900/50 backdrop-blur-xs">
@@ -141,6 +138,25 @@ export const WellnessProductDetailModal: React.FC<WellnessProductDetailModalProp
               </div>
             )}
           </div>
+
+          {images.length > 1 && (
+            <div className="grid grid-cols-4 gap-2">
+              {images.map((url, idx) => (
+                <button
+                  key={`${url}-${idx}`}
+                  type="button"
+                  onClick={() => setImgIdx(idx)}
+                  className={`aspect-square rounded-xl overflow-hidden border-2 transition cursor-pointer ${
+                    idx === imgIdx % images.length
+                      ? 'border-purple-600 ring-2 ring-purple-200'
+                      : 'border-purple-100 opacity-75 hover:opacity-100'
+                  }`}
+                >
+                  <img src={url} alt={`${loc.name} ${idx + 1}`} className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* Title, Brand, Rating */}
           <div className="space-y-1.5">

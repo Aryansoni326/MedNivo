@@ -12,7 +12,8 @@ import {
   Star,
   SlidersHorizontal,
 } from 'lucide-react';
-import { NEARBY_PHARMACIES_DATA, NearbyPharmacyCardData } from '../../../data/wellnessCatalog';
+import { NearbyPharmacyCardData } from '../../../data/wellnessCatalog';
+import { partitionPharmaciesByProximity, useMedNivoSaasDb } from '../../../services/mednivoSaasDb';
 import { getBestCoordinates, resolveExactAddress } from '../components/LocationPickerModal';
 import { GoogleLivePharmacyMap } from '../components/GoogleLivePharmacyMap';
 
@@ -99,21 +100,32 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
     }
   };
 
-  // Filter nearby pharmacies by user-defined radius (km -> meters), search text, and chips
-  const filtered = NEARBY_PHARMACIES_DATA.filter(ph => {
-    if (ph.distanceMeters > radiusKm * 1000) return false;
-    if (filter24x7 && !ph.isOpen24x7) return false;
-    if (filterVerified && !ph.rxUploadSupported) return false;
-    if (query.trim()) {
-      const q = query.toLowerCase();
-      return (
-        ph.name.toLowerCase().includes(q) ||
-        ph.branchName.toLowerCase().includes(q) ||
-        ph.address.toLowerCase().includes(q)
-      );
-    }
-    return true;
-  });
+  const [saasDb] = useMedNivoSaasDb();
+  // Filter nearby pharmacies live from MedNivo SaaS DB by user-defined radius (km -> meters), search text, and chips
+  const { nearbyPharmacies, otherPharmacies } = partitionPharmaciesByProximity(
+    saasDb,
+    liveMapPlace || locationText,
+    radiusKm,
+    liveCoords
+  );
+
+  const applyChipAndQuery = (list: NearbyPharmacyCardData[]) =>
+    list.filter(ph => {
+      if (filter24x7 && !ph.isOpen24x7) return false;
+      if (filterVerified && !ph.rxUploadSupported) return false;
+      if (query.trim()) {
+        const q = query.toLowerCase();
+        return (
+          ph.name.toLowerCase().includes(q) ||
+          ph.branchName.toLowerCase().includes(q) ||
+          ph.address.toLowerCase().includes(q)
+        );
+      }
+      return true;
+    });
+
+  const filtered = applyChipAndQuery(nearbyPharmacies);
+  const exploreOtherList = applyChipAndQuery(otherPharmacies);
 
   const activePharmacy = filtered[selectedPharmacyIdx] || filtered[0] || null;
   const googleMapsExternalUrl = `https://www.google.com/maps/search/pharmacy/@${liveCoords.lat},${liveCoords.lng},15z`;
@@ -328,17 +340,19 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
                 </span>
               </div>
             ) : (
-              <div className="p-2.5 rounded-2xl bg-[#FAF8FF] border border-purple-200 flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-600">
-                  No MedNivo stores within {radiusKm} km. Increase radius above.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setRadiusKm(Math.min(15, radiusKm + 2))}
-                  className="px-3 py-1 rounded-xl bg-purple-600 text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
-                >
-                  +2 km
-                </button>
+              <div className="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-amber-900">
+                    No nearby pharmacy found within {radiusKm} km
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowListView(true)}
+                    className="px-3 py-1 rounded-xl bg-purple-600 text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
+                  >
+                    Explore Other Pharmacies ({exploreOtherList.length})
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -361,17 +375,55 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
           </div>
 
           {filtered.length === 0 ? (
-            <div className="p-6 rounded-2xl bg-white border border-purple-100 text-center space-y-2.5">
-              <p className="text-xs font-bold text-slate-600">
-                No MedNivo pharmacies found inside {radiusKm} km radius.
-              </p>
-              <button
-                type="button"
-                onClick={() => setRadiusKm(5)}
-                className="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer"
-              >
-                Expand Radius to 5 km
-              </button>
+            <div className="space-y-3">
+              <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+                <p className="text-sm font-black text-amber-900">
+                  No nearby pharmacy found
+                </p>
+                <p className="text-xs font-semibold text-amber-800">
+                  No MedNivo pharmacies found inside {radiusKm} km radius. Explore other registered pharmacies below:
+                </p>
+              </div>
+
+              {exploreOtherList.length > 0 && (
+                <div className="space-y-2.5">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-purple-700">
+                    Explore Other Pharmacies ({exploreOtherList.length})
+                  </h4>
+                  {exploreOtherList.map(ph => (
+                    <div
+                      key={ph.id}
+                      onClick={() => onSelectPharmacy(ph)}
+                      className="p-4 rounded-2xl bg-white border border-purple-100 hover:border-purple-400 shadow-xs space-y-2 cursor-pointer transition"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center space-x-1.5">
+                            <h4 className="text-sm font-black text-slate-900 truncate">{ph.name}</h4>
+                            <span className="px-1.5 py-0.5 rounded bg-purple-50 border border-purple-200 text-[9px] font-extrabold text-purple-700 shrink-0">
+                              Other Area
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 line-clamp-1">{ph.address}</p>
+                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-extrabold shrink-0">
+                          {ph.distanceDisplay}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between pt-1 text-xs font-bold">
+                        <span className="text-amber-500 flex items-center space-x-1">
+                          <Star className="w-3.5 h-3.5 fill-amber-400" />
+                          <span className="text-slate-800">{ph.googleRating}</span>
+                        </span>
+                        <span className="text-purple-600 flex items-center space-x-1">
+                          <span>Explore Store</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ) : (
             filtered.map(ph => (

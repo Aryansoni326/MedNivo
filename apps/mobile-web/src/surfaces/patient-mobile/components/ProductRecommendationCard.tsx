@@ -9,6 +9,7 @@ interface ProductRecommendationCardProps {
   onToggleWishlist: (product: WellnessProduct) => void;
   onAddToCart: (product: WellnessProduct) => void;
   onBuyNow: (product: WellnessProduct) => void;
+  onViewProduct?: (product: WellnessProduct) => void;
   compact?: boolean;
 }
 
@@ -19,6 +20,7 @@ export const ProductRecommendationCard: React.FC<ProductRecommendationCardProps>
   onToggleWishlist,
   onAddToCart,
   onBuyNow,
+  onViewProduct,
   compact = false,
 }) => {
   const [slideIdx, setSlideIdx] = useState(0);
@@ -34,9 +36,12 @@ export const ProductRecommendationCard: React.FC<ProductRecommendationCardProps>
   }, [product.images.length]);
 
   return (
-    <div className={`${compact ? 'rounded-2xl' : 'rounded-3xl'} bg-white dark:bg-[#120F1D] border border-purple-100 dark:border-[#27203D] shadow-sm hover:shadow-md hover:border-purple-300 dark:hover:border-purple-500/50 transition-all overflow-hidden flex flex-col justify-between`}>
+    <div
+      onClick={() => (onViewProduct ? onViewProduct(product) : onBuyNow(product))}
+      className={`${compact ? 'rounded-2xl' : 'rounded-3xl'} bg-white dark:bg-[#120F1D] border border-purple-100 dark:border-[#27203D] shadow-sm hover:shadow-md hover:border-purple-300 dark:hover:border-purple-500/50 transition-all overflow-hidden flex flex-col justify-between cursor-pointer`}
+    >
       {/* Auto-sliding Image Carousel */}
-      <div className={`relative ${compact ? 'h-24' : 'h-36'} bg-purple-50/70 dark:bg-[#1A1528] overflow-hidden`}>
+      <div className={`relative ${compact ? 'h-24' : 'aspect-square'} bg-purple-50/70 dark:bg-[#1A1528] overflow-hidden`}>
         <div
           className="flex h-full transition-transform duration-500 ease-out"
           style={{ transform: `translateX(-${slideIdx * 100}%)` }}
@@ -150,7 +155,10 @@ export const ProductRecommendationCard: React.FC<ProductRecommendationCardProps>
           <div className="grid grid-cols-2 gap-1">
             <button
               type="button"
-              onClick={() => onAddToCart(product)}
+              onClick={e => {
+                e.stopPropagation();
+                onAddToCart(product);
+              }}
               className={`${compact ? 'py-1.5 px-1 text-[9px]' : 'py-2 px-2 text-[10px]'} rounded-lg border border-purple-300 dark:border-purple-500/40 bg-purple-50 dark:bg-purple-950/40 hover:bg-purple-100 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-200 font-bold flex items-center justify-center space-x-0.5 transition active:scale-95`}
             >
               <ShoppingCart className="w-2.5 h-2.5 shrink-0" />
@@ -158,7 +166,10 @@ export const ProductRecommendationCard: React.FC<ProductRecommendationCardProps>
             </button>
             <button
               type="button"
-              onClick={() => onBuyNow(product)}
+              onClick={e => {
+                e.stopPropagation();
+                onBuyNow(product);
+              }}
               className={`${compact ? 'py-1.5 px-1 text-[9px]' : 'py-2 px-2 text-[10px]'} rounded-lg bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-400 text-white dark:text-slate-950 font-extrabold flex items-center justify-center space-x-0.5 shadow-xs transition active:scale-95`}
             >
               <Zap className="w-2.5 h-2.5 shrink-0" />

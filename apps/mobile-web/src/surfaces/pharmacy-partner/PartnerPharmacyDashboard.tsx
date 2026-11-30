@@ -1,345 +1,1103 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
+import { CheckCircle2, Camera, X } from 'lucide-react';
+import { SupportedLanguage } from '@mednivo/types';
+import { PartnerTopNavbar } from './PartnerTopNavbar';
+import { LocationPickerModal } from '../patient-mobile/components/LocationPickerModal';
 import {
-  CheckCircle2,
-  XCircle,
-  Clock,
-  QrCode,
-  TrendingUp,
-  IndianRupee,
-  Bell,
-  ShieldCheck,
-  Store,
-  FileText,
-  Sparkles,
-  Send,
-} from 'lucide-react';
+  VoiceAssistantModal,
+  VoiceIntentResult,
+} from '../patient-mobile/components/VoiceAssistantModal';
+import { RealCameraModal } from '../patient-mobile/components/RealCameraModal';
+import {
+  PortalLoginScreen,
+  MedNivoPortalType,
+  NewPharmacyRegistrationPayload,
+  PORTAL_CREDENTIALS,
+  resolvePortalFromPath,
+} from './PortalAuthGateModal';
+import {
+  AuditLogEntry,
+  DeliveryOrderRecord,
+  FinancialExpenseRecord,
+  PharmaBatchItem,
+  PharmaCategoryItem,
+  PharmaCustomerRecord,
+  PharmaMedicineItem,
+  PharmaNotificationItem,
+  PharmaPrescriptionRecord,
+  PharmaSettingsState,
+  PharmaSupplierRecord,
+  PharmacyBranchRecord,
+  PharmacyProfileData,
+  PurchaseOrderRecord,
+  RecentActivityItem,
+  SalesInvoiceRecord,
+  SalesReturnRecord,
+  StaffMemberRecord,
+  StockReservationRecord,
+  SupportTicketItem,
+} from './pharmaOsTypes';
+import {
+  buildInitialCategories,
+  INITIAL_ACTIVITIES,
+  INITIAL_AUDIT_LOGS,
+  INITIAL_CUSTOMERS,
+  INITIAL_DELIVERIES,
+  INITIAL_EXPENSES,
+  INITIAL_MEDROUTE_MISSIONS,
+  INITIAL_NOTIFICATIONS,
+  INITIAL_PRESCRIPTIONS,
+  INITIAL_PURCHASES,
+  INITIAL_RETURNS,
+  INITIAL_SETTINGS,
+  INITIAL_INVOICES,
+  INITIAL_STAFF,
+  INITIAL_SUPPLIERS,
+  INITIAL_SUPPORT_TICKETS,
+} from './pharmaOsData';
+import {
+  getBaseSaasCatalog,
+  getBranchOwnedSaasProducts,
+  resolveCoordinatesFromLocation,
+  SaasProductRecord,
+  useMedNivoSaasDb,
+} from '../../services/mednivoSaasDb';
+import { PharmacyProfileModule } from './modules/PharmacyProfileModule';
+import { PosBillingSalesModules } from './modules/PosBillingSalesModules';
+import { OwnerAdminPortal } from './modules/OwnerAdminPortal';
+import {
+  ManagedPharmacyDirectoryItem,
+  SuperAdminPortal,
+  SuperStaffAdminPortal,
+} from './modules/SuperAdminPortals';
 
-interface LiveEnquiry {
-  id: string;
-  patientAlias: string;
-  distanceDisplay: string;
-  medicineName: string;
-  strength: string;
-  quantity: string;
-  hasPrescription: boolean;
-  receivedAgo: string;
-  mrp: number;
-  status: 'PENDING' | 'CONFIRMED_AVAILABLE' | 'MARKED_OOS';
-  quotedPrice?: number;
+interface PartnerPharmacyDashboardProps {
+  currentLang?: SupportedLanguage;
+  onChangeLang?: (lang: SupportedLanguage) => void;
+  onNavigateLanding?: () => void;
 }
 
-const INITIAL_ENQUIRIES: LiveEnquiry[] = [
-  {
-    id: 'ENQ-9041',
-    patientAlias: 'Aarav M.',
-    distanceDisplay: '450 m away',
-    medicineName: 'Augmentin 625 Duo Tablet',
-    strength: '500mg + 125mg',
-    quantity: '2 Strips (20 Tabs)',
-    hasPrescription: true,
-    receivedAgo: '18s ago',
-    mrp: 223,
-    status: 'PENDING',
-  },
-  {
-    id: 'ENQ-9042',
-    patientAlias: 'Priya S.',
-    distanceDisplay: '850 m away',
-    medicineName: 'Telma 40 Tablet',
-    strength: '40mg Telmisartan',
-    quantity: '3 Strips (45 Tabs)',
-    hasPrescription: true,
-    receivedAgo: '1m ago',
-    mrp: 360,
-    status: 'PENDING',
-  },
-  {
-    id: 'ENQ-9043',
-    patientAlias: 'Kiran P.',
-    distanceDisplay: '1.2 km away',
-    medicineName: 'Dolo 650 + Pan 40',
-    strength: '650mg / 40mg',
-    quantity: '1 Strip each',
-    hasPrescription: false,
-    receivedAgo: '3m ago',
-    mrp: 195,
-    status: 'CONFIRMED_AVAILABLE',
-    quotedPrice: 175,
-  },
-];
-
-export const PartnerPharmacyDashboard: React.FC = () => {
-  const [isStoreOnline, setIsStoreOnline] = useState(true);
-  const [enquiries, setEnquiries] = useState<LiveEnquiry[]>(INITIAL_ENQUIRIES);
-  const [qrInput, setQrInput] = useState('MN-QR-8821-VALID');
-  const [qrResult, setQrResult] = useState<{ ok: boolean; msg: string } | null>(null);
-
-  const handleConfirmAvailable = (id: string) => {
-    setEnquiries(prev =>
-      prev.map(e =>
-        e.id === id
-          ? { ...e, status: 'CONFIRMED_AVAILABLE', quotedPrice: Math.round(e.mrp * 0.9) }
-          : e
-      )
-    );
-  };
-
-  const handleMarkOos = (id: string) => {
-    setEnquiries(prev =>
-      prev.map(e => (e.id === id ? { ...e, status: 'MARKED_OOS' } : e))
-    );
-  };
-
-  const handleVerifyQr = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (qrInput.trim().toUpperCase().includes('VALID')) {
-      setQrResult({
-        ok: true,
-        msg: 'QR Verified! Single-use token redeemed for Aarav M. (Augmentin 625 Duo - 2 Strips).',
-      });
-    } else {
-      setQrResult({
-        ok: false,
-        msg: 'Invalid or already-redeemed QR token. Dispensing blocked.',
-      });
+export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> = ({
+  currentLang = 'en',
+  onChangeLang,
+}) => {
+  // Unified Shared MedNivo SaaS DB (Mobile App + Website + Owner Admin + POS Software)
+  const [saasDb, updateSaas] = useMedNivoSaasDb();
+  const [activeBranchId, setActiveBranchId] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem('mednivo_active_tenant_branch');
+      if (saved) return saved;
+    } catch {
+      // ignore
     }
+    return saasDb.tenants[0]?.branchId || 'branch_01';
+  });
+
+  // Resolve portal directly from URL route:
+  // /SuperAdmin | /SuperStaffAdmin | /OwnerAdmin | / (POS Software)
+  const [activePortal, setActivePortal] = useState<MedNivoPortalType>(() =>
+    typeof window !== 'undefined' ? resolvePortalFromPath(window.location.pathname) : 'POS_SOFTWARE'
+  );
+  const [showProfilePage, setShowProfilePage] = useState<boolean>(false);
+  const [unlockedPortals, setUnlockedPortals] = useState<MedNivoPortalType[]>(['POS_SOFTWARE']);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActivePortal(resolvePortalFromPath(window.location.pathname));
+      setShowProfilePage(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigatePortalRoute = (portal: MedNivoPortalType) => {
+    const targetPath = PORTAL_CREDENTIALS[portal].routePath;
+    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setActivePortal(portal);
+    setShowProfilePage(false);
   };
 
-  const pendingCount = enquiries.filter(e => e.status === 'PENDING').length;
-  const confirmedCount = enquiries.filter(e => e.status === 'CONFIRMED_AVAILABLE').length;
+  // Active Registered Pharmacy Tenant (Isolated SaaS Tenant - NO cross-tenant dropdown!)
+  const activeTenant = useMemo(
+    () => saasDb.tenants.find(t => t.branchId === activeBranchId) || saasDb.tenants[0],
+    [saasDb.tenants, activeBranchId]
+  );
+
+  const profile: PharmacyProfileData = useMemo(
+    () => ({
+      pharmacyName: activeTenant.pharmacyName,
+      ownerName: activeTenant.registeredPharmacistName.split('(')[0].trim() || activeTenant.legalName,
+      ownerQualification: activeTenant.legalName,
+      ownerContact: activeTenant.phone,
+      email: `${activeTenant.branchId}@mednivo.in`,
+      gstin: activeTenant.gstin,
+      drugLicenceForm20: activeTenant.drugLicenseForm20,
+      drugLicenceForm21: activeTenant.drugLicenseForm21,
+      pharmacistRegNo: activeTenant.registeredPharmacistName,
+      gpsLocation: `${activeTenant.addressLine1}, ${activeTenant.locality}, ${activeTenant.city} - ${activeTenant.pincode}`,
+      gpsCoords: { lat: activeTenant.latitude, lng: activeTenant.longitude },
+      openingTime: activeTenant.openingTime,
+      closingTime: activeTenant.closingTime,
+      weeklyHolidays: activeTenant.is24x7 ? ['Open 24x7'] : ['Sunday (Half Day)'],
+      pickupAvailable: activeTenant.hasPickup,
+      deliveryAvailable: activeTenant.hasDelivery,
+      deliveryRadiusKm: 5,
+      documentReminders: [
+        {
+          id: 'doc-1',
+          docName: 'Drug Licence Form 20 & 21',
+          docNumber: `${activeTenant.drugLicenseForm20} / ${activeTenant.drugLicenseForm21}`,
+          expiryDate: '2027-03-31',
+          daysRemaining: 122,
+          status: 'VALID',
+        },
+        {
+          id: 'doc-2',
+          docName: 'Pharmacist Council Registration',
+          docNumber: activeTenant.registeredPharmacistName,
+          expiryDate: '2026-12-28',
+          daysRemaining: 29,
+          status: 'EXPIRING_SOON',
+        },
+      ],
+    }),
+    [activeTenant]
+  );
+
+  // Scoped strictly to THIS pharmacy tenant's own branches (true SaaS tenant isolation!)
+  const myBranches: PharmacyBranchRecord[] = useMemo(
+    () =>
+      saasDb.tenants
+        .filter(t => t.pharmacyId === activeTenant.pharmacyId)
+        .map((t, i) => ({
+          id: t.branchId,
+          name: t.pharmacyName,
+          address: `${t.addressLine1}, ${t.locality}, ${t.city} - ${t.pincode}`,
+          gps: `${t.latitude.toFixed(4)}, ${t.longitude.toFixed(4)}`,
+          phone: t.phone,
+          manager: t.registeredPharmacistName,
+          staffCount: 4 + (i % 4),
+          stockCount: Object.values(saasDb.branchStocks[t.branchId] || {}).filter(s => s.quantity > 0).length,
+          todaySales: 18500 - (i % 5) * 2100,
+          monthlySales: 485000 - (i % 5) * 45000,
+          medRouteEnabled: t.isActive,
+          isActive: t.isActive,
+        })),
+    [saasDb.tenants, saasDb.branchStocks, activeTenant.pharmacyId]
+  );
+
+  // Super Admin / Super Staff Admin directory of all registered pharmacies
+  const managedPharmacies: ManagedPharmacyDirectoryItem[] = useMemo(
+    () =>
+      saasDb.tenants.map((t, idx) => ({
+        id: t.branchId,
+        encryptedCode: `PHM-ENC-${String(idx + 1).padStart(3, '0')}`,
+        pharmacyName: t.pharmacyName,
+        city: t.city,
+        licenceStatus: t.isVerified ? 'APPROVED' : 'PENDING_APPROVAL',
+        openingTime: t.openingTime,
+        closingTime: t.closingTime,
+        is24x7: t.is24x7,
+        isOpenNow: t.isActive,
+        plan: idx % 3 === 0 ? 'PRO' : idx % 3 === 1 ? 'GROWTH' : 'STARTER',
+      })),
+    [saasDb.tenants]
+  );
+
+  // Medicines & Batches strictly for THIS pharmacy from Shared SaaS DB (Owner-added & stocked items ONLY)
+  const medicines: PharmaMedicineItem[] = useMemo(() => {
+    const branchStockMap = saasDb.branchStocks[activeTenant.branchId] || {};
+    return getBranchOwnedSaasProducts(saasDb, activeTenant.branchId).map(p => ({
+      id: p.id,
+      brandName: p.brandName,
+      genericComposition: p.genericComposition,
+      strength: p.strength,
+      dosageForm: p.dosageForm,
+      packSize: p.packSize,
+      unitsPerPack: 10,
+      mrp: branchStockMap[p.id]?.mrp ?? p.mrp,
+      discountedPrice: branchStockMap[p.id]?.sellingPrice ?? p.sellingPrice,
+      sellingPrice: branchStockMap[p.id]?.sellingPrice ?? p.sellingPrice,
+      manufacturer: p.manufacturer,
+      barcode: p.barcode,
+      rxRequired: p.rxRequired,
+      schedule: p.schedule,
+      isDpcoCapped: false,
+      storageConditions: p.storageConditions,
+      therapeuticCategory: p.therapeuticCategory,
+      description: `${p.brandName} (${p.genericComposition})`,
+      categoryName: p.categoryName,
+      hsnCode: p.hsnCode,
+      imageUrl: p.imageUrl,
+      minStockLevel: branchStockMap[p.id]?.minStockLevel ?? 10,
+      maxStockLevel: branchStockMap[p.id]?.maxStockLevel ?? 120,
+      isArchived: false,
+    }));
+  }, [saasDb, activeTenant.branchId]);
+
+  const batches: PharmaBatchItem[] = useMemo(() => {
+    const branchStockMap = saasDb.branchStocks[activeTenant.branchId] || {};
+    return medicines.map((m, idx) => {
+      const entry = branchStockMap[m.id];
+      return {
+        id: `${activeTenant.branchId}_${m.id}`,
+        medicineId: m.id,
+        medicineName: m.brandName,
+        batchNumber: entry?.batchNumber || `MN-${2500 + idx}`,
+        mfgDate: entry?.mfgDate || '2025-06-01',
+        expiryDate: entry?.expiryDate || '2027-09-30',
+        quantity: entry?.quantity ?? 0,
+        reservedQty: entry?.reservedQty ?? 0,
+        purchasePrice: Math.round(m.mrp * 0.72),
+        mrp: entry?.mrp ?? m.mrp,
+        sellingPrice: entry?.sellingPrice ?? m.sellingPrice,
+        supplierName: INITIAL_SUPPLIERS[idx % INITIAL_SUPPLIERS.length].companyName,
+        rack: entry?.rack || 'A-01',
+        salesCount: 8 + (idx % 12),
+        returnCount: 0,
+      };
+    });
+  }, [medicines, saasDb.branchStocks, activeTenant.branchId]);
+
+  const [categories, setCategories] = useState<PharmaCategoryItem[]>(() =>
+    buildInitialCategories(medicines)
+  );
+  const [suppliers, setSuppliers] = useState<PharmaSupplierRecord[]>(INITIAL_SUPPLIERS);
+  const [customers, setCustomers] = useState<PharmaCustomerRecord[]>(INITIAL_CUSTOMERS);
+  const syncedCustomers: PharmaCustomerRecord[] = useMemo(() => {
+    const map = new Map<string, PharmaCustomerRecord>();
+    // Auto-populate online customers from Mobile App & Website orders first
+    (saasDb.customerOrders || [])
+      .filter(o => o.branchId === activeTenant.branchId)
+      .forEach(o => {
+        const key = `${o.customerName.trim().toLowerCase()}_${o.customerPhone.replace(/\s+/g, '')}`;
+        const existing = map.get(key);
+        if (existing) {
+          map.set(key, {
+            ...existing,
+            totalSpent: existing.totalSpent + o.grandTotal,
+            ordersCount: existing.ordersCount + 1,
+            addresses: existing.addresses.includes(o.deliveryAddressText)
+              ? existing.addresses
+              : [o.deliveryAddressText, ...existing.addresses],
+          });
+        } else {
+          map.set(key, {
+            id: `app_cust_${o.id}`,
+            name: o.customerName,
+            mobile: o.customerPhone,
+            email: `${o.sourceSurface === 'WEBSITE' ? 'web' : 'app'}@mednivo.in`,
+            addresses: [o.deliveryAddressText],
+            totalSpent: o.grandTotal,
+            ordersCount: 1,
+            outstandingBalance: 0,
+            commPreference: 'WHATSAPP',
+            lastVisit: o.createdAt.slice(0, 10),
+            feedbackNote: `Auto-synced from ${o.sourceSurface === 'WEBSITE' ? 'Website' : 'Mobile App'} (${o.orderNumber})`,
+          });
+        }
+      });
+    customers.forEach(c => {
+      const key = `${c.name.trim().toLowerCase()}_${c.mobile.replace(/\s+/g, '')}`;
+      if (!map.has(key)) map.set(key, c);
+    });
+    return Array.from(map.values());
+  }, [saasDb.customerOrders, activeTenant.branchId, customers]);
+  const [purchases, setPurchases] = useState<PurchaseOrderRecord[]>(INITIAL_PURCHASES);
+  const invoices: SalesInvoiceRecord[] = useMemo(() => {
+    const stored = saasDb.invoicesByBranch?.[activeTenant.branchId];
+    return stored ?? [];
+  }, [saasDb.invoicesByBranch, activeTenant.branchId]);
+  const [returns, setReturns] = useState<SalesReturnRecord[]>(INITIAL_RETURNS);
+  const [prescriptions, setPrescriptions] = useState<PharmaPrescriptionRecord[]>(INITIAL_PRESCRIPTIONS);
+  const [deliveries, setDeliveries] = useState<DeliveryOrderRecord[]>(INITIAL_DELIVERIES);
+  const [staff, setStaff] = useState<StaffMemberRecord[]>(INITIAL_STAFF);
+  const [expenses, setExpenses] = useState<FinancialExpenseRecord[]>(INITIAL_EXPENSES);
+  const [notifications, setNotifications] = useState<PharmaNotificationItem[]>(INITIAL_NOTIFICATIONS);
+  const [, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
+  const [tickets, setTickets] = useState<SupportTicketItem[]>(INITIAL_SUPPORT_TICKETS);
+  const [activities, setActivities] = useState<RecentActivityItem[]>(INITIAL_ACTIVITIES);
+  const [settings, setSettings] = useState<PharmaSettingsState>({
+    ...INITIAL_SETTINGS,
+    language: currentLang,
+  });
+
+  // Filter live missions & reservations scoped to THIS pharmacy (plus demo initial)
+  const missions = useMemo(() => {
+    const myMissions = saasDb.missions.filter(
+      m => !m.patientAlias.includes('(branch_') || m.patientAlias.includes(`(${activeTenant.branchId})`)
+    );
+    return [...myMissions, ...INITIAL_MEDROUTE_MISSIONS];
+  }, [saasDb.missions, activeTenant.branchId]);
+
+  const reservations = useMemo(() => {
+    const myRes = saasDb.reservations.filter(r => r.batchId.startsWith(`${activeTenant.branchId}_`));
+    return myRes.length > 0 ? myRes : saasDb.reservations;
+  }, [saasDb.reservations, activeTenant.branchId]);
+
+  const consumerUsersCount = 1240 + saasDb.multiOrders.length;
+
+  const savedLocations = useMemo(
+    () => [profile.gpsLocation],
+    [profile.gpsLocation]
+  );
+  const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
+  const [isCameraModalOpen, setIsCameraModalOpen] = useState(false);
+  const [cameraScanBanner, setCameraScanBanner] = useState<{
+    imageUrl: string;
+    detectedQuery: string;
+  } | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg(prev => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  const logActivity = (type: RecentActivityItem['type'], title: string, actor = 'Pharmacy Owner') => {
+    setActivities(prev => [{ id: `act_${Date.now()}`, time: 'Just now', type, title, actor }, ...prev]);
+    setAuditLogs(prev => [
+      {
+        id: `aud_${Date.now()}`,
+        timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        actor,
+        module: type,
+        action: type,
+        detail: title,
+      },
+      ...prev,
+    ]);
+  };
+
+  const normalizedQ = searchQuery.trim().toLowerCase();
+  const matchingMissions = useMemo(() => {
+    if (!normalizedQ) return [];
+    return missions.filter(
+      m =>
+        m.missionId.toLowerCase().includes(normalizedQ) ||
+        m.customerOrderId.toLowerCase().includes(normalizedQ) ||
+        m.patientAlias.toLowerCase().includes(normalizedQ) ||
+        m.items.some(it => it.medicineName.toLowerCase().includes(normalizedQ))
+    );
+  }, [missions, normalizedQ]);
+
+  const matchingMedicines = useMemo(() => {
+    if (!normalizedQ) return [];
+    return medicines
+      .filter(
+        m =>
+          m.brandName.toLowerCase().includes(normalizedQ) ||
+          m.genericComposition.toLowerCase().includes(normalizedQ) ||
+          m.barcode.toLowerCase().includes(normalizedQ) ||
+          m.categoryName.toLowerCase().includes(normalizedQ)
+      )
+      .map(med => {
+        const medBatches = batches.filter(b => b.medicineId === med.id);
+        return {
+          medicine: med,
+          totalStock: medBatches.reduce((s, b) => s + b.quantity, 0),
+          batch: medBatches[0],
+        };
+      });
+  }, [medicines, batches, normalizedQ]);
+
+  // SaaS Registration Handler: Creates a brand new pharmacy tenant in Shared MedNivo DB!
+  const handleRegisterNewPharmacy = (payload: NewPharmacyRegistrationPayload): string => {
+    const idx = saasDb.tenants.length + 1;
+    const newBranchId = `branch_${idx}`;
+    const newPharmaId = `pharma_${idx}`;
+    const coords = resolveCoordinatesFromLocation(payload.address, payload.city);
+    try {
+      localStorage.setItem(`mednivo_tenant_pwd_${newBranchId}`, payload.password);
+      localStorage.setItem('mednivo_active_tenant_branch', newBranchId);
+    } catch {
+      // ignore
+    }
+
+    updateSaas(prev => ({
+      ...prev,
+      tenants: [
+        {
+          branchId: newBranchId,
+          pharmacyId: newPharmaId,
+          pharmacyName: payload.pharmacyName.trim(),
+          legalName: payload.pharmacyName.trim(),
+          addressLine1: payload.address.trim(),
+          locality: payload.address.split(',')[0]?.trim() || payload.city.trim(),
+          city: payload.city.trim(),
+          pincode: '380009',
+          latitude: coords.lat,
+          longitude: coords.lng,
+          phone: payload.phone.trim(),
+          gstin: payload.gstin.trim(),
+          drugLicenseForm20: payload.drugLicenseForm20.trim(),
+          drugLicenseForm21: payload.drugLicenseForm21.trim(),
+          registeredPharmacistName: payload.ownerName.trim(),
+          openingTime: '08:00',
+          closingTime: '23:00',
+          is24x7: false,
+          hasDelivery: true,
+          hasPickup: true,
+          deliveryMinMinutes: 25,
+          deliveryFeeInr: 0,
+          isVerified: true,
+          isActive: true,
+          rating: 4.8,
+          reviewCount: 1,
+          distanceMeters: 950,
+        },
+        ...prev.tenants,
+      ],
+      branchStocks: {
+        ...prev.branchStocks,
+        [newBranchId]: {},
+      },
+    }));
+
+    setActiveBranchId(newBranchId);
+    showToast(`Registered "${payload.pharmacyName}" on MedNivo SaaS!`);
+    return newBranchId;
+  };
+
+  // Write helpers directly into Shared MedNivo SaaS DB (reflects live in Mobile App & Website!)
+  const handleAddMedicineToSaasDb = (med: PharmaMedicineItem, initialQty = 25) => {
+    const prodRecord: SaasProductRecord = {
+      id: med.id,
+      brandName: med.brandName,
+      genericComposition: med.genericComposition,
+      strength: med.strength,
+      dosageForm: med.dosageForm,
+      packSize: med.packSize,
+      mrp: med.mrp,
+      sellingPrice: med.sellingPrice,
+      manufacturer: med.manufacturer,
+      barcode: med.barcode,
+      rxRequired: med.rxRequired,
+      schedule: med.schedule,
+      storageConditions: med.storageConditions,
+      therapeuticCategory: med.therapeuticCategory,
+      categoryName: med.categoryName,
+      hsnCode: med.hsnCode,
+      imageUrl: med.imageUrl,
+      addedByBranchId: activeTenant.branchId,
+    };
+
+    updateSaas(prev => {
+      const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+      bMap[med.id] = {
+        branchId: activeTenant.branchId,
+        productId: med.id,
+        quantity: Math.max(1, initialQty),
+        reservedQty: 0,
+        sellingPrice: med.sellingPrice,
+        mrp: med.mrp,
+        batchNumber: `MN-${Math.floor(5000 + Math.random() * 4000)}`,
+        mfgDate: '2026-06-01',
+        expiryDate: '2028-06-01',
+        rack: 'A-01',
+        minStockLevel: med.minStockLevel,
+        maxStockLevel: med.maxStockLevel,
+        updatedAt: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        customProducts: [prodRecord, ...prev.customProducts],
+        branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+      };
+    });
+    logActivity('STOCK', `Added ${med.brandName} to ${activeTenant.pharmacyName}`);
+    showToast(`Added "${med.brandName}" - now live on Mobile App & Website for ${activeTenant.pharmacyName}!`);
+  };
+
+  const handleUpdateMedicineInSaasDb = (med: PharmaMedicineItem) => {
+    updateSaas(prev => {
+      const existsCustom = prev.customProducts.some(p => p.id === med.id);
+      const nextCustom = existsCustom
+        ? prev.customProducts.map(p =>
+            p.id === med.id
+              ? {
+                  ...p,
+                  brandName: med.brandName,
+                  genericComposition: med.genericComposition,
+                  strength: med.strength,
+                  mrp: med.mrp,
+                  sellingPrice: med.sellingPrice,
+                  categoryName: med.categoryName,
+                }
+              : p
+          )
+        : prev.customProducts;
+
+      const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+      if (bMap[med.id]) {
+        bMap[med.id] = {
+          ...bMap[med.id],
+          sellingPrice: med.sellingPrice,
+          mrp: med.mrp,
+          minStockLevel: med.minStockLevel,
+          maxStockLevel: med.maxStockLevel,
+          updatedAt: new Date().toISOString(),
+        };
+      }
+      return {
+        ...prev,
+        customProducts: nextCustom,
+        branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+      };
+    });
+    showToast(`Updated "${med.brandName}" across Mobile App & Website`);
+  };
+
+  const handleAdjustBatchStockInSaasDb = (batchId: string, delta: number, reason: string) => {
+    const medId = batchId.replace(`${activeTenant.branchId}_`, '');
+    updateSaas(prev => {
+      const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+      const existing = bMap[medId];
+      if (!existing) return prev;
+      bMap[medId] = {
+        ...existing,
+        quantity: Math.max(0, existing.quantity + delta),
+        updatedAt: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+      };
+    });
+    logActivity('STOCK', `Adjusted stock by ${delta} (${reason})`);
+    showToast(`Live stock updated (${delta > 0 ? `+${delta}` : delta}) on App & Website`);
+  };
+
+  const handleUpdateProfileInSaasDb = (updated: PharmacyProfileData) => {
+    updateSaas(prev => ({
+      ...prev,
+      tenants: prev.tenants.map(t =>
+        t.branchId === activeTenant.branchId
+          ? {
+              ...t,
+              pharmacyName: updated.pharmacyName,
+              gstin: updated.gstin,
+              drugLicenseForm20: updated.drugLicenceForm20,
+              drugLicenseForm21: updated.drugLicenceForm21,
+              phone: updated.ownerContact,
+              openingTime: updated.openingTime,
+              closingTime: updated.closingTime,
+              hasPickup: updated.pickupAvailable,
+              hasDelivery: updated.deliveryAvailable,
+            }
+          : t
+      ),
+    }));
+    showToast(`Updated ${updated.pharmacyName} across MedNivo database`);
+  };
+
+  const handleVoiceIntent = (result: VoiceIntentResult) => {
+    if (result.action === 'upload-rx') {
+      setIsCameraModalOpen(true);
+      showToast('Opening Camera / Rx Scanner...');
+      return;
+    }
+    const queryText =
+      result.matchedMedicine?.brandName ||
+      result.matchedWellnessProduct?.name ||
+      result.query ||
+      result.transcript;
+    setSearchQuery(queryText);
+    showToast(`Voice query: "${queryText}"`);
+  };
+
+  const handleCameraSearch = (imageDataUrl: string, detectedQuery: string) => {
+    const cleanQuery = detectedQuery.trim() || 'Dolo 650';
+    setCameraScanBanner({ imageUrl: imageDataUrl, detectedQuery: cleanQuery });
+    setSearchQuery(cleanQuery);
+    showToast(`Scanned "${cleanQuery}"`);
+  };
+
+  // Dedicated Login Screen when accessing /SuperAdmin, /SuperStaffAdmin, or /OwnerAdmin
+  if (activePortal !== 'POS_SOFTWARE' && !unlockedPortals.includes(activePortal)) {
+    return (
+      <PortalLoginScreen
+        portal={activePortal}
+        tenants={saasDb.tenants}
+        onAuthenticated={(portal, branchId) => {
+          if (branchId) {
+            setActiveBranchId(branchId);
+            try {
+              localStorage.setItem('mednivo_active_tenant_branch', branchId);
+            } catch {
+              // ignore
+            }
+          }
+          setUnlockedPortals(prev => (prev.includes(portal) ? prev : [...prev, portal]));
+          showToast(`Signed in to ${PORTAL_CREDENTIALS[portal].label}`);
+        }}
+        onRegisterPharmacy={handleRegisterNewPharmacy}
+        onBackToPos={() => navigatePortalRoute('POS_SOFTWARE')}
+      />
+    );
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Top Partner Store Status Bar */}
-      <div className="p-5 rounded-3xl bg-white dark:bg-[#120F1D] border border-purple-200 dark:border-[#2E254B] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-        <div className="flex items-center space-x-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-purple-600 dark:bg-purple-500 text-white dark:text-slate-950 flex items-center justify-center shadow-md shadow-purple-500/25">
-            <Store className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h2 className="text-base font-black text-slate-900 dark:text-white">
-                Apollo Pharmacy - Navrangpura Desk
-              </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300">
-                Form 20/21 Verified
-              </span>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              0% Commission on Direct Counter Pickups • Instant 1-Tap Enquiry Reply (No Catalog Upload Required)
-            </p>
-          </div>
+    <div className="min-h-screen bg-[#FAF8FF] text-slate-900 flex flex-col font-sans">
+      {/* Static Top Navbar for Pharmacy Software (POS) Only - Removed from all Admin Panels */}
+      {activePortal === 'POS_SOFTWARE' && (
+        <PartnerTopNavbar
+          storeName={profile.pharmacyName}
+          licenseLabel={activeTenant.isVerified ? 'Form 20/21 Verified' : 'Pending Verification'}
+          locationText={profile.gpsLocation}
+          onOpenLocationPicker={() => setIsLocationPickerOpen(true)}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          onSubmitSearch={q => {
+            if (q.trim()) showToast(`Searching shared DB for "${q.trim()}"`);
+          }}
+          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
+          onOpenCameraScan={() => setIsCameraModalOpen(true)}
+          notifications={notifications}
+          onSelectNotification={n => {
+            setNotifications(prev => prev.map(x => (x.id === n.id ? { ...x, read: true } : x)));
+          }}
+          matchingMissions={matchingMissions}
+          matchingMedicines={matchingMedicines}
+          onSelectMedicineHit={med => setSearchQuery(med.brandName)}
+          onSelectMissionHit={m => setSearchQuery(m.missionId)}
+          onOpenPharmacyProfile={() => setShowProfilePage(true)}
+          onNavigateModule={() => setShowProfilePage(false)}
+          isProfileActive={showProfilePage}
+        />
+      )}
+
+      {toastMsg && (
+        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-purple-700 text-white text-xs font-extrabold shadow-lg flex items-center space-x-1.5 whitespace-nowrap">
+          <CheckCircle2 className="w-3.5 h-3.5" />
+          <span>{toastMsg}</span>
         </div>
+      )}
 
-        <button
-          type="button"
-          onClick={() => setIsStoreOnline(!isStoreOnline)}
-          className={`px-4 py-2.5 rounded-2xl text-xs font-extrabold flex items-center space-x-2 border transition ${
-            isStoreOnline
-              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-500/40'
-              : 'bg-slate-100 dark:bg-[#1A1528] text-slate-600 dark:text-slate-400 border-slate-300 dark:border-[#2E254B]'
-          }`}
-        >
-          <span className={`w-2.5 h-2.5 rounded-full ${isStoreOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-          <span>{isStoreOnline ? 'Accepting Live Enquiries' : 'Store Paused'}</span>
-        </button>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {[
-          {
-            label: 'Pending Enquiries',
-            value: String(pendingCount),
-            sub: 'Nearby patients waiting',
-            icon: <Bell className="w-4 h-4 text-purple-600 dark:text-purple-400" />,
-          },
-          {
-            label: 'Confirmed Today',
-            value: String(14 + confirmedCount),
-            sub: 'Avg reply time: 28s',
-            icon: <CheckCircle2 className="w-4 h-4 text-emerald-500" />,
-          },
-          {
-            label: 'Counter Revenue',
-            value: '₹18,450',
-            sub: '0% MedNivo commission',
-            icon: <IndianRupee className="w-4 h-4 text-purple-600 dark:text-purple-400" />,
-          },
-          {
-            label: 'Trust Score',
-            value: '99.4%',
-            sub: 'Zero silent substitutions',
-            icon: <TrendingUp className="w-4 h-4 text-purple-600 dark:text-purple-400" />,
-          },
-        ].map((kpi, i) => (
-          <div
-            key={i}
-            className="p-4 rounded-3xl bg-white dark:bg-[#120F1D] border border-purple-100 dark:border-[#27203D] space-y-2 shadow-xs"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                {kpi.label}
-              </span>
-              <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-[#1A1528] flex items-center justify-center">
-                {kpi.icon}
+      {/* Full-Width Active Portal Workspace (True Full-Bleed Desktop Software for POS, Clean SaaS Container for Admins) */}
+      <main
+        className={
+          activePortal === 'POS_SOFTWARE' && !showProfilePage
+            ? 'flex-1 w-full bg-[#FAF8FF]'
+            : 'flex-1 w-full max-w-[1440px] mx-auto p-4 sm:p-6 space-y-5'
+        }
+      >
+        {cameraScanBanner && (
+          <div className="p-4 rounded-3xl bg-white border border-purple-300 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center space-x-3">
+              <img src={cameraScanBanner.imageUrl} alt="Scanned" className="w-12 h-12 rounded-2xl object-cover border border-purple-200" />
+              <div>
+                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold inline-flex items-center space-x-1">
+                  <Camera className="w-3 h-3" />
+                  <span>Camera Scan Detected: {cameraScanBanner.detectedQuery}</span>
+                </span>
+                <p className="text-[11px] text-slate-500 mt-0.5">Verify formulation and batch before dispensing.</p>
               </div>
             </div>
-            <div className="text-2xl font-black text-slate-900 dark:text-white">{kpi.value}</div>
-            <div className="text-[11px] font-semibold text-purple-600 dark:text-purple-300">{kpi.sub}</div>
-          </div>
-        ))}
-      </div>
-
-      {/* Main Split: Live Incoming Enquiries + QR Counter Redemption */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left 8 Cols: Live Patient Enquiries */}
-        <div className="lg:col-span-8 bg-white dark:bg-[#120F1D] border border-purple-100 dark:border-[#27203D] rounded-3xl p-5 space-y-4 shadow-xs">
-          <div className="flex items-center justify-between border-b border-purple-50 dark:border-[#27203D] pb-3">
-            <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center space-x-2">
-                <Sparkles className="w-4 h-4 text-purple-600 dark:text-purple-400" />
-                <span>Real-Time Nearby Medicine Enquiries</span>
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Reply in 1 tap to lock customer pickup before they travel elsewhere
-              </p>
-            </div>
-            <span className="px-2.5 py-1 rounded-full bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 text-[10px] font-extrabold">
-              {pendingCount} Action Needed
-            </span>
-          </div>
-
-          <div className="space-y-3">
-            {enquiries.map(enq => (
-              <div
-                key={enq.id}
-                className="p-4 rounded-2xl bg-[#FAF8FF] dark:bg-[#1A1528] border border-purple-100 dark:border-[#2E254B] flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-300">
-                      {enq.id}
-                    </span>
-                    <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                      {enq.patientAlias}
-                    </span>
-                    <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                      • {enq.distanceDisplay}
-                    </span>
-                    <span className="text-[10px] text-purple-600 dark:text-purple-400 font-bold flex items-center space-x-0.5">
-                      <Clock className="w-3 h-3" />
-                      <span>{enq.receivedAgo}</span>
-                    </span>
-                  </div>
-
-                  <div className="text-sm font-black text-slate-900 dark:text-white">
-                    {enq.medicineName}{' '}
-                    <span className="text-xs font-semibold text-purple-600 dark:text-purple-300">
-                      ({enq.strength})
-                    </span>
-                  </div>
-
-                  <div className="flex items-center space-x-3 text-[11px] text-slate-600 dark:text-slate-300">
-                    <span>Qty: <strong>{enq.quantity}</strong></span>
-                    <span>MRP: <strong>₹{enq.mrp}</strong></span>
-                    {enq.hasPrescription && (
-                      <span className="inline-flex items-center space-x-1 text-purple-700 dark:text-purple-300 font-bold">
-                        <FileText className="w-3 h-3" />
-                        <span>Rx Attached</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* 1-Tap Pharmacist Actions */}
-                <div className="flex items-center space-x-2 shrink-0">
-                  {enq.status === 'PENDING' ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => handleMarkOos(enq.id)}
-                        className="px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center space-x-1 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Out of Stock</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleConfirmAvailable(enq.id)}
-                        className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-400 text-white dark:text-slate-950 text-xs font-extrabold flex items-center space-x-1.5 shadow-sm transition"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>Available (₹{Math.round(enq.mrp * 0.9)})</span>
-                      </button>
-                    </>
-                  ) : enq.status === 'CONFIRMED_AVAILABLE' ? (
-                    <span className="px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center space-x-1">
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Confirmed • ₹{enq.quotedPrice}</span>
-                    </span>
-                  ) : (
-                    <span className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-xs font-bold">
-                      Marked Unavailable
-                    </span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Right 4 Cols: Cryptographic QR Counter Redemption */}
-        <div className="lg:col-span-4 bg-white dark:bg-[#120F1D] border border-purple-100 dark:border-[#27203D] rounded-3xl p-5 space-y-4 shadow-xs">
-          <div className="flex items-center space-x-2 border-b border-purple-50 dark:border-[#27203D] pb-3">
-            <div className="w-9 h-9 rounded-xl bg-purple-100 dark:bg-purple-950/70 text-purple-600 dark:text-purple-300 flex items-center justify-center">
-              <QrCode className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                Counter QR Redemption
-              </h3>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">
-                Single-use cryptographic hold verification
-              </p>
-            </div>
-          </div>
-
-          <form onSubmit={handleVerifyQr} className="space-y-3">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-purple-200 mb-1">
-                Scan or Enter Customer QR Token
-              </label>
-              <input
-                type="text"
-                value={qrInput}
-                onChange={e => setQrInput(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8FF] dark:bg-[#0B0913] border border-purple-200 dark:border-[#2E254B] font-mono text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-400 text-white dark:text-slate-950 font-extrabold text-xs shadow-sm transition"
-            >
-              Verify &amp; Dispense
+            <button type="button" onClick={() => setCameraScanBanner(null)} className="p-2 text-slate-400 hover:text-slate-700 cursor-pointer self-end sm:self-auto">
+              <X className="w-4 h-4" />
             </button>
-          </form>
+          </div>
+        )}
 
-          {qrResult && (
-            <div
-              className={`p-3 rounded-2xl border text-xs font-semibold flex items-start space-x-2 ${
-                qrResult.ok
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-200'
-                  : 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-200'
-              }`}
-            >
-              <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{qrResult.msg}</span>
+        {/* 0. PHARMACY PROFILE PAGE */}
+        {showProfilePage ? (
+          <div className="space-y-4">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowProfilePage(false)}
+                className="px-4 py-2 rounded-2xl bg-purple-50 text-purple-700 text-xs font-extrabold cursor-pointer"
+              >
+                ← Back to {PORTAL_CREDENTIALS[activePortal].label}
+              </button>
             </div>
-          )}
-        </div>
-      </div>
+            <PharmacyProfileModule
+              profile={profile}
+              branches={myBranches}
+              onSaveProfile={handleUpdateProfileInSaasDb}
+              onOpenLocationPicker={() => setIsLocationPickerOpen(true)}
+              onOpenBranches={() => navigatePortalRoute('OWNER_ADMIN')}
+            />
+          </div>
+        ) : activePortal === 'POS_SOFTWARE' ? (
+          /* 1. PHARMACY SOFTWARE - PROFESSIONAL POS BILLING, HITL REQUESTS & DRAFT BILLS */
+          <PosBillingSalesModules
+            activeView="pos"
+            branchId={activeTenant.branchId}
+            pharmacyProfile={profile}
+            medicines={medicines}
+            batches={batches}
+            customers={syncedCustomers}
+            invoices={invoices}
+            returns={returns}
+            onCompleteSale={inv => {
+              updateSaas(prev => {
+                const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+                inv.items.forEach(it => {
+                  const st = bMap[it.medicineId];
+                  if (st) {
+                    bMap[it.medicineId] = {
+                      ...st,
+                      quantity: Math.max(0, st.quantity - it.quantity),
+                      updatedAt: new Date().toISOString(),
+                    };
+                  }
+                });
+                const prevBranchInvoices =
+                  prev.invoicesByBranch?.[activeTenant.branchId] ?? [];
+                return {
+                  ...prev,
+                  branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+                  invoicesByBranch: {
+                    ...(prev.invoicesByBranch || {}),
+                    [activeTenant.branchId]: [inv, ...prevBranchInvoices],
+                  },
+                };
+              });
+              logActivity('SALE', `Generated POS Bill ${inv.invoiceNumber} (₹${inv.grandTotal})`);
+              showToast(`Invoice ${inv.invoiceNumber} generated - ₹${inv.grandTotal}`);
+            }}
+            onCancelInvoice={invoiceId => {
+              updateSaas(prev => {
+                const prevBranchInvoices =
+                  prev.invoicesByBranch?.[activeTenant.branchId] ?? [];
+                return {
+                  ...prev,
+                  invoicesByBranch: {
+                    ...(prev.invoicesByBranch || {}),
+                    [activeTenant.branchId]: prevBranchInvoices.map(i =>
+                      i.id === invoiceId ? { ...i, status: 'CANCELLED' } : i
+                    ),
+                  },
+                };
+              });
+              showToast('Invoice cancelled');
+            }}
+            onProcessReturn={(ret, approveNow) => {
+              setReturns(prev => [{ ...ret, status: approveNow ? 'APPROVED' : 'PENDING_APPROVAL' }, ...prev]);
+              showToast(`Logged return against ${ret.originalInvoiceNumber}`);
+            }}
+            onApproveReturn={retId => {
+              setReturns(prev => prev.map(r => (r.id === retId ? { ...r, status: 'APPROVED' } : r)));
+              showToast('Return approved & restocked');
+            }}
+            onSaveCustomer={(cust, isNew) => {
+              setCustomers(prev => (isNew ? [cust, ...prev] : prev.map(c => (c.id === cust.id ? cust : c))));
+              showToast(isNew ? `Saved customer "${cust.name}"` : `Updated "${cust.name}"`);
+            }}
+            onShowToast={showToast}
+          />
+        ) : activePortal === 'OWNER_ADMIN' ? (
+          /* 2. OWNER ADMIN (/OwnerAdmin) - COMPLETE ALL-IN-ONE PHARMACY MANAGEMENT */
+          <OwnerAdminPortal
+            profile={profile}
+            globalSearchQuery={searchQuery}
+            medicines={medicines}
+            categories={categories}
+            batches={batches}
+            suppliers={suppliers}
+            purchases={purchases}
+            invoices={invoices}
+            returns={returns}
+            customers={syncedCustomers}
+            prescriptions={prescriptions}
+            missions={missions}
+            reservations={reservations}
+            deliveries={deliveries}
+            expenses={expenses}
+            staff={staff}
+            branches={myBranches}
+            notifications={notifications}
+            activities={activities}
+            settings={settings}
+            onSaveProfile={handleUpdateProfileInSaasDb}
+            onOpenLocationPicker={() => setIsLocationPickerOpen(true)}
+            onAddMedicine={handleAddMedicineToSaasDb}
+            onUpdateMedicine={handleUpdateMedicineInSaasDb}
+            onArchiveMedicine={id => {
+              updateSaas(prev => ({
+                ...prev,
+                archivedProductIds: [...prev.archivedProductIds, id],
+              }));
+              showToast('Medicine archived across shared DB');
+            }}
+            onSyncCentralCatalogue={() => {
+              const baseItems = getBaseSaasCatalog().slice(0, 15);
+              updateSaas(prev => {
+                const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+                baseItems.forEach((p, idx) => {
+                  if (!bMap[p.id]) {
+                    bMap[p.id] = {
+                      branchId: activeTenant.branchId,
+                      productId: p.id,
+                      quantity: 20,
+                      reservedQty: 0,
+                      sellingPrice: p.sellingPrice,
+                      mrp: p.mrp,
+                      batchNumber: `MN-${3100 + idx}`,
+                      mfgDate: '2026-05-01',
+                      expiryDate: '2028-05-01',
+                      rack: `A-0${(idx % 9) + 1}`,
+                      minStockLevel: 10,
+                      maxStockLevel: 120,
+                      updatedAt: new Date().toISOString(),
+                    };
+                  }
+                });
+                return {
+                  ...prev,
+                  branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+                };
+              });
+              showToast(`Imported ${baseItems.length} core catalog products into ${activeTenant.pharmacyName} (Live on App & Web)`);
+            }}
+            onSaveCategory={(cat, isNew) => {
+              setCategories(prev => (isNew ? [cat, ...prev] : prev.map(c => (c.id === cat.id ? cat : c))));
+              showToast(isNew ? `Category "${cat.name}" created` : `Category "${cat.name}" updated`);
+            }}
+            onAdjustBatchStock={handleAdjustBatchStockInSaasDb}
+            onCreateBatch={batch => {
+              updateSaas(prev => {
+                const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+                bMap[batch.medicineId] = {
+                  branchId: activeTenant.branchId,
+                  productId: batch.medicineId,
+                  quantity: batch.quantity,
+                  reservedQty: 0,
+                  sellingPrice: batch.sellingPrice,
+                  mrp: batch.mrp,
+                  batchNumber: batch.batchNumber,
+                  mfgDate: batch.mfgDate,
+                  expiryDate: batch.expiryDate,
+                  rack: batch.rack,
+                  minStockLevel: 10,
+                  maxStockLevel: 120,
+                  updatedAt: new Date().toISOString(),
+                };
+                return {
+                  ...prev,
+                  branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+                };
+              });
+              showToast(`Batch ${batch.batchNumber} synced to live DB`);
+            }}
+            onAutoCreateMissingBatches={() => showToast('All products synced with live branch stock')}
+            onCreatePurchase={po => {
+              setPurchases(prev => [po, ...prev]);
+              showToast(`Created ${po.poNumber}`);
+            }}
+            onReceivePurchase={poId => {
+              setPurchases(prev => prev.map(p => (p.id === poId ? { ...p, status: 'RECEIVED' } : p)));
+              showToast('Goods received & batch updated');
+            }}
+            onDeleteDraftPo={poId => {
+              setPurchases(prev => prev.filter(p => p.id !== poId));
+              showToast('Draft PO deleted');
+            }}
+            onSaveSupplier={(sup, isNew) => {
+              setSuppliers(prev => (isNew ? [sup, ...prev] : prev.map(s => (s.id === sup.id ? sup : s))));
+              showToast(`Supplier ${sup.companyName} saved`);
+            }}
+            onAddExpense={exp => {
+              setExpenses(prev => [exp, ...prev]);
+              showToast(`Expense logged: ₹${exp.amount}`);
+            }}
+            onProcessReturn={ret => {
+              setReturns(prev => [ret, ...prev]);
+              showToast('Return logged');
+            }}
+            onApproveReturn={retId => {
+              setReturns(prev => prev.map(r => (r.id === retId ? { ...r, status: 'APPROVED' } : r)));
+              showToast('Return approved');
+            }}
+            onSaveCustomer={(cust, isNew) => {
+              setCustomers(prev => (isNew ? [cust, ...prev] : prev.map(c => (c.id === cust.id ? cust : c))));
+              showToast(`Customer ${cust.name} saved`);
+            }}
+            onVerifyPrescription={(rxId, status) => {
+              setPrescriptions(prev =>
+                prev.map(r => (r.id === rxId ? { ...r, status, accessLogCount: r.accessLogCount + 1 } : r))
+              );
+              showToast(`Rx ${rxId.toUpperCase()} marked ${status}`);
+            }}
+            onUpdateMissionStatus={(id, status) => {
+              updateSaas(prev => ({
+                ...prev,
+                missions: prev.missions.map(m => (m.id === id ? { ...m, status } : m)),
+              }));
+              showToast(`Mission updated: ${status}`);
+            }}
+            onUpdateReservation={(resId, action) => {
+              updateSaas(prev => ({
+                ...prev,
+                reservations: prev.reservations.map(r => {
+                  if (r.id !== resId) return r;
+                  if (action === 'EXTEND') return { ...r, expiresInMins: r.expiresInMins + 15 };
+                  if (action === 'RELEASE') return { ...r, status: 'RELEASED' };
+                  if (action === 'CANCEL') return { ...r, status: 'CANCELLED' };
+                  return { ...r, status: 'CONFIRMED' };
+                }),
+              }));
+              showToast(`Reservation ${action.toLowerCase()} updated`);
+            }}
+            onCreateReservation={res => {
+              updateSaas(prev => ({ ...prev, reservations: [res, ...prev.reservations] }));
+              showToast(`Locked ${res.reservationId}`);
+            }}
+            onUpdateDeliveryStatus={(id, status) => {
+              setDeliveries(prev => prev.map(d => (d.id === id ? { ...d, status } : d)));
+              showToast(`Delivery updated: ${status}`);
+            }}
+            onAddStaff={s => {
+              setStaff(prev => [s, ...prev]);
+              showToast(`Staff ${s.name} added`);
+            }}
+            onToggleStaffStatus={id => {
+              setStaff(prev => prev.map(s => (s.id === id ? { ...s, isActive: !s.isActive } : s)));
+            }}
+            onAddBranch={b => {
+              const newBranchId = `branch_${saasDb.tenants.length + 1}`;
+              const bCoords = resolveCoordinatesFromLocation(b.address, activeTenant.city);
+              updateSaas(prev => ({
+                ...prev,
+                tenants: [
+                  {
+                    branchId: newBranchId,
+                    pharmacyId: activeTenant.pharmacyId,
+                    pharmacyName: b.name,
+                    legalName: activeTenant.legalName,
+                    addressLine1: b.address,
+                    locality: b.address.split(',')[0] || activeTenant.city,
+                    city: activeTenant.city,
+                    pincode: activeTenant.pincode,
+                    latitude: bCoords.lat,
+                    longitude: bCoords.lng,
+                    phone: b.phone,
+                    gstin: profile.gstin,
+                    drugLicenseForm20: profile.drugLicenceForm20,
+                    drugLicenseForm21: profile.drugLicenceForm21,
+                    registeredPharmacistName: b.manager,
+                    openingTime: '08:00',
+                    closingTime: '23:00',
+                    is24x7: false,
+                    hasDelivery: true,
+                    hasPickup: true,
+                    deliveryMinMinutes: 25,
+                    deliveryFeeInr: 0,
+                    isVerified: true,
+                    isActive: true,
+                    rating: 4.7,
+                    reviewCount: 0,
+                    distanceMeters: 1500,
+                  },
+                  ...prev.tenants,
+                ],
+              }));
+              showToast(`Added branch "${b.name}" under ${activeTenant.pharmacyName}`);
+            }}
+            onToggleBranchMedRoute={id => {
+              updateSaas(prev => ({
+                ...prev,
+                tenants: prev.tenants.map(t => (t.branchId === id ? { ...t, isActive: !t.isActive } : t)),
+              }));
+            }}
+            onMarkAllNotifRead={() => {
+              setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+              showToast('All alerts marked read');
+            }}
+            onSaveSettings={s => {
+              setSettings(s);
+              if (onChangeLang) onChangeLang(s.language);
+              showToast('Settings saved');
+            }}
+            onOpenVoiceAssistant={() => setIsVoiceModalOpen(true)}
+            onSwitchToPosBilling={() => navigatePortalRoute('POS_SOFTWARE')}
+            onLogout={() => {
+              setUnlockedPortals(prev => prev.filter(p => p !== 'OWNER_ADMIN'));
+              showToast('Logged out of Owner Admin');
+            }}
+            onShowToast={showToast}
+          />
+        ) : activePortal === 'SUPER_STAFF_ADMIN' ? (
+          /* 3. SUPER STAFF ADMIN (/SuperStaffAdmin) - MEDNIVO TEAM OPS */
+          <SuperStaffAdminPortal
+            pharmacies={managedPharmacies}
+            tickets={tickets}
+            onApprovePharmacy={(id, nextStatus) => {
+              updateSaas(prev => ({
+                ...prev,
+                tenants: prev.tenants.map(t =>
+                  t.branchId === id
+                    ? { ...t, isVerified: nextStatus === 'APPROVED', isActive: nextStatus !== 'SUSPENDED' }
+                    : t
+                ),
+              }));
+              showToast(`Pharmacy status updated to ${nextStatus}`);
+            }}
+            onResolveTicket={tId => {
+              setTickets(prev => prev.map(t => (t.id === tId ? { ...t, status: 'RESOLVED' } : t)));
+              showToast(`Ticket ${tId} resolved`);
+            }}
+            onLogout={() => {
+              setUnlockedPortals(prev => prev.filter(p => p !== 'SUPER_STAFF_ADMIN'));
+              showToast('Logged out of Super Staff Admin');
+            }}
+            onShowToast={showToast}
+          />
+        ) : (
+          /* 4. SUPER ADMIN (/SuperAdmin) - FOUNDER EXECUTIVE CONSOLE */
+          <SuperAdminPortal
+            pharmacies={managedPharmacies}
+            invoices={invoices}
+            consumerUsersCount={consumerUsersCount}
+            onLogout={() => {
+              setUnlockedPortals(prev => prev.filter(p => p !== 'SUPER_ADMIN'));
+              showToast('Logged out of Super Admin');
+            }}
+          />
+        )}
+      </main>
+
+      {/* Working Location Picker Modal */}
+      <LocationPickerModal
+        isOpen={isLocationPickerOpen}
+        onClose={() => setIsLocationPickerOpen(false)}
+        currentLocation={profile.gpsLocation}
+        savedLocations={savedLocations}
+        onSelectLocation={loc => {
+          updateSaas(prev => ({
+            ...prev,
+            tenants: prev.tenants.map(t =>
+              t.branchId === activeTenant.branchId ? { ...t, addressLine1: loc } : t
+            ),
+          }));
+          showToast(`Store location updated to ${loc.split(',')[0]}`);
+        }}
+        onUpdateSavedLocation={() => {}}
+        onDeleteSavedLocation={() => {}}
+      />
+
+      {/* Working Voice Assistant Modal */}
+      <VoiceAssistantModal
+        isOpen={isVoiceModalOpen}
+        onClose={() => setIsVoiceModalOpen(false)}
+        defaultLangCode={settings.language}
+        onExecuteIntent={handleVoiceIntent}
+      />
+
+      {/* Working Camera Modal */}
+      <RealCameraModal
+        isOpen={isCameraModalOpen}
+        onClose={() => setIsCameraModalOpen(false)}
+        onSearchWithImage={handleCameraSearch}
+      />
     </div>
   );
 };

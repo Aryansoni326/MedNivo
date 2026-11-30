@@ -1,6 +1,6 @@
-# MedNivo — Enterprise Solution Architecture & Engineering Blueprint
+# MedNivo - Enterprise Solution Architecture & Engineering Blueprint
 
-> **Role Context:** Principal Solution Architect & Staff Backend Engineer (Healthcare Marketplaces, PostGIS & Privacy Engineering)  
+> **Role Context:** Principal Solution Architect & Staff Backend Engineer (Healthcare Marketplaces, PostGIS & Privacy Engineering)
 > **Target Scope:** Product 1 (MedNivo Consumer Experience: Discover, Reserve & Fulfill). Excludes TeroMed (Pharmacy POS), DisMed (Distributor OS), and TeroDeal (Procurement).
 
 ---
@@ -174,7 +174,7 @@ erDiagram
     reservations ||--|{ reservation_items : "contains"
     reservations ||--o| qr_tokens : "secured by"
     reservations ||--o| orders : "converts to"
-    
+
     users ||--o{ support_tickets : "files"
     users ||--o{ audit_logs : "triggers"
 ```
@@ -496,7 +496,7 @@ CREATE INDEX idx_inventory_confidence_tier ON inventory_signals (confidence_tier
 CREATE INDEX idx_inventory_sync_freshness ON inventory_signals (last_synced_at DESC);
 
 -- Reservation State Machine Concurrency Indexes
-CREATE INDEX idx_reservations_status_expiry ON reservations (status, hold_expires_at) 
+CREATE INDEX idx_reservations_status_expiry ON reservations (status, hold_expires_at)
 WHERE status = 'CONFIRMED';
 CREATE INDEX idx_qr_tokens_jti ON qr_tokens (token_jti);
 ```
@@ -510,21 +510,21 @@ MedNivo treats inventory freshness as an absolute contract with the user. Stale 
 ```mermaid
 stateDiagram-v2
     [*] --> UNKNOWN : Signal Ingested or Branch Linked
-    
+
     UNKNOWN --> LIVE_SYNCED : POS Sync Received (age <= 30m)
     UNKNOWN --> CONFIRMATION_REQUIRED : Manual sync or Sync age (30m - 24h)
-    
+
     LIVE_SYNCED --> RECENTLY_CONFIRMED : Pharmacist Manual Check (age <= 2h)
     LIVE_SYNCED --> CONFIRMATION_REQUIRED : Sync age exceeds 30 mins
     LIVE_SYNCED --> OUT_OF_STOCK : Stock Decremented to 0
-    
+
     RECENTLY_CONFIRMED --> CONFIRMATION_REQUIRED : Confirmation age exceeds 2 hours
     RECENTLY_CONFIRMED --> OUT_OF_STOCK : Stock Sold Out
-    
+
     CONFIRMATION_REQUIRED --> UNKNOWN : Sync age exceeds 24 hours
     CONFIRMATION_REQUIRED --> LIVE_SYNCED : New POS Sync Received (age <= 30m)
     CONFIRMATION_REQUIRED --> OUT_OF_STOCK : Confirmed Unavailable
-    
+
     OUT_OF_STOCK --> LIVE_SYNCED : Restock Ingested via POS
     OUT_OF_STOCK --> RECENTLY_CONFIRMED : Pharmacist Marks Available
 ```
@@ -533,10 +533,10 @@ stateDiagram-v2
 
 ```typescript
 export interface FreshnessConfig {
-  liveSyncMaxAgeMinutes: number;         // Default: 30 minutes
+  liveSyncMaxAgeMinutes: number; // Default: 30 minutes
   recentConfirmationMaxAgeMinutes: number; // Default: 120 minutes (2 hours)
-  staleThresholdHours: number;           // Default: 24 hours
-  minimumConfidenceThreshold: number;   // 0.0 to 1.0
+  staleThresholdHours: number; // Default: 24 hours
+  minimumConfidenceThreshold: number; // 0.0 to 1.0
 }
 
 export function evaluateAvailabilityStatus(
@@ -547,19 +547,27 @@ export function evaluateAvailabilityStatus(
     lastConfirmedAt: Date | null;
   },
   config: FreshnessConfig,
-  currentTime: Date = new Date()
-): { status: AvailabilityStatus; availableQuantity: number; freshnessLabel: string } {
-  const availableQuantity = Math.max(0, signal.totalStockQuantity - signal.allocatedQuantity);
+  currentTime: Date = new Date(),
+): {
+  status: AvailabilityStatus;
+  availableQuantity: number;
+  freshnessLabel: string;
+} {
+  const availableQuantity = Math.max(
+    0,
+    signal.totalStockQuantity - signal.allocatedQuantity,
+  );
 
   if (availableQuantity <= 0) {
     return {
       status: AvailabilityStatus.OUT_OF_STOCK,
       availableQuantity: 0,
-      freshnessLabel: 'Out of Stock',
+      freshnessLabel: "Out of Stock",
     };
   }
 
-  const syncAgeMinutes = (currentTime.getTime() - signal.lastSyncedAt.getTime()) / (1000 * 60);
+  const syncAgeMinutes =
+    (currentTime.getTime() - signal.lastSyncedAt.getTime()) / (1000 * 60);
   const confirmationAgeMinutes = signal.lastConfirmedAt
     ? (currentTime.getTime() - signal.lastConfirmedAt.getTime()) / (1000 * 60)
     : Number.MAX_SAFE_INTEGER;
@@ -587,7 +595,7 @@ export function evaluateAvailabilityStatus(
     return {
       status: AvailabilityStatus.CONFIRMATION_REQUIRED,
       availableQuantity,
-      freshnessLabel: 'Confirmation Required before travel',
+      freshnessLabel: "Confirmation Required before travel",
     };
   }
 
@@ -595,7 +603,7 @@ export function evaluateAvailabilityStatus(
   return {
     status: AvailabilityStatus.UNKNOWN,
     availableQuantity,
-    freshnessLabel: 'Stock Status Unverified',
+    freshnessLabel: "Stock Status Unverified",
   };
 }
 ```
@@ -610,20 +618,20 @@ The Smart Reserve system ensures that when a reservation is confirmed, stock is 
 stateDiagram-v2
     [*] --> DRAFT : User builds cart
     DRAFT --> REQUESTED : User submits Smart Reserve
-    
+
     REQUESTED --> PENDING_PHARMACY : Routed to Branch
-    
+
     PENDING_PHARMACY --> CONFIRMED : Pharmacist Approves (Atomic Stock Hold)
     PENDING_PHARMACY --> REJECTED : Pharmacist Declines / OOS
     PENDING_PHARMACY --> CANCELLED : Patient Aborts Request
-    
+
     CONFIRMED --> READY_FOR_PICKUP : Packaged with QR Code Generated
     CONFIRMED --> CANCELLED : Patient Cancels (Stock Released)
     CONFIRMED --> EXPIRED : Hold Window Timeout (Stock Auto-Released)
-    
+
     READY_FOR_PICKUP --> DISPENSED : QR Scanned & Rx Verified at Counter
     READY_FOR_PICKUP --> EXPIRED : Unclaimed within Hold Window
-    
+
     DISPENSED --> [*]
     REJECTED --> [*]
     CANCELLED --> [*]
@@ -647,7 +655,7 @@ BEGIN
     SELECT (total_stock_quantity - allocated_quantity)
     INTO v_available
     FROM inventory_signals
-    WHERE branch_id = p_branch_id 
+    WHERE branch_id = p_branch_id
       AND product_id = p_product_id
     FOR UPDATE;
 
@@ -659,7 +667,7 @@ BEGIN
     IF v_available >= p_quantity THEN
         UPDATE inventory_signals
         SET allocated_quantity = allocated_quantity + p_quantity
-        WHERE branch_id = p_branch_id 
+        WHERE branch_id = p_branch_id
           AND product_id = p_product_id;
         RETURN TRUE;
     ELSE
@@ -688,10 +696,10 @@ sequenceDiagram
     API->>API: Generate cryptographically signed token (Ed25519)
     API->>DB: Store token_jti, nonce, exp, is_redeemed=false
     API-->>Patient: Render dynamic QR (with 15m sliding refresh)
-    
+
     Patient->>Pharmacist: Presents QR at Pharmacy Counter
     Pharmacist->>API: POST /pharmacy/reservations/verify-qr (QR Token Payload)
-    
+
     rect rgb(240, 248, 255)
         Note over API,DB: Replay & Integrity Verification
         API->>API: Verify Ed25519 signature
@@ -735,22 +743,22 @@ sequenceDiagram
 
 ## 7. OpenAPI 3.1 REST API Specification (MVP Endpoints)
 
-| Method | Endpoint | Description | Auth Required |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/otp/request` | Request 6-digit phone verification OTP | Public (Rate Limited) |
-| `POST` | `/api/v1/auth/otp/verify` | Verify OTP and issue JWT access/refresh pair | Public (Rate Limited) |
-| `POST` | `/api/v1/auth/refresh` | Rotate refresh token and issue new access token | Refresh Token |
-| `GET` | `/api/v1/medicines/search` | Multilingual fuzzy search (brand, salt, strength) | Optional / Public |
-| `GET` | `/api/v1/medicines/{id}` | Medicine profile, compositions, packaging, MRP | Optional / Public |
-| `GET` | `/api/v1/pharmacies/nearby` | PostGIS geospatial search with stock status filter | Optional / Public |
-| `POST` | `/api/v1/reservations/request` | Submit Smart Reserve request to branch | `PATIENT`, `CAREGIVER` |
-| `GET` | `/api/v1/reservations/{id}` | Get reservation status and hold window countdown | `PATIENT`, `CAREGIVER` |
-| `POST` | `/api/v1/reservations/{id}/cancel`| Cancel active reservation and release hold | `PATIENT`, `CAREGIVER` |
-| `GET` | `/api/v1/reservations/{id}/qr` | Generate signed single-use verification QR | `PATIENT`, `CAREGIVER` |
-| `POST` | `/api/v1/pharmacy/reservations/verify-qr` | Scan and redeem QR token at retail counter | `PHARMACY_STAFF` |
-| `POST` | `/api/v1/pharmacy/reservations/{id}/dispense`| Complete dispensing workflow | `PHARMACY_STAFF` |
-| `POST` | `/api/v1/prescriptions/upload-url` | Generate pre-signed secure S3 upload URL | `PATIENT`, `CAREGIVER` |
-| `POST` | `/api/v1/prescriptions/{id}/ocr-extract` | Extract items for user confirmation | `PATIENT`, `CAREGIVER` |
+| Method | Endpoint                                      | Description                                        | Auth Required          |
+| :----- | :-------------------------------------------- | :------------------------------------------------- | :--------------------- |
+| `POST` | `/api/v1/auth/otp/request`                    | Request 6-digit phone verification OTP             | Public (Rate Limited)  |
+| `POST` | `/api/v1/auth/otp/verify`                     | Verify OTP and issue JWT access/refresh pair       | Public (Rate Limited)  |
+| `POST` | `/api/v1/auth/refresh`                        | Rotate refresh token and issue new access token    | Refresh Token          |
+| `GET`  | `/api/v1/medicines/search`                    | Multilingual fuzzy search (brand, salt, strength)  | Optional / Public      |
+| `GET`  | `/api/v1/medicines/{id}`                      | Medicine profile, compositions, packaging, MRP     | Optional / Public      |
+| `GET`  | `/api/v1/pharmacies/nearby`                   | PostGIS geospatial search with stock status filter | Optional / Public      |
+| `POST` | `/api/v1/reservations/request`                | Submit Smart Reserve request to branch             | `PATIENT`, `CAREGIVER` |
+| `GET`  | `/api/v1/reservations/{id}`                   | Get reservation status and hold window countdown   | `PATIENT`, `CAREGIVER` |
+| `POST` | `/api/v1/reservations/{id}/cancel`            | Cancel active reservation and release hold         | `PATIENT`, `CAREGIVER` |
+| `GET`  | `/api/v1/reservations/{id}/qr`                | Generate signed single-use verification QR         | `PATIENT`, `CAREGIVER` |
+| `POST` | `/api/v1/pharmacy/reservations/verify-qr`     | Scan and redeem QR token at retail counter         | `PHARMACY_STAFF`       |
+| `POST` | `/api/v1/pharmacy/reservations/{id}/dispense` | Complete dispensing workflow                       | `PHARMACY_STAFF`       |
+| `POST` | `/api/v1/prescriptions/upload-url`            | Generate pre-signed secure S3 upload URL           | `PATIENT`, `CAREGIVER` |
+| `POST` | `/api/v1/prescriptions/{id}/ocr-extract`      | Extract items for user confirmation                | `PATIENT`, `CAREGIVER` |
 
 ---
 
@@ -768,7 +776,11 @@ export interface StockCheckQuery {
 export interface StockCheckResult {
   isAvailable: boolean;
   currentStock: number;
-  confidence: 'LIVE_SYNCED' | 'RECENTLY_CONFIRMED' | 'CONFIRMATION_REQUIRED' | 'OUT_OF_STOCK';
+  confidence:
+    | "LIVE_SYNCED"
+    | "RECENTLY_CONFIRMED"
+    | "CONFIRMATION_REQUIRED"
+    | "OUT_OF_STOCK";
   unitPriceINR: number;
   lastSyncedTimestamp: string;
 }
@@ -793,7 +805,9 @@ export interface ITeroMedInventoryAdapter {
   /**
    * Syncs catalog and real-time inventory levels from branch POS
    */
-  syncBranchInventory(branchId: string): Promise<{ syncedCount: number; timestamp: string }>;
+  syncBranchInventory(
+    branchId: string,
+  ): Promise<{ syncedCount: number; timestamp: string }>;
 
   /**
    * Queries real-time stock availability prior to reservation submission
@@ -824,6 +838,7 @@ The system provides `MockTeroMedAdapter` out of the box with configurable latenc
 ## 9. Realistic Gujarat Seed Dataset Specification
 
 The seed pipeline generates:
+
 - **200+ Standardized Medicines:**
   - **Chronic Disease Essentials:** Telmisartan 40mg/80mg (Telma, Micardis), Amlodipine 5mg, Metformin 500mg/850mg/1000mg ER (Glycomet), Glimepiride 1mg/2mg (Amaryl), Rosuvastatin 10mg/20mg (Rosuvas), Atorvastatin (Lipitor), Thyroxine Sodium 25mcg–125mcg (Thyronorm), Montelukast + Levocetirizine (Montair LC).
   - **Acute & Critical Care:** Amoxicillin + Potassium Clavulanate 625mg (Augmentin Duo), Azithromycin 500mg (Azee), Paracetamol 650mg (Dolo 650), Pantoprazole 40mg (Pan 40), Cefixime 200mg (Taxim-O).

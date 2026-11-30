@@ -28,12 +28,24 @@ import { TaxInvoiceModal } from '../../components/orders/TaxInvoiceModal';
 import { orderPaymentService } from '../../../../api/src/order-payment.service.ts';
 import { getEffectiveUnitPricing } from '../../data/wellnessCatalog';
 import type { CartItemEntry } from '../../surfaces/patient-mobile/screens/WishlistAndCartViews';
+import {
+  CustomerOrderRecord,
+  placeCustomerOrderInSaasDb,
+  useMedNivoSaasDb,
+} from '../../services/mednivoSaasDb';
 
 interface CheckoutFlowScreenProps {
   onBackToHome?: () => void;
   initialOrderId?: string;
   cartItems?: CartItemEntry[];
   initialFulfillmentMode?: 'delivery' | 'pickup';
+  selectedBranchId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  locationText?: string;
+  sourceSurface?: 'MOBILE_APP' | 'WEBSITE';
+  onOrderCompleted?: (order: CustomerOrderRecord) => void;
+  onViewOrders?: () => void;
 }
 
 export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
@@ -41,8 +53,36 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
   initialOrderId,
   cartItems,
   initialFulfillmentMode = 'delivery',
+  selectedBranchId,
+  customerName = 'Aarav Mehta',
+  customerPhone = '+91 98765 43210',
+  locationText = 'Vastrapur, Ahmedabad - 380015',
+  sourceSurface = 'MOBILE_APP',
+  onOrderCompleted,
+  onViewOrders,
 }) => {
+  const [saasDb] = useMedNivoSaasDb();
+  const initialBranchId =
+    cartItems?.[0]?.product?.providerPharmacyId &&
+    saasDb.tenants.some(t => t.branchId === cartItems[0].product.providerPharmacyId)
+      ? cartItems[0].product.providerPharmacyId
+      : selectedBranchId && saasDb.tenants.some(t => t.branchId === selectedBranchId)
+        ? selectedBranchId
+        : saasDb.tenants[0]?.branchId || 'branch_01';
+
+  const [chosenBranchId, setChosenBranchId] = useState<string>(initialBranchId);
+  const resolvedBranchId = chosenBranchId || initialBranchId;
+  const [checkoutCustomerName, setCheckoutCustomerName] = useState<string>(customerName);
+  const [checkoutCustomerPhone, setCheckoutCustomerPhone] = useState<string>(customerPhone);
+
+  const targetTenant =
+    saasDb.tenants.find(t => t.branchId === resolvedBranchId) || saasDb.tenants[0];
+
   const [fulfillmentMode, setFulfillmentMode] = useState<'delivery' | 'pickup'>(initialFulfillmentMode);
+  const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
+  const liveSaasOrder: CustomerOrderRecord | undefined = placedOrderId
+    ? saasDb.customerOrders.find(o => o.id === placedOrderId)
+    : undefined;
   // Current active view: 'CHECKOUT' | 'SUCCESS' | 'FAILURE' | 'LIVE_TRACKING'
   const [activeTab, setActiveTab] = useState<'CHECKOUT' | 'SUCCESS' | 'FAILURE' | 'LIVE_TRACKING'>(() => {
     if (typeof window !== 'undefined') {
@@ -57,13 +97,13 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
   const [address, setAddress] = useState<UserAddress>({
     id: 'addr_mehta_01',
     type: 'HOME',
-    label: 'Home (Mehta Residence)',
-    recipientName: 'Rameshchandra Mehta (Bauji) / Aarav',
+    label: 'Home Residence',
+    recipientName: customerName || 'Aarav Mehta',
     flatBuilding: 'B-402, Shivalik Platinum',
-    streetArea: 'Near Vastrapur Lake, Bodakdev',
-    landmark: 'Opposite Alpha One Mall',
+    streetArea: locationText || 'Navrangpura, Ahmedabad',
+    landmark: 'Main Road',
     city: 'Ahmedabad',
-    pincode: '380015',
+    pincode: '380009',
     state: 'Gujarat',
     isDefault: true,
     coordinates: { latitude: 23.0372, longitude: 72.5258 }
@@ -171,13 +211,12 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
     setCurrentOrder({ ...updated });
   };
 
-  // Handler: Confirm & Process Payment
+  // Handler: Confirm & Process Payment -> Place Order + 4-Digit OTP + Draft Bill in Pharmacy SaaS DB
   const handleConfirmPayment = async () => {
     setIsProcessingPayment(true);
     setPaymentErrorMessage('');
 
     try {
-      // Create fresh idempotency key
       const idempotencyKey = `pay_btn_${currentOrder.id}_${Date.now()}`;
       const result = await orderPaymentService.processPayment(
         currentOrder.id,
@@ -185,11 +224,52 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
         paymentMethod
       );
 
-      setIsProcessingPayment(false);
       if (result.success) {
-        setCurrentOrder({ ...result.order });
+        const payMode: 'UPI' | 'CARD' | 'CASH' =
+          paymentMethod === 'CASH_ON_DELIVERY'
+            ? 'CASH'
+            : paymentMethod === 'CARD'
+              ? 'CARD'
+              : 'UPI';
+        const saasOrd = placeCustomerOrderInSaasDb({
+          branchId: targetTenant.branchId,
+          customerName: checkoutCustomerName.trim() || customerName,
+          customerPhone: checkoutCustomerPhone.trim() || customerPhone,
+          deliveryAddressText:
+            fulfillmentMode === 'pickup'
+              ? `Counter Pickup - ${targetTenant.pharmacyName}`
+              : `${address.flatBuilding}, ${address.streetArea}, ${locationText}`,
+          sourceSurface,
+          fulfilmentType: fulfillmentMode === 'pickup' ? 'PICKUP' : 'DELIVERY',
+          paymentMode: payMode,
+          deliveryFee: priceBreakdown.deliveryFee,
+          items: checkoutItems.map(it => ({
+            productId: it.productId,
+            medicineName: it.medicineName,
+            genericComposition: it.genericComposition,
+            strength: it.strength,
+            rxRequired: it.rxRequired,
+            quantity: it.quantity,
+            unitPrice: it.unitPrice,
+            mrp: it.mrp,
+            batchNumber: it.batchNumber,
+          })),
+        });
+        setPlacedOrderId(saasOrd.id);
+        onOrderCompleted?.(saasOrd);
+        setIsProcessingPayment(false);
+        setCurrentOrder({
+          ...result.order,
+          orderCode: saasOrd.orderNumber,
+          pharmacyName: targetTenant.pharmacyName,
+          proofOfDelivery: {
+            ...result.order.proofOfDelivery,
+            deliveryOtp: saasOrd.otpCode,
+          },
+        });
         setActiveTab('SUCCESS');
       } else {
+        setIsProcessingPayment(false);
         setPaymentErrorMessage(result.errorMessage || 'Transaction authorization failed.');
         setActiveTab('FAILURE');
       }
@@ -223,7 +303,7 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-[#FAF8FF] dark:bg-[#07060B] text-slate-900 dark:text-white pb-6">
+    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-[#FAF8FF] dark:bg-[#07060B] text-slate-900 dark:text-white pb-6">
       {/* Spacious Mobile Header */}
       <header className="sticky top-0 z-20 bg-white/95 dark:bg-[#0D0B14]/95 backdrop-blur-md border-b border-purple-100 dark:border-[#27203D] px-4 py-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
@@ -248,8 +328,8 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
             </div>
           </div>
 
-          <span className="text-[10px] font-extrabold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 px-2.5 py-1 rounded-full border border-purple-200 dark:border-purple-500/30 shrink-0">
-            Apollo Vastrapur
+          <span className="text-[10px] font-extrabold bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300 px-2.5 py-1 rounded-full border border-purple-200 dark:border-purple-500/30 shrink-0 max-w-[160px] truncate">
+            {targetTenant.pharmacyName}
           </span>
         </div>
 
@@ -286,6 +366,116 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
         {/* VIEW 1: CHECKOUT SCREEN */}
         {activeTab === 'CHECKOUT' && (
           <div className="space-y-4">
+            {/* Fulfilling Registered Pharmacy Indicator / Selector */}
+            <div className="p-3.5 rounded-3xl bg-white border border-purple-200 shadow-2xs space-y-1.5">
+              <label className="block text-[10px] font-extrabold uppercase tracking-wider text-purple-600">
+                Fulfilling Pharmacy (Receives Order, Draft Bill &amp; 4-Digit OTP)
+              </label>
+              <select
+                value={targetTenant.branchId}
+                onChange={e => setChosenBranchId(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-extrabold text-slate-900 focus:outline-none focus:border-purple-500"
+              >
+                {saasDb.tenants
+                  .filter(t => t.isActive && t.isVerified)
+                  .map(t => (
+                    <option key={t.branchId} value={t.branchId}>
+                      {t.pharmacyName} ({t.locality}, {t.city})
+                    </option>
+                  ))}
+              </select>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                    Customer Name (Auto-sent to Pharmacy)
+                  </label>
+                  <input
+                    type="text"
+                    value={checkoutCustomerName}
+                    onChange={e => setCheckoutCustomerName(e.target.value)}
+                    placeholder="Customer Full Name"
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-purple-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                    Mobile Number (For OTP &amp; Bill)
+                  </label>
+                  <input
+                    type="text"
+                    value={checkoutCustomerPhone}
+                    onChange={e => setCheckoutCustomerPhone(e.target.value)}
+                    placeholder="+91 98765 43210"
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-purple-500"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Order Product Details (Visible on both Mobile App & Website Checkout) */}
+            <div className="p-3.5 rounded-3xl bg-white border border-purple-200 shadow-2xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2 border-b border-purple-50 pb-2">
+                <div>
+                  <h2 className="text-xs font-black text-slate-900">
+                    Order Product Details ({checkoutItems.length}{' '}
+                    {checkoutItems.length === 1 ? 'Item' : 'Items'})
+                  </h2>
+                  <p className="text-[10px] text-slate-500">
+                    Dispensing from {targetTenant.pharmacyName}
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black shrink-0">
+                  Total {checkoutItems.reduce((sum, it) => sum + it.quantity, 0)} Units
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {checkoutItems.map((it, idx) => {
+                  const lineTotal = (it.unitPrice * it.quantity).toFixed(2);
+                  return (
+                    <div
+                      key={`${it.productId}_${idx}`}
+                      className="p-2.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex items-start justify-between gap-3"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-black text-slate-900 break-words">
+                            {it.medicineName}
+                          </span>
+                          {it.rxRequired && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black shrink-0">
+                              Rx
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] font-medium text-slate-600 truncate">
+                          {it.genericComposition}
+                          {it.strength && !it.genericComposition.includes(it.strength)
+                            ? ` (${it.strength})`
+                            : ''}
+                        </div>
+                        <div className="text-[10px] text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                          <span>{it.packSize}</span>
+                          <span>• Qty: <strong className="text-slate-800">{it.quantity}</strong></span>
+                          <span>• Unit ₹{it.unitPrice.toFixed(2)}</span>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="text-xs font-black text-purple-700">₹{lineTotal}</div>
+                        {it.mrp > it.unitPrice && (
+                          <div className="text-[10px] text-slate-400 line-through">
+                            ₹{(it.mrp * it.quantity).toFixed(2)}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Delivery vs Free Store Pickup Toggle */}
             <div className="p-3 rounded-3xl bg-white border border-purple-200 grid grid-cols-2 gap-2 shadow-2xs">
               <button
@@ -355,8 +545,20 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
         {activeTab === 'SUCCESS' && (
           <PaymentSuccessScreen
             order={currentOrder}
+            fulfillmentMode={fulfillmentMode}
+            saasOrderOtp={liveSaasOrder?.otpCode}
+            draftNumber={liveSaasOrder?.draftNumber}
+            orderStatusLabel={
+              liveSaasOrder?.status === 'CONFIRMED_RESERVED'
+                ? 'Confirmed & Reserved by Pharmacy'
+                : liveSaasOrder?.status === 'COMPLETED_DELIVERED' ||
+                    liveSaasOrder?.status === 'COMPLETED_PICKED_UP'
+                  ? `Completed • Final Invoice ${liveSaasOrder.finalInvoiceNumber || ''}`
+                  : 'Pending Pharmacy Confirmation'
+            }
             onTrackOrder={() => setActiveTab('LIVE_TRACKING')}
             onViewInvoice={() => setIsInvoiceOpen(true)}
+            onViewOrders={onViewOrders}
           />
         )}
 

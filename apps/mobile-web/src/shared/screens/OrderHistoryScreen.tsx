@@ -27,9 +27,11 @@ import {
   CartItemEntry,
 } from '../../surfaces/patient-mobile/screens/WishlistAndCartViews';
 import { WellnessProduct } from '../../data/wellnessCatalog';
+import { useMedNivoSaasDb } from '../../services/mednivoSaasDb';
 
 interface OrderHistoryScreenProps {
   onBack: () => void;
+  isDesktopSurface?: boolean;
   onReReserve?: (medicineName: string) => void;
   requests?: MobileMedicineRequest[];
   onCreateNewRequest?: () => void;
@@ -51,6 +53,7 @@ interface OrderHistoryScreenProps {
 
 export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   onBack,
+  isDesktopSurface = false,
   onReReserve,
   requests = [],
   onCreateNewRequest,
@@ -69,8 +72,11 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   onProceedToCheckout,
   t: _t,
 }) => {
+  const [saasDb] = useMedNivoSaasDb();
+  const liveOrders = saasDb.customerOrders || [];
   const [activeSubTab, setActiveSubTab] = useState<'orders' | 'history' | 'wishlist' | 'cart'>(initialTab);
   const [orders] = useState<OrderHistoryItem[]>(() => supportService.getOrderHistory('default'));
+  const totalOrdersCount = liveOrders.length + orders.length;
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>('ord-101');
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -107,7 +113,7 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
             <h1 className="text-sm font-black text-slate-900 flex items-center space-x-2">
               <span>Orders &amp; History</span>
               <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-purple-100 text-purple-700">
-                {orders.length} ORDERS
+                {totalOrdersCount} ORDERS
               </span>
             </h1>
             <p className="text-[10px] text-slate-500">
@@ -159,7 +165,7 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
             }`}
           >
             <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-            <span>Orders ({orders.length})</span>
+            <span>Orders ({totalOrdersCount})</span>
           </button>
           <button
             type="button"
@@ -171,20 +177,49 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
             }`}
           >
             <Clock className="w-3.5 h-3.5 shrink-0" />
-            <span>History ({requests.length})</span>
+            <span>History ({liveOrders.length + requests.length})</span>
           </button>
         </div>
       </div>
 
       {activeSubTab === 'history' ? (
-        <MobileHistoryScreen
-          requests={requests}
-          onCreateNewRequest={onCreateNewRequest || onBack}
-          embedded
-        />
+        <div className="space-y-4">
+          {liveOrders.length > 0 && (
+            <div className="px-4 pt-3 space-y-2.5">
+              <div className="text-[11px] font-black uppercase tracking-wider text-purple-700">
+                Placed Orders History ({liveOrders.length})
+              </div>
+              {liveOrders.map(lo => (
+                <div
+                  key={`hist_${lo.id}`}
+                  className="p-3.5 rounded-2xl bg-white border border-purple-200 flex items-center justify-between gap-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <div className="font-black text-slate-900 truncate">{lo.pharmacyName}</div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      {lo.orderNumber} • {lo.fulfilmentType === 'DELIVERY' ? 'Delivery' : 'Pickup'} • OTP {lo.otpCode}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-black text-purple-700">₹{lo.grandTotal}</div>
+                    <div className="text-[10px] font-extrabold text-emerald-700">
+                      {lo.otpVerified ? lo.finalInvoiceNumber : lo.draftNumber}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          <MobileHistoryScreen
+            requests={requests}
+            onCreateNewRequest={onCreateNewRequest || onBack}
+            embedded
+          />
+        </div>
       ) : activeSubTab === 'wishlist' ? (
         <WishlistView
           langCode={langCode}
+          isDesktopSurface={isDesktopSurface}
           wishlistIds={wishlistIds}
           cartCount={totalCartCount}
           onBack={onBack}
@@ -220,6 +255,77 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
 
       {/* Orders List */}
       <div className="p-4 space-y-3 flex-1">
+        {/* Live Orders & Reservations with 4-Digit Delivery / Pickup OTP */}
+        {liveOrders.length > 0 && (
+          <div className="space-y-2.5">
+            <div className="text-[11px] font-black uppercase tracking-wider text-purple-700">
+              Live Orders &amp; Reservations ({liveOrders.length})
+            </div>
+            {liveOrders.map(lo => (
+              <div
+                key={lo.id}
+                className="p-4 rounded-3xl bg-white border border-purple-200 shadow-xs space-y-2.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-black text-slate-900">{lo.pharmacyName}</div>
+                    <div className="text-[10px] font-mono text-slate-500">
+                      {lo.orderNumber} • Draft {lo.draftNumber}
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-1.5">
+                    <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">
+                      {lo.fulfilmentType === 'DELIVERY' ? 'Home Delivery' : 'Store Pickup'}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                        lo.otpVerified
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : lo.status === 'CONFIRMED_RESERVED'
+                            ? 'bg-blue-100 text-blue-700'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
+                      {lo.otpVerified
+                        ? `Completed (${lo.finalInvoiceNumber})`
+                        : lo.status === 'CONFIRMED_RESERVED'
+                          ? 'Confirmed by Pharmacy'
+                          : 'Awaiting Confirmation'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-slate-700 space-y-1">
+                  {lo.items.map((it, idx) => (
+                    <div key={idx} className="flex justify-between">
+                      <span>
+                        {it.medicineName} × {it.quantity} (Batch {it.batchNumber})
+                      </span>
+                      <span className="font-bold">₹{(it.sellingPrice * it.quantity).toFixed(2)}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="p-3 rounded-2xl bg-slate-900 text-white flex items-center justify-between">
+                  <div>
+                    <div className="text-[10px] font-bold uppercase text-emerald-400">
+                      {lo.fulfilmentType === 'DELIVERY' ? 'Delivery Verification OTP' : 'Store Pickup Verification OTP'}
+                    </div>
+                    <div className="text-[10px] text-slate-300">
+                      {lo.otpVerified
+                        ? 'OTP Verified & Final Bill Generated'
+                        : 'Share this 4-digit code to receive medicines & final bill'}
+                    </div>
+                  </div>
+                  <div className="text-2xl font-mono font-black tracking-widest text-white">
+                    {lo.otpCode}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         {orders.length === 0 ? (
           <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
             <Receipt className="w-10 h-10 text-slate-400 mx-auto mb-2 opacity-40" />

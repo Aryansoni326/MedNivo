@@ -146,6 +146,16 @@ export const DesktopAppLayout: React.FC<DesktopAppLayoutProps> = ({
     { id: 'help', label: 'Care & Help Desk', icon: <HelpCircle className="w-4 h-4" />, count: '108 / 104' },
   ];
 
+  if (workspaceMode === 'partner') {
+    return (
+      <PartnerPharmacyDashboard
+        currentLang={currentLang}
+        onChangeLang={onChangeLang}
+        onNavigateLanding={onNavigateLanding}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#FAF8FF] text-slate-900 flex flex-col font-sans overflow-hidden">
       {/* Top Global Command Bar (Light Theme, Increased Height h-20) */}
@@ -435,6 +445,25 @@ export const DesktopAppLayout: React.FC<DesktopAppLayoutProps> = ({
           {activeTab === 'checkout' && (
             <CheckoutFlowScreen
               onBackToHome={() => setActiveTab('search')}
+              selectedBranchId={selectedPharmacyId}
+              customerName={(() => {
+                try {
+                  const s = JSON.parse(localStorage.getItem('mednivo_session_v1') || '{}');
+                  return s.userName || patientAlias || 'Aarav Mehta';
+                } catch {
+                  return 'Aarav Mehta';
+                }
+              })()}
+              customerPhone={(() => {
+                try {
+                  const s = JSON.parse(localStorage.getItem('mednivo_session_v1') || '{}');
+                  return s.userContact || '+91 9876543210';
+                } catch {
+                  return '+91 9876543210';
+                }
+              })()}
+              locationText={locationLabel}
+              sourceSurface="WEBSITE"
             />
           )}
 

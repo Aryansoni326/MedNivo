@@ -207,6 +207,7 @@ export function getDisplayProductImage(prod: WellnessProduct, idx: number): stri
 
 interface MobileConcernsScreenProps {
   langCode?: string;
+  isDesktopSurface?: boolean;
   wishlistIds?: string[];
   onToggleWishlist?: (product: WellnessProduct) => void;
   selectedConcernId: string | null;
@@ -214,11 +215,13 @@ interface MobileConcernsScreenProps {
   onBack: () => void;
   onAddToCart: (product: WellnessProduct) => void;
   onBuyNow: (product: WellnessProduct) => void;
+  onViewProduct?: (product: WellnessProduct) => void;
   onOpenRequest: () => void;
 }
 
 export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
   langCode = 'en',
+  isDesktopSurface = false,
   wishlistIds = [],
   onToggleWishlist,
   selectedConcernId,
@@ -226,6 +229,7 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
   onBack,
   onAddToCart,
   onBuyNow,
+  onViewProduct,
   onOpenRequest,
 }) => {
   const [search, setSearch] = useState('');
@@ -273,15 +277,21 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3 pb-4">
+        <div
+          className={`grid ${
+            isDesktopSurface
+              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4'
+              : 'grid-cols-2 gap-3'
+          } pb-4`}
+        >
           {filteredConcerns.map(concern => (
             <button
               key={concern.id}
               type="button"
               onClick={() => onSelectConcern(concern.id)}
-              className="p-3 rounded-2xl bg-white border border-purple-100 hover:border-purple-400 text-left space-y-2 shadow-2xs transition cursor-pointer"
+              className="p-3 sm:p-3.5 rounded-3xl bg-white border border-purple-100 hover:border-purple-400 hover:shadow-md text-left space-y-2.5 shadow-2xs transition cursor-pointer flex flex-col justify-between"
             >
-              <div className="h-24 w-full rounded-xl overflow-hidden bg-slate-100">
+              <div className="aspect-square w-full rounded-2xl overflow-hidden bg-slate-100">
                 <img
                   src={concern.imageUrl}
                   alt={concern.label}
@@ -289,8 +299,8 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
                 />
               </div>
               <div>
-                <h3 className="text-xs font-black text-slate-900 leading-snug">{concern.label}</h3>
-                <p className="text-[10px] text-slate-500 line-clamp-1 mt-0.5">{concern.subtitle}</p>
+                <h3 className="text-xs sm:text-sm font-black text-slate-900 leading-snug line-clamp-1">{concern.label}</h3>
+                <p className="text-[10px] sm:text-[11px] text-slate-500 line-clamp-1 mt-0.5">{concern.subtitle}</p>
               </div>
             </button>
           ))}
@@ -362,17 +372,23 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 pb-4">
+      <div
+        className={`grid ${
+          isDesktopSurface
+            ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4'
+            : 'grid-cols-2 gap-3'
+        } pb-4`}
+      >
         {displayedProducts.map((prod, idx) => {
           const loc = getLocalizedProduct(prod, langCode);
           return (
           <div
             key={prod.id}
-            onClick={() => onBuyNow(prod)}
-            className="rounded-2xl bg-white border border-purple-100 p-3 shadow-2xs flex flex-col justify-between space-y-2.5 cursor-pointer"
+            onClick={() => (onViewProduct ? onViewProduct(prod) : onBuyNow(prod))}
+            className="rounded-3xl bg-white border border-purple-100 hover:border-purple-300 hover:shadow-md p-3 sm:p-3.5 shadow-2xs flex flex-col justify-between space-y-2.5 cursor-pointer transition"
           >
             <div className="space-y-2">
-              <div className="relative h-24 rounded-xl overflow-hidden bg-[#FAF8FF] border border-purple-50">
+              <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-[#FAF8FF] border border-purple-50">
                 <img
                   src={getDisplayProductImage(prod, idx)}
                   alt={loc.name}

@@ -10,9 +10,15 @@ import {
   MedicineSubCategory,
 } from '../../../data/wellnessCatalog';
 import { ProductRecommendationCard } from '../components/ProductRecommendationCard';
+import {
+  getAllConsumerStockedProducts,
+  toConsumerWellnessProduct,
+  useMedNivoSaasDb,
+} from '../../../services/mednivoSaasDb';
 
 interface CategoriesAndProductsViewProps {
   langCode?: string;
+  isDesktopSurface?: boolean;
   mode: 'all-categories' | 'category-products' | 'all-wellness' | 'all-popular';
   selectedCategory: WellnessCategory | null;
   wishlistIds: string[];
@@ -21,10 +27,12 @@ interface CategoriesAndProductsViewProps {
   onToggleWishlist: (product: WellnessProduct) => void;
   onAddToCart: (product: WellnessProduct) => void;
   onBuyNow: (product: WellnessProduct) => void;
+  onViewProduct?: (product: WellnessProduct) => void;
 }
 
 export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps> = ({
   langCode = 'en',
+  isDesktopSurface = false,
   mode,
   selectedCategory,
   wishlistIds,
@@ -33,8 +41,19 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
   onToggleWishlist,
   onAddToCart,
   onBuyNow,
+  onViewProduct,
 }) => {
+  const [saasDb] = useMedNivoSaasDb();
   const [selectedSubCat, setSelectedSubCat] = useState<MedicineSubCategory | null>(null);
+
+  const allCatalogWithCustom = getAllConsumerStockedProducts(saasDb);
+  const customLiveProducts = saasDb.customProducts
+    .filter(cp => {
+      const bId = cp.addedByBranchId || 'branch_01';
+      const st = saasDb.branchStocks[bId]?.[cp.id];
+      return !saasDb.archivedProductIds.includes(cp.id) && st && st.quantity - st.reservedQty > 0;
+    })
+    .map(cp => toConsumerWellnessProduct(cp, cp.addedByBranchId, cp.sellingPrice, saasDb.tenants));
 
   // Reset sub-category whenever parent category or mode changes
   useEffect(() => {
@@ -63,7 +82,11 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div
+          className={`grid ${
+            isDesktopSurface ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4' : 'grid-cols-2 gap-3'
+          }`}
+        >
           {WELLNESS_CATEGORIES.map(cat => (
             <button
               key={cat.id}
@@ -94,8 +117,13 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
   if (mode === 'all-wellness' || mode === 'all-popular') {
     const productsToShow =
       mode === 'all-wellness'
-        ? WELLNESS_PRODUCTS
-        : [...ALL_CATALOG_PRODUCTS].sort(
+        ? allCatalogWithCustom.filter(
+            p =>
+              p.categoryId !== 'medicine' ||
+              WELLNESS_PRODUCTS.some(w => w.id === p.id) ||
+              customLiveProducts.some(c => c.id === p.id)
+          )
+        : [...allCatalogWithCustom].sort(
             (a, b) => b.weeklyOrders * b.repeatBuyRate - a.weeklyOrders * a.repeatBuyRate
           );
     const title = mode === 'all-wellness' ? 'Wellness & Daily Care' : 'Most Popular & Reordered';
@@ -121,7 +149,13 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div
+          className={`grid ${
+            isDesktopSurface
+              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4'
+              : 'grid-cols-2 gap-3'
+          }`}
+        >
           {productsToShow.map(product => (
             <ProductRecommendationCard
               key={`all_${product.id}`}
@@ -131,6 +165,7 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
               onToggleWishlist={onToggleWishlist}
               onAddToCart={onAddToCart}
               onBuyNow={onBuyNow}
+              onViewProduct={onViewProduct}
             />
           ))}
         </div>
@@ -187,7 +222,11 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
           ))}
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div
+          className={`grid ${
+            isDesktopSurface ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4' : 'grid-cols-2 gap-3'
+          }`}
+        >
           {subCategories.map(sub => {
             const itemsInSub = ALL_CATALOG_PRODUCTS.filter(
               p => p.categoryId === activeCat.id && p.medicineSubCategoryId === sub.id
@@ -226,10 +265,10 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
 
   // Step 2: Filtered Products/Medicines for the selected Sub-Category ONLY
   const filteredProducts = selectedSubCat
-    ? ALL_CATALOG_PRODUCTS.filter(
+    ? allCatalogWithCustom.filter(
         p => p.categoryId === activeCat.id && p.medicineSubCategoryId === selectedSubCat.id
       )
-    : ALL_CATALOG_PRODUCTS.filter(p => p.categoryId === activeCat.id);
+    : allCatalogWithCustom.filter(p => p.categoryId === activeCat.id || customLiveProducts.some(c => c.id === p.id));
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#FAF8FF] dark:bg-[#07060B] text-slate-900 dark:text-white p-4 space-y-4">
@@ -290,7 +329,13 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3">
+        <div
+          className={`grid ${
+            isDesktopSurface
+              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4'
+              : 'grid-cols-2 gap-3'
+          }`}
+        >
           {filteredProducts.map(product => (
             <ProductRecommendationCard
               key={product.id}
@@ -300,6 +345,7 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
               onToggleWishlist={onToggleWishlist}
               onAddToCart={onAddToCart}
               onBuyNow={onBuyNow}
+              onViewProduct={onViewProduct}
             />
           ))}
         </div>

@@ -4,7 +4,6 @@ import {
   ShieldCheck,
   Clock,
   MapPin,
-  Search,
   Sparkles,
   Sun,
   Moon,
@@ -22,7 +21,8 @@ import {
   User,
   Mail,
 } from 'lucide-react';
-import { WELLNESS_CATEGORIES, NEARBY_PHARMACIES_DATA } from '../../data/wellnessCatalog';
+import { WELLNESS_CATEGORIES } from '../../data/wellnessCatalog';
+import { partitionPharmaciesByProximity, useMedNivoSaasDb } from '../../services/mednivoSaasDb';
 
 interface DesktopLandingPageProps {
   isDark: boolean;
@@ -45,14 +45,33 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
 }) => {
   // Unique Patient <-> Pharmacy Landing Page Switcher
   const [audience, setAudience] = useState<'patient' | 'pharmacy'>('patient');
-  const [demoQuery, setDemoQuery] = useState('Augmentin 625 Duo');
-  const [broadcastSent, setBroadcastSent] = useState(false);
+  const [saasDb] = useMedNivoSaasDb();
+  const livePharmaciesList = partitionPharmaciesByProximity(saasDb, 'Ahmedabad', 100).allPharmacies;
   const [partnerDemoConfirmed, setPartnerDemoConfirmed] = useState(false);
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [activeCategoryIdx, setActiveCategoryIdx] = useState(0);
   const [activeConcernStep, setActiveConcernStep] = useState(0);
   const [activeInventoryIdx, setActiveInventoryIdx] = useState(0);
+  const [activeHeroScreenIdx, setActiveHeroScreenIdx] = useState(0);
+
+  const heroMobileScreens = [
+    {
+      id: 'home',
+      title: 'MedNivo Home & Search',
+      src: '/mobile-interface-preview.jpg',
+    },
+    {
+      id: 'nearby',
+      title: 'Live Nearby Pharmacy Map',
+      src: '/mobile-screen-nearby.jpg',
+    },
+    {
+      id: 'concerns',
+      title: 'All Health & Medical Concerns',
+      src: '/mobile-screen-concerns.jpg',
+    },
+  ];
 
   const inventoryTopics = [
     {
@@ -396,6 +415,14 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
     return () => clearInterval(concernTimer);
   }, []);
 
+  // Auto-advance hero 3-screen mobile carousel every 3 seconds
+  useEffect(() => {
+    const heroTimer = setInterval(() => {
+      setActiveHeroScreenIdx(prev => (prev + 1) % 3);
+    }, 3000);
+    return () => clearInterval(heroTimer);
+  }, []);
+
   const patientFaqs = [
     {
       q: 'How does MedNivo ensure I do not waste a trip to an out-of-stock pharmacy?',
@@ -453,10 +480,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
   }, [inventoryTopics.length]);
 
   return (
-    <div className="min-h-screen bg-[#FAF8FF] text-slate-900 font-sans scroll-smooth">
-      {/* Top Professional Navbar (Increased height h-20, White & Light Purple only) */}
+    <div className="min-h-screen bg-[#FAF8FF] text-slate-900 font-sans scroll-smooth overflow-x-clip">
+      {/* Top Professional Navbar (Universal responsive height h-16, White & Light Purple only) */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xl border-b border-purple-100 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-6 h-20 flex items-center justify-between gap-4">
+        <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 sm:gap-4">
           {/* Clickable Brand Logo -> Redirects to MedNivo Home Page */}
           <button
             type="button"
@@ -470,7 +497,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <img
               src="/mednivo-logo.png"
               alt="MedNivo - Medicine Near You"
-              className="h-12 sm:h-14 w-auto object-contain select-none"
+              className="h-10 sm:h-12 w-auto object-contain select-none"
             />
           </button>
 
@@ -561,11 +588,11 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         </div>
       </div>
 
-      {/* HERO SECTION (Fits 100% of remaining viewport height calc(100vh - 5rem) cleanly centered) */}
-      <section className="relative overflow-hidden py-8 lg:min-h-[calc(100vh-5rem)] flex items-center">
-        <div className="max-w-7xl w-full mx-auto px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+      {/* HERO SECTION (Fits 100% of remaining viewport height cleanly centered across laptop & desktop sizes) */}
+      <section className="relative overflow-hidden py-5 sm:py-6 lg:min-h-[calc(100svh-4rem)] flex items-center">
+        <div className="max-w-7xl 2xl:max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
           {/* Left Hero Copy */}
-          <div className="lg:col-span-6 space-y-5">
+          <div className="lg:col-span-6 space-y-4 sm:space-y-5">
             <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-purple-100 border border-purple-200 text-purple-700 text-xs font-extrabold">
               <Sparkles className="w-3.5 h-3.5" />
               <span>
@@ -577,25 +604,25 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
 
             {audience === 'patient' ? (
               <>
-                <h1 className="text-4xl lg:text-5xl font-black tracking-tight leading-[1.22] text-slate-900">
+                <h1 className="text-3xl sm:text-4xl xl:text-5xl font-black tracking-tight leading-[1.18] text-slate-900">
                   Find Any Medicine Nearby in{' '}
                   <span className="bg-gradient-to-r from-purple-600 via-violet-500 to-purple-400 bg-clip-text text-transparent">
                     Under 60 Seconds.
                   </span>
                 </h1>
-                <p className="text-base text-slate-600 leading-relaxed max-w-xl">
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
                   Stop calling or hopping between medical stores. Search or upload your prescription, receive real-time shelf confirmations from verified nearby pharmacies, and pick up with QR or get 45-minute delivery.
                 </p>
               </>
             ) : (
               <>
-                <h1 className="text-4xl lg:text-5xl font-black tracking-tight leading-[1.22] text-slate-900">
+                <h1 className="text-3xl sm:text-4xl xl:text-5xl font-black tracking-tight leading-[1.18] text-slate-900">
                   Turn Nearby Searches Into{' '}
                   <span className="bg-gradient-to-r from-purple-600 via-violet-500 to-purple-400 bg-clip-text text-transparent">
                     Direct Store Sales.
                   </span>
                 </h1>
-                <p className="text-base text-slate-600 leading-relaxed max-w-xl">
+                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
                   Receive live medicine &amp; prescription enquiries from patients within 3 km. Reply in 1 tap with zero catalog upload and keep 100% of your counter revenue (0% commission).
                 </p>
               </>
@@ -605,7 +632,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
               <button
                 type="button"
                 onClick={audience === 'patient' ? onGetYourMedicine : onOpenPartnerPortal}
-                className="px-7 py-3.5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-black text-sm flex items-center space-x-2 shadow-xl shadow-purple-500/25 transition active:scale-98"
+                className="px-6 py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-black text-sm flex items-center space-x-2 shadow-xl shadow-purple-500/25 transition active:scale-98 cursor-pointer"
               >
                 <span>
                   {audience === 'patient' ? 'Get Your Medicine' : 'Open Partner Pharmacy Desk'}
@@ -616,81 +643,85 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => setAudience(audience === 'patient' ? 'pharmacy' : 'patient')}
-                className="px-6 py-3.5 rounded-2xl bg-white border-2 border-purple-200 hover:border-purple-400 text-purple-700 font-extrabold text-sm transition"
+                className="px-5 py-3 rounded-2xl bg-white border-2 border-purple-200 hover:border-purple-400 text-purple-700 font-extrabold text-sm transition cursor-pointer"
               >
                 {audience === 'patient' ? 'Are you a Pharmacy? →' : 'Looking as a Patient? →'}
               </button>
             </div>
           </div>
 
-          {/* Right Interactive Live Simulator Card */}
-          <div className="lg:col-span-6">
+          {/* Right Animated 3-Screen Mobile Showcase / Partner Enquiry Card */}
+          <div className="lg:col-span-6 flex justify-center">
             {audience === 'patient' ? (
-              <div className="p-5 rounded-3xl bg-white border border-purple-200 shadow-2xl shadow-purple-500/10 space-y-3.5">
-                <div className="flex items-center justify-between pb-2.5 border-b border-purple-100">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-purple-700 flex items-center space-x-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Live Medicine Broadcast Demo</span>
-                  </span>
-                  <span className="text-[11px] font-bold text-slate-500">
-                    Ahmedabad • 3 km radius
-                  </span>
-                </div>
+              <div className="w-full max-w-[540px] flex flex-col items-center space-y-3">
+                <div className="relative w-full h-[min(450px,calc(100svh-10.5rem))] sm:h-[min(510px,calc(100svh-9.5rem))] flex items-center justify-center">
+                  {/* Soft ambient purple glow behind center phone */}
+                  <div className="absolute w-64 h-64 rounded-full bg-purple-400/20 blur-3xl pointer-events-none" />
 
-                <div className="flex items-center space-x-2">
-                  <div className="relative flex-1">
-                    <Search className="w-4 h-4 text-purple-500 absolute left-3.5 top-3" />
-                    <input
-                      type="text"
-                      value={demoQuery}
-                      onChange={e => setDemoQuery(e.target.value)}
-                      placeholder="Enter medicine name..."
-                      className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-purple-500"
-                    />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setBroadcastSent(true)}
-                    className="px-5 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs shrink-0 transition"
-                  >
-                    Broadcast
-                  </button>
-                </div>
+                  {heroMobileScreens.map((screen, idx) => {
+                    const pos = (idx - activeHeroScreenIdx + heroMobileScreens.length) % heroMobileScreens.length;
+                    const isCenter = pos === 0;
+                    const isRight = pos === 1;
 
-                <div className="space-y-2.5">
-                  {NEARBY_PHARMACIES_DATA.slice(0, 3).map((ph, idx) => (
-                    <div
-                      key={ph.id}
-                      onClick={onGetYourMedicine}
-                      className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-100 hover:border-purple-400 flex items-center justify-between cursor-pointer transition"
-                    >
-                      <div>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-xs font-extrabold text-slate-900">
-                            {ph.branchName}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-50 text-emerald-700">
-                            {broadcastSent ? 'Confirmed Available' : 'Live Synced'}
-                          </span>
+                    return (
+                      <button
+                        key={screen.id}
+                        type="button"
+                        onClick={() => {
+                          if (isCenter) {
+                            onSwitchToMobile();
+                          } else {
+                            setActiveHeroScreenIdx(idx);
+                          }
+                        }}
+                        aria-label={screen.title}
+                        style={{
+                          transform: isCenter
+                            ? 'translate(0%, -50%) scale(1)'
+                            : isRight
+                              ? 'translate(54%, -50%) scale(0.78)'
+                              : 'translate(-54%, -50%) scale(0.78)',
+                        }}
+                        className={`absolute top-1/2 h-full aspect-[465/1024] rounded-[2rem] p-1.5 bg-slate-900 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus:outline-none ${
+                          isCenter
+                            ? 'z-20 opacity-100 ring-2 ring-purple-500/80 shadow-2xl shadow-purple-500/30'
+                            : 'z-10 opacity-50 hover:opacity-75 shadow-lg border border-purple-200/40 brightness-90 saturate-75'
+                        }`}
+                      >
+                        <div className="w-full h-full rounded-[1.65rem] overflow-hidden bg-white relative">
+                          <img
+                            src={screen.src}
+                            alt={screen.title}
+                            className="w-full h-full object-cover select-none"
+                          />
+                          {!isCenter && (
+                            <div className="absolute inset-0 bg-purple-950/15 pointer-events-none" />
+                          )}
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">
-                          {ph.distanceDisplay} • ★ {ph.googleRating} • {ph.offerBadge || 'Ready in 15m'}
-                        </p>
-                      </div>
-                      <span className="text-xs font-black text-purple-600">
-                        ₹{201 + idx * 7} →
-                      </span>
-                    </div>
-                  ))}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={onGetYourMedicine}
-                  className="w-full py-3 rounded-2xl bg-purple-50 border border-purple-200 text-purple-700 font-extrabold text-xs hover:bg-purple-100 transition"
-                >
-                  Login to Reserve or Order Now
-                </button>
+                {/* Subtle Screen Stepper Dots */}
+                <div className="flex items-center space-x-2">
+                  {heroMobileScreens.map((screen, idx) => {
+                    const isActive = idx === activeHeroScreenIdx;
+                    return (
+                      <button
+                        key={screen.id}
+                        type="button"
+                        onClick={() => setActiveHeroScreenIdx(idx)}
+                        aria-label={`Show ${screen.title}`}
+                        className={`h-2 rounded-full transition-all duration-500 cursor-pointer ${
+                          isActive
+                            ? 'w-7 bg-purple-600'
+                            : 'w-2 bg-purple-200 hover:bg-purple-300'
+                        }`}
+                      />
+                    );
+                  })}
+                </div>
               </div>
             ) : (
               /* Partner Enquiry Preview Card */
@@ -755,10 +786,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         </div>
       </section>
 
-      {/* HOW IT WORKS (Full-Width Section: Left Real-Photo Square Box + Right Brief Explanation, auto-advances every 3s) */}
-      <section id="how-it-works" className="py-16 bg-white border-y border-purple-100 scroll-mt-24">
-        <div className="max-w-7xl mx-auto px-6 space-y-12">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
+      {/* HOW IT WORKS (Fits in one clear viewport frame across small & large desktop screens) */}
+      <section id="how-it-works" className="py-8 lg:py-6 lg:min-h-[calc(100svh-4rem)] flex items-center bg-white border-y border-purple-100 scroll-mt-16">
+        <div className="max-w-7xl 2xl:max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-5 lg:space-y-6">
+          <div className="text-center max-w-2xl mx-auto space-y-1.5">
             <span className="text-xs font-extrabold uppercase tracking-wider text-purple-600">
               {audience === 'patient' ? 'Patient Journey' : 'Partner Store Workflow'}
             </span>
@@ -774,10 +805,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             (() => {
               const currentStep = activeSteps[activeStepIdx] || activeSteps[0];
               return (
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
                   {/* Left Side: Square Box with Real Step Photo, Step Number & Step Name */}
                   <div className="lg:col-span-5 flex justify-center">
-                    <div className="w-full max-w-[360px] aspect-square rounded-3xl overflow-hidden border-2 border-purple-200 shadow-2xl shadow-purple-500/15 relative bg-slate-100">
+                    <div className="w-full max-w-[280px] sm:max-w-[310px] xl:max-w-[340px] aspect-square rounded-3xl overflow-hidden border-2 border-purple-200 shadow-2xl shadow-purple-500/15 relative bg-slate-100">
                       <img
                         src={currentStep.imageUrl}
                         alt={currentStep.title}
@@ -793,7 +824,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       </div>
 
                       <div className="absolute bottom-5 left-5 right-5 text-white">
-                        <h3 className="text-xl font-black leading-snug drop-shadow-sm">
+                        <h3 className="text-lg sm:text-xl font-black leading-snug drop-shadow-sm">
                           {currentStep.title}
                         </h3>
                       </div>
@@ -801,23 +832,23 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                   </div>
 
                   {/* Right Side: Brief Explanation of What the Step Means & How It Works */}
-                  <div className="lg:col-span-7 space-y-5">
-                    <h3 className="text-3xl font-black text-slate-900">
+                  <div className="lg:col-span-7 space-y-3.5 sm:space-y-4">
+                    <h3 className="text-2xl sm:text-3xl font-black text-slate-900">
                       {currentStep.title}
                     </h3>
 
-                    <p className="text-base font-bold text-purple-600 leading-snug">
+                    <p className="text-sm sm:text-base font-bold text-purple-600 leading-snug">
                       {currentStep.shortDesc}
                     </p>
 
-                    <p className="text-base text-slate-600 leading-relaxed">
+                    <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
                       {currentStep.briefDetail}
                     </p>
 
-                    <div className="space-y-2.5 pt-2">
+                    <div className="space-y-2 pt-1">
                       {currentStep.highlights.map((hl, i) => (
                         <div key={i} className="flex items-center space-x-2.5 text-sm font-bold text-slate-800">
-                          <CheckCircle2 className="w-5 h-5 text-purple-600 shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-purple-600 shrink-0" />
                           <span>{hl}</span>
                         </div>
                       ))}
@@ -1298,21 +1329,21 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       {/* Patient Only Sections: Categories, Concerns, Connected Medical Stores */}
       {audience === 'patient' && (
         <>
-          {/* Categories Preview */}
-          <section id="categories" className="py-16">
-        <div className="max-w-7xl mx-auto px-6 space-y-8">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
+          {/* Categories Preview (Fits cleanly in 1 desktop frame) */}
+          <section id="categories" className="py-8 lg:py-6 lg:min-h-[calc(100svh-4rem)] flex items-center scroll-mt-16">
+        <div className="max-w-7xl 2xl:max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-5 lg:space-y-6">
+          <div className="text-center max-w-2xl mx-auto space-y-1.5">
             <span className="text-xs font-extrabold uppercase tracking-wider text-purple-600">
               Complete Healthcare &amp; Wellness
             </span>
             <h2 className="text-2xl lg:text-3xl font-black text-slate-900">
               12 Specialized Categories Available Nearby
             </h2>
-            <div className="pt-1">
+            <div className="pt-0.5">
               <button
                 type="button"
                 onClick={onGetYourMedicine}
-                className="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-purple-100 text-purple-700 text-xs font-extrabold hover:bg-purple-200 transition"
+                className="inline-flex items-center space-x-1.5 px-4 py-1.5 rounded-full bg-purple-100 text-purple-700 text-xs font-extrabold hover:bg-purple-200 transition cursor-pointer"
               >
                 <span>Browse All Categories</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -1333,7 +1364,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             ];
 
             return (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-center py-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 xl:gap-6 items-center py-2">
                 {visibleSlots.map(({ idx, position }) => {
                   const cat = WELLNESS_CATEGORIES[idx];
                   const media = CATEGORY_MEDIA[cat.id] || {
@@ -1354,11 +1385,11 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       }}
                       className={`rounded-3xl overflow-hidden cursor-pointer transition-all duration-500 flex flex-col ${
                         isCenter
-                          ? 'bg-white border-2 border-purple-500 shadow-2xl shadow-purple-500/20 scale-100 md:scale-105 z-10 opacity-100'
+                          ? 'bg-white border-2 border-purple-500 shadow-2xl shadow-purple-500/20 scale-100 md:scale-[1.03] z-10 opacity-100'
                           : 'bg-white/80 border border-purple-100 shadow-sm scale-95 opacity-60 hover:opacity-85'
                       }`}
                     >
-                      <div className="relative h-52 w-full overflow-hidden bg-slate-100">
+                      <div className="relative h-40 lg:h-44 xl:h-48 w-full overflow-hidden bg-slate-100">
                         <img
                           src={media.imageUrl}
                           alt={cat.name}
@@ -1377,21 +1408,21 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                         </div>
                       </div>
 
-                      <div className="p-6 space-y-2.5 flex-1 flex flex-col justify-between">
-                        <div className="space-y-1.5">
-                          <h3 className={`text-xl font-black ${isCenter ? 'text-slate-900' : 'text-slate-700'}`}>
+                      <div className="p-4 sm:p-5 space-y-2 flex-1 flex flex-col justify-between">
+                        <div className="space-y-1">
+                          <h3 className={`text-lg xl:text-xl font-black ${isCenter ? 'text-slate-900' : 'text-slate-700'}`}>
                             {cat.name}
                           </h3>
                           <p className="text-xs font-bold text-purple-600">
                             {cat.tagline}
                           </p>
-                          <p className="text-sm text-slate-600 leading-relaxed line-clamp-3">
+                          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed line-clamp-2">
                             {media.detail}
                           </p>
                         </div>
 
                         {isCenter && (
-                          <div className="pt-2">
+                          <div className="pt-1">
                             <span className="inline-flex items-center space-x-1.5 text-xs font-extrabold text-purple-600">
                               <span>Explore {cat.name}</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -1408,9 +1439,9 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         </div>
       </section>
 
-      {/* Health Care By The Concern (Left Active Concern Card + Right Circular Rotating Wheel) */}
-      <section id="concerns" className="py-10 bg-gradient-to-b from-white via-[#FAF8FF] to-white border-t border-purple-100 overflow-hidden">
-        <div className="max-w-7xl mx-auto px-6 space-y-6">
+      {/* Health Care By The Concern (Left Active Concern Card + Right Circular Rotating Wheel, Fits in 1 Frame) */}
+      <section id="concerns" className="py-7 lg:py-5 lg:min-h-[calc(100svh-4rem)] flex items-center bg-gradient-to-b from-white via-[#FAF8FF] to-white border-t border-purple-100 overflow-hidden scroll-mt-16">
+        <div className="max-w-7xl 2xl:max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-4 lg:space-y-5">
           <div className="text-center max-w-2xl mx-auto space-y-1">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-purple-600">
               Targeted Relief &amp; Care
@@ -1426,10 +1457,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
           {(() => {
             const activeConcern = healthConcerns[activeConcernIdx] || healthConcerns[0];
             return (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
                 {/* Left Side: Active Concern Details (Auto-advances every 3s) */}
                 <div className="lg:col-span-5">
-                  <div className="relative p-6 rounded-3xl bg-white border border-purple-200/90 shadow-xl shadow-purple-500/10 space-y-4">
+                  <div className="relative p-5 xl:p-6 rounded-3xl bg-white border border-purple-200/90 shadow-xl shadow-purple-500/10 space-y-3.5">
                     <div className="flex items-center justify-between gap-3">
                       <span className="px-3 py-1 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold uppercase tracking-wider">
                         {activeConcern.zoneLabel}
@@ -1443,18 +1474,18 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       <img
                         src={activeConcern.imageUrl}
                         alt={activeConcern.name}
-                        className="w-12 h-12 rounded-2xl object-cover border-2 border-purple-200 shadow-sm shrink-0"
+                        className="w-11 h-11 xl:w-12 xl:h-12 rounded-2xl object-cover border-2 border-purple-200 shadow-sm shrink-0"
                       />
-                      <h3 className="text-xl sm:text-2xl font-black text-slate-900 leading-tight">
+                      <h3 className="text-xl xl:text-2xl font-black text-slate-900 leading-tight">
                         {activeConcern.name}
                       </h3>
                     </div>
 
-                    <p className="text-sm text-slate-600 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                       {activeConcern.description}
                     </p>
 
-                    <div className="space-y-2 pt-0.5">
+                    <div className="space-y-1.5 pt-0.5">
                       <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
                         Commonly Searched Essentials
                       </div>
@@ -1470,11 +1501,11 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       </div>
                     </div>
 
-                    <div className="pt-1">
+                    <div className="pt-0.5">
                       <button
                         type="button"
                         onClick={onGetYourMedicine}
-                        className="w-full sm:w-auto px-5 py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-purple-500/25 flex items-center justify-center space-x-2 transition"
+                        className="w-full sm:w-auto px-5 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-purple-500/25 flex items-center justify-center space-x-2 transition cursor-pointer"
                       >
                         <span>Find Medicines for {activeConcern.name}</span>
                         <ArrowRight className="w-4 h-4" />
@@ -1483,8 +1514,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                   </div>
                 </div>
 
-                {/* Right Side: Circular Rotating Concern Wheel (Fits in One Frame, Moves Down-to-Up) */}
-                <div className="lg:col-span-7 flex justify-center py-2">
+                {/* Right Side: Circular Rotating Concern Wheel (Fits cleanly in One Frame across all laptop/desktop sizes) */}
+                <div className="lg:col-span-7 flex justify-center py-1">
                   {(() => {
                     const total = healthConcerns.length;
                     const stepDeg = 360 / total;
@@ -1494,7 +1525,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                     const radius = 166;
 
                     return (
-                      <div className="relative w-full max-w-[430px] aspect-square flex items-center justify-center select-none">
+                      <div className="relative w-full max-w-[320px] sm:max-w-[360px] xl:max-w-[400px] aspect-square flex items-center justify-center select-none">
                         {/* Soft Ambient Background Glow */}
                         <div className="absolute inset-6 rounded-full bg-gradient-to-tr from-purple-100/40 via-transparent to-purple-100/30 blur-2xl pointer-events-none" />
 
@@ -1609,8 +1640,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       </section>
 
       {/* Connected Medical Stores (Movable Horizontal Bar) */}
-      <section id="pharmacies" className="py-16 bg-white border-y border-purple-100 overflow-hidden">
-        <div className="max-w-7xl mx-auto px-6 space-y-8">
+      <section id="pharmacies" className="py-10 lg:py-12 bg-white border-y border-purple-100 overflow-hidden scroll-mt-16">
+        <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           <div className="text-center max-w-2xl mx-auto space-y-2">
             <span className="text-xs font-extrabold uppercase tracking-wider text-purple-600">
               Connected Medical Stores
@@ -1653,7 +1684,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
           <div className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-white to-transparent z-10" />
 
           <div className="mednivo-marquee-track gap-5 px-6 py-2">
-            {[...NEARBY_PHARMACIES_DATA, ...NEARBY_PHARMACIES_DATA].map((ph, idx) => {
+            {[...livePharmaciesList, ...livePharmaciesList].map((ph, idx) => {
               const displayName =
                 ph.name && ph.name !== 'MedNivo Verified Pharmacy'
                   ? ph.name
@@ -1704,10 +1735,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         </>
       )}
 
-      {/* FAQs (Unique Split Spotlight Hub + Numbered Interactive Deck) */}
-      <section id="faq" className="py-16 bg-gradient-to-b from-[#FAF8FF] via-white to-[#FAF8FF]">
-        <div className="max-w-7xl mx-auto px-6 space-y-10">
-          <div className="text-center max-w-2xl mx-auto space-y-2">
+      {/* FAQs (Unique Split Spotlight Hub + Numbered Interactive Deck, Fits in One Frame) */}
+      <section id="faq" className="py-8 lg:py-6 lg:min-h-[calc(100svh-4rem)] flex items-center bg-gradient-to-b from-[#FAF8FF] via-white to-[#FAF8FF] scroll-mt-16">
+        <div className="max-w-7xl 2xl:max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-5 lg:space-y-6">
+          <div className="text-center max-w-2xl mx-auto space-y-1">
             <span className="text-xs font-extrabold uppercase tracking-wider text-purple-600">
               Frequently Asked Questions
             </span>
@@ -1720,14 +1751,14 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             const selectedIdx = openFaqIdx !== null && activeFaqs[openFaqIdx] ? openFaqIdx : 0;
             const selectedFaq = activeFaqs[selectedIdx];
             return (
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
                 {/* Left Column: Purple Spotlight Answer Card */}
                 <div className="lg:col-span-5 flex">
-                  <div className="w-full rounded-3xl bg-gradient-to-br from-purple-700 via-purple-600 to-violet-600 text-white p-7 sm:p-8 shadow-2xl shadow-purple-500/25 flex flex-col justify-between space-y-6 relative overflow-hidden">
+                  <div className="w-full rounded-3xl bg-gradient-to-br from-purple-700 via-purple-600 to-violet-600 text-white p-6 xl:p-7 shadow-2xl shadow-purple-500/25 flex flex-col justify-between space-y-5 relative overflow-hidden">
                     <div className="absolute -right-10 -top-10 w-40 h-40 rounded-full bg-white/10 blur-2xl pointer-events-none" />
                     <div className="absolute -left-10 -bottom-10 w-36 h-36 rounded-full bg-purple-400/20 blur-2xl pointer-events-none" />
 
-                    <div className="space-y-4 relative z-10">
+                    <div className="space-y-3.5 relative z-10">
                       <div className="flex items-center justify-between">
                         <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur text-[11px] font-mono font-extrabold tracking-wider">
                           ANSWER {String(selectedIdx + 1).padStart(2, '0')}
@@ -1737,23 +1768,23 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                         </span>
                       </div>
 
-                      <h3 className="text-xl sm:text-2xl font-black leading-snug">
+                      <h3 className="text-lg sm:text-xl xl:text-2xl font-black leading-snug">
                         {selectedFaq.q}
                       </h3>
 
-                      <p className="text-sm sm:text-base text-purple-100 leading-relaxed">
+                      <p className="text-xs sm:text-sm xl:text-base text-purple-100 leading-relaxed">
                         {selectedFaq.a}
                       </p>
                     </div>
 
-                    <div className="pt-4 border-t border-white/15 flex items-center justify-between gap-4 relative z-10">
+                    <div className="pt-3.5 border-t border-white/15 flex items-center justify-between gap-4 relative z-10">
                       <span className="text-xs font-semibold text-purple-100">
                         Need live assistance?
                       </span>
                       <button
                         type="button"
                         onClick={audience === 'patient' ? onGetYourMedicine : onOpenPartnerPortal}
-                        className="px-4 py-2 rounded-xl bg-white text-purple-700 hover:bg-purple-50 text-xs font-extrabold shadow-md flex items-center space-x-1.5 transition shrink-0"
+                        className="px-4 py-2 rounded-xl bg-white text-purple-700 hover:bg-purple-50 text-xs font-extrabold shadow-md flex items-center space-x-1.5 transition shrink-0 cursor-pointer"
                       >
                         <span>{audience === 'patient' ? 'Find Medicine' : 'Join Partner Desk'}</span>
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -1763,7 +1794,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                 </div>
 
                 {/* Right Column: Numbered Interactive Question Deck */}
-                <div className="lg:col-span-7 space-y-3 flex flex-col justify-center">
+                <div className="lg:col-span-7 space-y-2 xl:space-y-2.5 flex flex-col justify-center">
                   {activeFaqs.map((faq, idx) => {
                     const isSelected = selectedIdx === idx;
                     return (
@@ -1771,14 +1802,14 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                         key={idx}
                         type="button"
                         onClick={() => setOpenFaqIdx(idx)}
-                        className={`w-full text-left p-4 sm:p-5 rounded-2xl border transition-all flex items-start gap-4 cursor-pointer ${
+                        className={`w-full text-left p-3 sm:p-3.5 xl:p-4 rounded-2xl border transition-all flex items-start gap-3.5 cursor-pointer ${
                           isSelected
                             ? 'bg-white border-purple-500 shadow-lg shadow-purple-500/10 ring-2 ring-purple-200/70'
                             : 'bg-white/80 border-purple-100 hover:border-purple-300 hover:bg-white'
                         }`}
                       >
                         <span
-                          className={`w-8 h-8 rounded-xl font-mono text-xs font-black flex items-center justify-center shrink-0 transition ${
+                          className={`w-7 h-7 xl:w-8 xl:h-8 rounded-xl font-mono text-xs font-black flex items-center justify-center shrink-0 transition ${
                             isSelected
                               ? 'bg-purple-600 text-white shadow-sm'
                               : 'bg-purple-100 text-purple-700'
@@ -1787,10 +1818,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                           {String(idx + 1).padStart(2, '0')}
                         </span>
 
-                        <div className="flex-1 space-y-1.5">
+                        <div className="flex-1 space-y-1">
                           <div className="flex items-center justify-between gap-3">
                             <span
-                              className={`text-sm sm:text-base font-extrabold leading-snug ${
+                              className={`text-xs sm:text-sm xl:text-base font-extrabold leading-snug ${
                                 isSelected ? 'text-purple-700' : 'text-slate-900'
                               }`}
                             >
@@ -1819,9 +1850,9 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       </section>
 
       {/* Dark Purple Multi-Column Footer */}
-      <footer id="trust" className="bg-gradient-to-b from-[#230E46] via-[#1A0836] to-[#110424] text-white border-t border-purple-800/70 pt-14 pb-8">
-        <div className="max-w-7xl mx-auto px-6 space-y-10">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10">
+      <footer id="trust" className="bg-gradient-to-b from-[#230E46] via-[#1A0836] to-[#110424] text-white border-t border-purple-800/70 pt-10 sm:pt-12 pb-6">
+        <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
             {/* Brand Column + Social & Email Icons */}
             <div className="lg:col-span-4 space-y-4">
               <button
@@ -1944,6 +1975,21 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                   <button type="button" onClick={onSwitchToMobile} className="hover:text-white transition cursor-pointer">
                     Switch to Mobile App View
                   </button>
+                </li>
+                <li>
+                  <a href="/OwnerAdmin" className="hover:text-white transition">
+                    Pharmacy Owner Admin
+                  </a>
+                </li>
+                <li>
+                  <a href="/SuperStaffAdmin" className="hover:text-white transition">
+                    Super Staff Admin
+                  </a>
+                </li>
+                <li>
+                  <a href="/SuperAdmin" className="hover:text-white transition">
+                    Super Admin Console
+                  </a>
                 </li>
               </ul>
             </div>

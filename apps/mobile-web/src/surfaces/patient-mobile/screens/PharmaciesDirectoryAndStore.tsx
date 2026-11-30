@@ -26,6 +26,11 @@ import {
 } from '../../../data/wellnessCatalog';
 import { ProductRecommendationCard } from '../components/ProductRecommendationCard';
 import { findBestProductMatch } from '../../../utils/productMatcher';
+import {
+  getConsumerProductsForBranch,
+  partitionPharmaciesByProximity,
+  useMedNivoSaasDb,
+} from '../../../services/mednivoSaasDb';
 
 export interface PharmacyScanInput {
   imageUrl?: string;
@@ -36,6 +41,8 @@ export interface PharmacyScanInput {
 
 interface PharmaciesDirectoryAndStoreProps {
   langCode?: string;
+  locationText?: string;
+  isDesktopSurface?: boolean;
   mode: 'all-pharmacies' | 'pharmacy-store';
   selectedPharmacy: NearbyPharmacyCardData | null;
   wishlistIds: string[];
@@ -46,6 +53,7 @@ interface PharmaciesDirectoryAndStoreProps {
   onToggleWishlist: (product: WellnessProduct) => void;
   onAddToCart: (product: WellnessProduct) => void;
   onBuyNow: (product: WellnessProduct) => void;
+  onViewProduct?: (product: WellnessProduct) => void;
   onOpenRxFlow: () => void;
   onOpenCameraScan: () => void;
 }
@@ -97,6 +105,8 @@ function detectProductFromUpload(rawText: string): WellnessProduct | null {
 
 export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStoreProps> = ({
   langCode = 'en',
+  locationText = 'Vastrapur, Ahmedabad - 380015',
+  isDesktopSurface = false,
   mode,
   selectedPharmacy,
   wishlistIds,
@@ -107,8 +117,15 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
   onToggleWishlist,
   onAddToCart,
   onBuyNow,
+  onViewProduct,
   onOpenCameraScan,
 }) => {
+  const [saasDb] = useMedNivoSaasDb();
+  const { nearbyPharmacies, otherPharmacies, allPharmacies } = partitionPharmaciesByProximity(
+    saasDb,
+    locationText,
+    10
+  );
   const [storeSearch, setStoreSearch] = useState('');
   const [rxUploadBanner, setRxUploadBanner] = useState<string | null>(null);
   const [uploadedRxFile, setUploadedRxFile] = useState<{
@@ -138,7 +155,7 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
     const activeName = selectedPharmacy?.name || 'Pharmacy';
     setRxUploadBanner(
       detected
-        ? `Scanned "${detected.name}" — checked availability at ${activeName}`
+        ? `Scanned "${detected.name}" - checked availability at ${activeName}`
         : `Captured "${pharmacyScanInput.fileName}" at ${activeName}`
     );
   }, [pharmacyScanInput?.timestamp]);
@@ -163,7 +180,7 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
       setRxUploadBanner(
         detected
           ? `Checked "${detected.name}" availability at ${activeName}`
-          : `Uploaded "${file.name}" (${sizeLabel}) — select medicine to check stock`
+          : `Uploaded "${file.name}" (${sizeLabel}) - select medicine to check stock`
       );
     };
 
@@ -193,16 +210,18 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
           </button>
           <div>
             <h1 className="text-base font-black text-slate-900">
-              All Nearby Pharmacies
+              {nearbyPharmacies.length > 0 ? 'All Nearby Pharmacies' : 'Explore Other Pharmacies'}
             </h1>
             <p className="text-[11px] text-purple-600 font-semibold">
-              {NEARBY_PHARMACIES_DATA.length} Verified Stores sorted by distance
+              {nearbyPharmacies.length > 0
+                ? `${nearbyPharmacies.length} Verified Stores sorted by distance`
+                : `No nearby pharmacy found - Showing ${otherPharmacies.length} pharmacies in other locations`}
             </p>
           </div>
         </div>
 
         <div className="space-y-3">
-          {NEARBY_PHARMACIES_DATA.map(pharmacy => {
+          {(nearbyPharmacies.length > 0 ? nearbyPharmacies : otherPharmacies).map(pharmacy => {
             const eta = getDistanceEta(pharmacy.distanceMeters);
             return (
               <div
@@ -277,30 +296,42 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
     );
   }
 
+  // Strict database-linked check against THIS specific pharmacy branch stock
+  const isLiveAvailable = (product: WellnessProduct, pharmacyId: string): boolean => {
+    const stockMap = saasDb.branchStocks[pharmacyId];
+    const entry = stockMap?.[product.id];
+    return Boolean(entry && entry.quantity - entry.reservedQty > 0);
+  };
+
   // Individual Pharmacy Store Page
-  const activePharmacy = selectedPharmacy || NEARBY_PHARMACIES_DATA[0];
+  const activePharmacy = selectedPharmacy || allPharmacies[0] || NEARBY_PHARMACIES_DATA[0];
   const activeEta = getDistanceEta(activePharmacy.distanceMeters);
 
-  // Per-pharmacy stock availability list
-  const pharmacyProducts = ALL_CATALOG_PRODUCTS.filter(
+  // Strict Owner-added & in-stock catalog for THIS exact pharmacy only
+  const branchOwnedCatalog = getConsumerProductsForBranch(
+    saasDb,
+    activePharmacy.id,
+    locationText
+  );
+
+  const pharmacyProducts = branchOwnedCatalog.filter(
     p =>
-      isProductAvailableInPharmacy(p, activePharmacy.id) &&
-      (!storeSearch.trim() ||
-        p.name.toLowerCase().includes(storeSearch.toLowerCase()) ||
-        p.categoryName.toLowerCase().includes(storeSearch.toLowerCase()))
+      !storeSearch.trim() ||
+      p.name.toLowerCase().includes(storeSearch.toLowerCase()) ||
+      p.categoryName.toLowerCase().includes(storeSearch.toLowerCase())
   );
 
   // Uploaded / clicked photo product availability check against THIS particular pharmacy
   const checkedProduct = uploadedRxFile?.detectedProduct || null;
   const isAvailableInThisPharmacy = checkedProduct
-    ? isProductAvailableInPharmacy(checkedProduct, activePharmacy.id)
+    ? isLiveAvailable(checkedProduct, activePharmacy.id)
     : null;
 
   // When NOT available in this pharmacy, find nearest alternative pharmacies where the medicine IS available
   const alternativePharmacies =
     checkedProduct && isAvailableInThisPharmacy === false
-      ? NEARBY_PHARMACIES_DATA.filter(
-          ph => ph.id !== activePharmacy.id && isProductAvailableInPharmacy(checkedProduct, ph.id)
+      ? allPharmacies.filter(
+          ph => ph.id !== activePharmacy.id && isLiveAvailable(checkedProduct, ph.id)
         ).sort((a, b) => a.distanceMeters - b.distanceMeters)
       : [];
 
@@ -347,16 +378,29 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
             <p className="text-xs text-slate-600 pt-1">
               {activePharmacy.address}
             </p>
-            <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px] font-bold text-emerald-700">
-              <span className="inline-flex items-center space-x-1">
-                <Truck className="w-3.5 h-3.5" />
-                <span>Delivery in {activeEta.deliveryMins} mins</span>
-              </span>
-              <span>•</span>
-              <span className="inline-flex items-center space-x-1 text-purple-700">
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span>Pickup ready in {activeEta.pickupMins} mins</span>
-              </span>
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <div className="px-3 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center space-x-2">
+                <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <div>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-600">
+                    Home Delivery
+                  </span>
+                  <span className="text-xs font-black text-emerald-800">
+                    {activeEta.deliveryMins} mins
+                  </span>
+                </div>
+              </div>
+              <div className="px-3 py-2 rounded-2xl bg-purple-50 border border-purple-200 flex items-center space-x-2">
+                <Clock className="w-4 h-4 text-purple-600 shrink-0" />
+                <div>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-purple-600">
+                    Counter Pickup
+                  </span>
+                  <span className="text-xs font-black text-purple-800">
+                    Ready in {activeEta.pickupMins} mins
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -636,23 +680,44 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
           Available Products &amp; Medicines ({pharmacyProducts.length})
         </h2>
 
-        <div className="grid grid-cols-2 gap-3 pb-4">
-          {pharmacyProducts.map(product => (
-            <ProductRecommendationCard
-              key={`store_${product.id}`}
-              langCode={langCode}
-              product={{
-                ...product,
-                providerPharmacyId: activePharmacy.id,
-                providerPharmacyName: `${activePharmacy.name} • ${activePharmacy.branchName}`,
-              }}
-              isWishlisted={wishlistIds.includes(product.id)}
-              onToggleWishlist={onToggleWishlist}
-              onAddToCart={onAddToCart}
-              onBuyNow={onBuyNow}
-            />
-          ))}
-        </div>
+        {pharmacyProducts.length === 0 ? (
+          <div className="p-6 rounded-3xl bg-white border border-purple-200 text-center space-y-1.5 shadow-2xs">
+            <Store className="w-7 h-7 text-purple-400 mx-auto" />
+            <h3 className="text-xs font-black text-slate-800">
+              {storeSearch.trim()
+                ? `No matching products in ${activePharmacy.name}`
+                : `No products added by ${activePharmacy.name} yet`}
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Products added and stocked from this pharmacy&apos;s Owner Admin will appear live right here.
+            </p>
+          </div>
+        ) : (
+          <div
+            className={`grid ${
+              isDesktopSurface
+                ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4'
+                : 'grid-cols-2 gap-3'
+            } pb-4`}
+          >
+            {pharmacyProducts.map(product => (
+              <ProductRecommendationCard
+                key={`store_${product.id}`}
+                langCode={langCode}
+                product={{
+                  ...product,
+                  providerPharmacyId: activePharmacy.id,
+                  providerPharmacyName: `${activePharmacy.name} • ${activePharmacy.branchName}`,
+                }}
+                isWishlisted={wishlistIds.includes(product.id)}
+                onToggleWishlist={onToggleWishlist}
+                onAddToCart={onAddToCart}
+                onBuyNow={onBuyNow}
+                onViewProduct={onViewProduct}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

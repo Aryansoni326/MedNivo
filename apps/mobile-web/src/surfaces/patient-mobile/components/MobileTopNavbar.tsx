@@ -27,23 +27,23 @@ export const MobileTopNavbar: React.FC<MobileTopNavbarProps> = ({
   const secondaryLoc = parts.slice(1).join(', ') || 'Tap to set exact GPS';
 
   return (
-    <header className="sticky top-0 z-30 px-4 py-3 bg-white/95 backdrop-blur-md border-b border-purple-100 flex items-center justify-between gap-2">
+    <header className="sticky top-0 z-30 shrink-0 px-3 sm:px-4 py-2.5 bg-white/95 backdrop-blur-md border-b border-purple-100 flex items-center justify-between gap-2 w-full">
       {/* Left: Exact Live Location */}
       <button
         type="button"
         onClick={onChangeLocation}
         aria-label="Change live location"
-        className="flex items-start space-x-2 text-left group min-w-0 flex-1 pr-2 cursor-pointer"
+        className="flex items-start space-x-1.5 sm:space-x-2 text-left group min-w-0 flex-1 pr-1 cursor-pointer"
       >
-        <MapPin className="w-5 h-5 text-purple-600 shrink-0 mt-0.5" />
-        <div className="min-w-0">
+        <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-purple-600 shrink-0 mt-0.5" />
+        <div className="min-w-0 flex-1">
           <div className="flex items-center space-x-1">
-            <span className="text-sm font-black text-slate-900 truncate max-w-[180px]">
+            <span className="text-[13px] sm:text-sm font-black text-slate-900 truncate">
               {primaryLoc}
             </span>
-            <ChevronDown className="w-4 h-4 text-slate-700 shrink-0 group-hover:translate-y-0.5 transition-transform" />
+            <ChevronDown className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-700 shrink-0 group-hover:translate-y-0.5 transition-transform" />
           </div>
-          <p className="text-[11px] font-medium text-slate-500 truncate max-w-[195px]">
+          <p className="text-[10px] sm:text-[11px] font-medium text-slate-500 truncate">
             {secondaryLoc}
           </p>
         </div>

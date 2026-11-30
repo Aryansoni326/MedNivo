@@ -23,7 +23,9 @@ export type UserRole =
   | 'PATIENT' 
   | 'CAREGIVER' 
   | 'PHARMACY_STAFF' 
-  | 'PHARMACY_ADMIN' 
+  | 'PHARMACY_OWNER' 
+  | 'SUPER_STAFF_ADMIN'
+  | 'SUPER_ADMIN'
   | 'SYSTEM_ADMIN' 
   | 'GUEST';
 

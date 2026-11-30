@@ -21,6 +21,7 @@ interface SearchPageProps {
   onOpenVoiceSearch?: () => void;
   onSmartReserve?: (medicine: MedicineProduct) => void;
   onBuyMedicine?: (medicine: MedicineProduct, quantity: number, purchaseMode: 'pack' | 'unit') => void;
+  onViewMedicinePage?: (medicine: MedicineProduct) => void;
 }
 
 const searchEngine = new MedicineSearchEngine();
@@ -33,6 +34,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   onOpenVoiceSearch,
   onSmartReserve,
   onBuyMedicine,
+  onViewMedicinePage,
 }) => {
   const [query, setQuery] = useState(initialQuery);
   const [sort, setSort] = useState<SortOption>('RELEVANCE');
@@ -253,7 +255,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                 <MedicineCard
                   key={med.id}
                   medicine={med}
-                  onSelect={setSelectedProduct}
+                  onSelect={selected => {
+                    if (onViewMedicinePage) {
+                      onViewMedicinePage(selected);
+                    } else {
+                      setSelectedProduct(selected);
+                    }
+                  }}
                   lang={lang}
                 />
               ))}

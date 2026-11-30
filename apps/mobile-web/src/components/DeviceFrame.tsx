@@ -22,26 +22,62 @@ export const DeviceFrame: React.FC<DeviceFrameProps> = ({
 }) => {
 
   // Render full-bleed native mobile experience on real mobile devices / Android APK WebView
-  const [isNativeOrSmallViewport, setIsNativeOrSmallViewport] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    const isAndroidApp = Boolean((window as any).MedNivoNative) || /Android.*wv\)|MedNivoApp/i.test(navigator.userAgent);
-    return isAndroidApp || (isMobileView && window.innerWidth <= 560);
-  });
+  const detectSmallViewport = () => {
+    if (typeof window === 'undefined') return { small: false, edgeToEdge: false };
+    const ua = navigator.userAgent || '';
+    const isNativeBridge =
+      Boolean((window as any).MedNivoNative) ||
+      Boolean((window as any).Capacitor) ||
+      /Android.*wv\)|MedNivoApp|; wv\)/i.test(ua);
+    const isStandalone =
+      Boolean((navigator as any).standalone) ||
+      Boolean(window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches || window.matchMedia('(display-mode: fullscreen)').matches));
+    const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+    const small = isNativeBridge || (isMobileView && window.innerWidth <= 560);
+    // Edge-to-edge WebView or full-screen Android wrapper where OS status bar overlays top of viewport
+    const androidFullscreenWebView =
+      isMobileUa && window.innerWidth <= 560 && (window.screen.height - window.innerHeight) < 60;
+    const edgeToEdge = isNativeBridge || isStandalone || androidFullscreenWebView;
+    return { small, edgeToEdge };
+  };
+
+  const [viewportInfo, setViewportInfo] = useState<{ small: boolean; edgeToEdge: boolean }>(detectSmallViewport);
 
   useEffect(() => {
     const checkViewport = () => {
-      const isAndroidApp = Boolean((window as any).MedNivoNative) || /Android.*wv\)|MedNivoApp/i.test(navigator.userAgent);
-      setIsNativeOrSmallViewport(isAndroidApp || (isMobileView && window.innerWidth <= 560));
+      setViewportInfo(detectSmallViewport());
     };
     checkViewport();
     window.addEventListener('resize', checkViewport);
     return () => window.removeEventListener('resize', checkViewport);
   }, [isMobileView]);
 
-  if (isNativeOrSmallViewport) {
+  if (viewportInfo.small) {
     return (
-      <div className="min-h-screen h-[100dvh] w-full bg-white text-slate-900 flex flex-col overflow-hidden">
-        {children}
+      <div className="min-h-[100dvh] h-[100dvh] w-full max-w-full bg-white text-slate-900 flex flex-col overflow-hidden">
+        {/* Safe-area top clearance so OS clock, battery & signal icons never overlap app navbar */}
+        <div
+          aria-hidden="true"
+          className="w-full shrink-0 bg-white"
+          style={{
+            height: viewportInfo.edgeToEdge
+              ? 'max(env(safe-area-inset-top, 0px), 34px)'
+              : 'env(safe-area-inset-top, 0px)',
+          }}
+        />
+        <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
+          {children}
+        </div>
+        {/* Safe-area bottom clearance for Android/iOS gesture bar */}
+        <div
+          aria-hidden="true"
+          className="w-full shrink-0 bg-white"
+          style={{
+            height: viewportInfo.edgeToEdge
+              ? 'max(env(safe-area-inset-bottom, 0px), 8px)'
+              : 'env(safe-area-inset-bottom, 0px)',
+          }}
+        />
       </div>
     );
   }

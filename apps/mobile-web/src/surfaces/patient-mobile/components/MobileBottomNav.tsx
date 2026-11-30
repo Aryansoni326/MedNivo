@@ -25,7 +25,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   return (
     <nav
       aria-label="Bottom Navigation"
-      className="sticky bottom-0 z-30 w-full bg-white/95 backdrop-blur-lg border-t border-purple-100 px-1.5 py-1.5 grid grid-cols-5 items-end"
+      className="sticky bottom-0 z-30 shrink-0 w-full bg-white/95 backdrop-blur-lg border-t border-purple-100 px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom,0px))] grid grid-cols-5 items-end"
     >
       {/* 1. Home */}
       <button

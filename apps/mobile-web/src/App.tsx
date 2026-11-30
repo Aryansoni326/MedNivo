@@ -13,6 +13,7 @@ import { MobileCommonMedicinesScreen } from './surfaces/patient-mobile/screens/M
 import { CategoriesAndProductsView } from './surfaces/patient-mobile/screens/CategoriesAndProductsView';
 import { PharmaciesDirectoryAndStore } from './surfaces/patient-mobile/screens/PharmaciesDirectoryAndStore';
 import { WishlistView, CartView, CartItemEntry } from './surfaces/patient-mobile/screens/WishlistAndCartViews';
+import { ProductPageScreen } from './surfaces/patient-mobile/screens/ProductPageScreen';
 import { MobileTopNavbar } from './surfaces/patient-mobile/components/MobileTopNavbar';
 import { MobileSidebar } from './surfaces/patient-mobile/components/MobileSidebar';
 import { MobileBottomNav } from './surfaces/patient-mobile/components/MobileBottomNav';
@@ -21,8 +22,9 @@ import { IndianLanguageModal } from './surfaces/patient-mobile/components/Indian
 import { LocationPickerModal } from './surfaces/patient-mobile/components/LocationPickerModal';
 import { VoiceAssistantModal } from './surfaces/patient-mobile/components/VoiceAssistantModal';
 import { WellnessProductDetailModal } from './surfaces/patient-mobile/components/WellnessProductDetailModal';
-import { findProductAcrossAppAndBackend } from './utils/productMatcher';
+import { findProductAcrossAppAndBackend, findMedicinesByConcern } from './utils/productMatcher';
 import { translateEntireAppDom } from './services/autoTranslate.service';
+import { MedicineSearchEngine } from '../../api/src/search-engine';
 
 import { SearchPage } from './shared/screens/SearchPage';
 import { ReservationFlowPage } from './shared/screens/ReservationFlowPage';
@@ -36,6 +38,13 @@ import { PrescriptionFlowScreen } from './shared/screens/PrescriptionFlowScreen'
 import { MyMedicinesDashboardScreen } from './shared/screens/MyMedicinesDashboardScreen';
 import { CheckoutFlowScreen } from './shared/screens/CheckoutFlowScreen';
 import { UnavailableMedicineScreen } from './shared/screens/UnavailableMedicineScreen';
+import { MultiProductListPage } from './shared/screens/MultiProductListPage';
+import {
+  getAllConsumerStockedProducts,
+  useMedNivoSaasDb,
+  toConsumerWellnessProduct,
+  submitCustomerMedicineRequestToSaasDb,
+} from './services/mednivoSaasDb';
 import { DesktopAppLayout } from './surfaces/patient-desktop/DesktopAppLayout';
 import { DesktopLandingPage } from './surfaces/website/DesktopLandingPage';
 import { DesktopAuthPage } from './surfaces/website/DesktopAuthPage';
@@ -47,8 +56,25 @@ import {
   WELLNESS_CATEGORIES,
   NEARBY_PHARMACIES_DATA,
   ALL_CATALOG_PRODUCTS,
+  getLocalizedProduct,
 } from './data/wellnessCatalog';
-import { MapPin, CheckCircle2, X } from 'lucide-react';
+import { getDisplayProductImage } from './surfaces/patient-mobile/screens/MobileConcernsScreen';
+import {
+  MapPin,
+  CheckCircle2,
+  X,
+  ChevronDown,
+  Heart,
+  ShoppingCart,
+  Mic,
+  Camera,
+  Menu,
+  Home,
+  ClipboardList,
+  ShoppingBag,
+  Search,
+  FileText,
+} from 'lucide-react';
 
 type AppView =
   | 'auth-landing'
@@ -77,6 +103,8 @@ type AppView =
   | 'request'
   | 'all-concerns'
   | 'common-medicines'
+  | 'product-detail'
+  | 'multi-list'
   | 'desktop';
 
 const DUMMY_LOCATIONS = [
@@ -88,6 +116,7 @@ const DUMMY_LOCATIONS = [
 
 const SESSION_STORAGE_KEY = 'mednivo_session_v1';
 const NAV_STORAGE_KEY = 'mednivo_nav_state_v1';
+const desktopSearchEngine = new MedicineSearchEngine();
 
 interface SavedSessionData {
   isAuthenticated?: boolean;
@@ -105,6 +134,7 @@ interface SavedSessionData {
 
 interface SavedNavState {
   activeView?: AppView;
+  desktopScreen?: 'landing' | 'preauth' | 'login' | 'register' | 'app' | 'partner';
   selectedPharmacyId?: string;
   selectedConcernId?: string | null;
   searchInitialQuery?: string;
@@ -153,11 +183,17 @@ export function App() {
     const modeParam = params.get('mode');
     const viewParam = params.get('view');
     const port = window.location.port;
+    const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+    const compactPath = pathname.replace(/-/g, '');
+    const isAdminRoute =
+      compactPath === '/superadmin' ||
+      compactPath === '/superstaffadmin' ||
+      compactPath === '/owneradmin';
 
     const lang = urlLang || savedSession.lang || 'en';
     const regionalLangCode = urlLang || savedSession.regionalLangCode || lang || 'en';
 
-    if (viewParam === 'partner' || viewParam === 'pharmacy' || port === '3002') {
+    if (viewParam === 'partner' || viewParam === 'pharmacy' || port === '3002' || isAdminRoute) {
       return {
         view: 'desktop' as AppView,
         desktopScreen: 'partner' as const,
@@ -172,9 +208,14 @@ export function App() {
     }
 
     if (viewParam === 'desktop' || viewParam === 'website' || port === '3001') {
+      const restoredDesktopApp = Boolean(savedSession.isAuthenticated && savedNav.desktopScreen === 'app');
       return {
-        view: 'desktop' as AppView,
-        desktopScreen: 'landing' as const,
+        view: (restoredDesktopApp && savedNav.activeView && savedNav.activeView !== 'desktop' && savedNav.activeView !== 'auth-landing'
+          ? savedNav.activeView
+          : restoredDesktopApp
+            ? 'home'
+            : 'desktop') as AppView,
+        desktopScreen: (restoredDesktopApp ? 'app' : 'landing') as 'landing' | 'app',
         lang,
         regionalLangCode,
         mobileFrame: false,
@@ -246,9 +287,10 @@ export function App() {
   const [isLanguageModalOpen, setIsLanguageModalOpen] = useState<boolean>(false);
   const [isTranslating, setIsTranslating] = useState<boolean>(false);
   const [isRefreshingSession, setIsRefreshingSession] = useState<boolean>(initial.hasRestoredSession);
+  const [saasDb] = useMedNivoSaasDb();
   const [isMobileView, setIsMobileView] = useState<boolean>(initial.mobileFrame);
   const [activeView, setActiveView] = useState<AppView>(initial.view);
-  const [desktopScreen, setDesktopScreen] = useState<'landing' | 'login' | 'register' | 'app' | 'partner'>(
+  const [desktopScreen, setDesktopScreen] = useState<'landing' | 'preauth' | 'login' | 'register' | 'app' | 'partner'>(
     'desktopScreen' in initial && initial.desktopScreen ? initial.desktopScreen : 'landing'
   );
 
@@ -262,8 +304,11 @@ export function App() {
   const [viewHistory, setViewHistory] = useState<AppView[]>([]);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState<boolean>(false);
   const [searchInitialQuery, setSearchInitialQuery] = useState<string>(initial.savedNav.searchInitialQuery || '');
+  const [desktopSearchQuery, setDesktopSearchQuery] = useState<string>('');
+  const [isDesktopSearchFocused, setIsDesktopSearchFocused] = useState<boolean>(false);
   const [voiceMatchedMedicine, setVoiceMatchedMedicine] = useState<MedicineProduct | null>(null);
   const [selectedWellnessDetail, setSelectedWellnessDetail] = useState<WellnessProduct | null>(null);
+  const [selectedProductPage, setSelectedProductPage] = useState<WellnessProduct | null>(null);
   const [reserveMedicineId, setReserveMedicineId] = useState<string>(initial.savedNav.reserveMedicineId || 'med_001');
   const [selectedConcernId, setSelectedConcernId] = useState<string | null>(initial.savedNav.selectedConcernId ?? null);
   const [medicineRequests, setMedicineRequests] = useState<MobileMedicineRequest[]>(
@@ -328,12 +373,12 @@ export function App() {
 
   const t = getDictionary(lang);
 
-  // Brief 1.4s branded refresh loader when restoring a logged-in session on page reload
+  // Brief 450ms branded refresh loader when restoring a logged-in session on page reload
   useEffect(() => {
     if (!isRefreshingSession) return;
     const timer = setTimeout(() => {
       setIsRefreshingSession(false);
-    }, 1400);
+    }, 450);
     return () => clearTimeout(timer);
   }, [isRefreshingSession]);
 
@@ -382,6 +427,7 @@ export function App() {
       }
       const navPayload: SavedNavState = {
         activeView,
+        desktopScreen,
         selectedPharmacyId: selectedPharmacy?.id,
         selectedConcernId,
         searchInitialQuery,
@@ -391,7 +437,7 @@ export function App() {
     } catch {
       // ignore storage errors
     }
-  }, [isAuthenticated, activeView, selectedPharmacy?.id, selectedConcernId, searchInitialQuery, reserveMedicineId]);
+  }, [isAuthenticated, activeView, desktopScreen, selectedPharmacy?.id, selectedConcernId, searchInitialQuery, reserveMedicineId]);
 
   // Enforce light theme on document root
   useEffect(() => {
@@ -524,10 +570,672 @@ export function App() {
     setCartItems(prev => prev.filter(item => item.product.id !== productId));
   };
 
-  const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const openProductPage = (product: WellnessProduct) => {
+    setSelectedProductPage(product);
+    navigateTo('product-detail');
+  };
 
-  // Desktop View: Professional Landing Page -> Get Your Medicine -> Login/Register -> Desktop App
+  const medicineToWellnessProduct = (med: MedicineProduct): WellnessProduct => {
+    const existing = ALL_CATALOG_PRODUCTS.find(
+      p => p.id === med.id || p.name.toLowerCase().includes(med.brandName.toLowerCase())
+    );
+    if (existing) return existing;
+    const discounted = Math.max(10, Math.round(med.mrp * 0.85));
+    return {
+      id: med.id,
+      name: `${med.brandName} (${med.strength})`,
+      brand: med.manufacturer || med.brandName,
+      categoryId: 'medicine',
+      categoryName: med.therapeuticCategory || 'Medicine',
+      price: discounted,
+      mrp: med.mrp,
+      discountPercent: Math.max(0, Math.round(((med.mrp - discounted) / med.mrp) * 100)),
+      packSize: med.packSize || 'Strip of 10 Tablets',
+      unitsPerPack: med.unitsPerPack || 10,
+      rxRequired: med.rxRequired,
+      description: `${med.genericName} • ${med.dosageForm} • ${med.therapeuticCategory || 'Prescription & OTC Medicine'}`,
+      rating: 4.8,
+      reviewCount: 420,
+      images: [
+        'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=400&q=80',
+        'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=400&q=80',
+        'https://images.unsplash.com/photo-1631549916768-4119b2e5f926?auto=format&fit=crop&w=400&q=80',
+      ],
+      providerPharmacyId: 'branch_01',
+      providerPharmacyName: 'Apollo Pharmacy • Navrangpura',
+      providerDistanceText: '450 m',
+      weeklyOrders: 140,
+      repeatBuyRate: 0.72,
+    };
+  };
+
+  const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const currentPatientView: AppView =
+    activeView === 'desktop' || activeView === 'auth-landing' ? 'home' : activeView;
+
+  const renderAuthenticatedScreens = (isDesktopShell = false) => (
+    <>
+      {currentPatientView === 'home' && (
+        <MobileHomeFeed
+          langCode={regionalLangCode}
+          locationText={locationText}
+          hideTopSearchBar={isDesktopShell}
+          isDesktopSurface={isDesktopShell}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={handleToggleWishlist}
+          onAddToCart={handleAddToCart}
+          onBuyNow={handleBuyNow}
+          onViewProduct={openProductPage}
+          onOpenCameraScan={() => {
+            setCameraMode('global');
+            setIsCameraOpen(true);
+          }}
+          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
+          onOpenRequest={() => navigateTo('request')}
+          onSelectConcern={concernId => {
+            setSelectedConcernId(concernId);
+            navigateTo('all-concerns');
+          }}
+          onViewAllConcerns={() => {
+            setSelectedConcernId(null);
+            navigateTo('all-concerns');
+          }}
+          onViewAllCommonMedicines={() => navigateTo('common-medicines')}
+          onSelectPharmacy={ph => {
+            setSelectedPharmacy(ph);
+            navigateTo('pharmacy-store');
+          }}
+          onNavigateNearby={() => navigateTo('all-pharmacies')}
+          onOpenMedicines={() => navigateTo('medicines')}
+          onOpenDemand={() => navigateTo('demand')}
+          onOpenHelp={() => navigateTo('help')}
+        />
+      )}
+
+      {currentPatientView === 'multi-list' && (
+        <div className="flex-1 overflow-y-auto bg-[#FAF8FF]">
+          <MultiProductListPage
+            sourceSurface={isMobileView ? 'MOBILE_APP' : 'WEBSITE'}
+            onBack={goBack}
+            onOrderCompleted={rec => {
+              showToast(`Order ${rec.id} sent to ${rec.pharmaciesCount} pharmacy(ies)!`);
+            }}
+          />
+        </div>
+      )}
+
+      {currentPatientView === 'all-concerns' && (
+        <MobileConcernsScreen
+          langCode={regionalLangCode}
+          isDesktopSurface={isDesktopShell}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={handleToggleWishlist}
+          selectedConcernId={selectedConcernId}
+          onSelectConcern={id => setSelectedConcernId(id)}
+          onBack={() => {
+            setSelectedConcernId(null);
+            goBack();
+          }}
+          onAddToCart={handleAddToCart}
+          onBuyNow={handleBuyNow}
+          onViewProduct={openProductPage}
+          onOpenRequest={() => navigateTo('request')}
+        />
+      )}
+
+      {currentPatientView === 'common-medicines' && (
+        <MobileCommonMedicinesScreen
+          langCode={regionalLangCode}
+          isDesktopSurface={isDesktopShell}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={handleToggleWishlist}
+          onBack={goBack}
+          onAddToCart={handleAddToCart}
+          onBuyNow={handleBuyNow}
+          onViewProduct={openProductPage}
+          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
+        />
+      )}
+
+      {currentPatientView === 'all-pharmacies' && (
+        <MobileNearbyScreen
+          locationText={locationText}
+          onBack={goBack}
+          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
+          onSelectPharmacy={ph => {
+            setSelectedPharmacy(ph);
+            navigateTo('pharmacy-store');
+          }}
+          onOpenRequest={() => navigateTo('request')}
+        />
+      )}
+
+      {currentPatientView === 'pharmacy-store' && (
+        <PharmaciesDirectoryAndStore
+          langCode={regionalLangCode}
+          locationText={locationText}
+          isDesktopSurface={isDesktopShell}
+          mode="pharmacy-store"
+          selectedPharmacy={selectedPharmacy}
+          wishlistIds={wishlistIds}
+          pharmacyScanInput={pharmacyScanInput}
+          onClearPharmacyScan={() => setPharmacyScanInput(null)}
+          onBack={goBack}
+          onSelectPharmacy={ph => {
+            setSelectedPharmacy(ph);
+            navigateTo('pharmacy-store');
+          }}
+          onToggleWishlist={handleToggleWishlist}
+          onAddToCart={handleAddToCart}
+          onBuyNow={handleBuyNow}
+          onViewProduct={openProductPage}
+          onOpenRxFlow={() => navigateTo('prescription')}
+          onOpenCameraScan={() => {
+            setCameraMode('pharmacy-store');
+            setIsCameraOpen(true);
+          }}
+        />
+      )}
+
+      {(currentPatientView === 'my-orders' || currentPatientView === 'orders') && (
+        <OrderHistoryScreen
+          onBack={goBack}
+          isDesktopSurface={isDesktopShell}
+          initialTab={currentPatientView === 'orders' ? 'history' : 'orders'}
+          langCode={regionalLangCode}
+          requests={medicineRequests}
+          wishlistIds={wishlistIds}
+          cartItems={cartItems}
+          fulfillmentMode={fulfillmentMode}
+          onChangeFulfillmentMode={setFulfillmentMode}
+          onToggleWishlist={handleToggleWishlist}
+          onAddToCart={handleAddToCart}
+          onBuyNow={handleBuyNow}
+          onUpdateCartQuantity={handleUpdateCartQuantity}
+          onChangePurchaseMode={handleChangePurchaseMode}
+          onRemoveCartItem={handleRemoveCartItem}
+          onProceedToCheckout={() => navigateTo('checkout')}
+          onCreateNewRequest={() => navigateTo('request')}
+          onReReserve={medName => {
+            setSearchInitialQuery(medName);
+            setVoiceMatchedMedicine(null);
+            navigateTo('search');
+          }}
+          t={t}
+        />
+      )}
+
+      {currentPatientView === 'request' && (
+        <MobileRequestScreen
+          locationText={locationText}
+          requests={medicineRequests}
+          initialMedicineName={requestInitialMedicine}
+          onClearInitialMedicine={() => setRequestInitialMedicine('')}
+          onRemoveRequest={reqId =>
+            setMedicineRequests(prev => prev.filter(r => r.id !== reqId))
+          }
+          onBack={goBack}
+          onChangeLocation={() => setIsLocationPickerOpen(true)}
+          onOpenCamera={() => setIsCameraOpen(true)}
+          onSendRequest={({ medicines, attachmentLabel }) => {
+            const newReq: MobileMedicineRequest = {
+              id: `req_${Date.now()}`,
+              medicines: medicines.length > 0 ? medicines : ['Prescription Photo'],
+              attachmentLabel,
+              locationText,
+              status: 'found',
+              matchedStoresCount: 3,
+              createdAt: 'Just now',
+            };
+            setMedicineRequests(prev => [newReq, ...prev]);
+            submitCustomerMedicineRequestToSaasDb({
+              medicines: medicines.length > 0 ? medicines : ['Dolo 650'],
+              attachmentLabel,
+              locationText,
+              sourceSurface: isMobileView ? 'MOBILE_APP' : 'WEBSITE',
+              patientAlias: userName || 'MedNivo Patient',
+            });
+            showToast('Broadcast sent to nearby stores for live stock check!');
+          }}
+        />
+      )}
+
+      {(currentPatientView === 'all-categories' ||
+        currentPatientView === 'category-products' ||
+        currentPatientView === 'all-wellness' ||
+        currentPatientView === 'all-popular') && (
+        <CategoriesAndProductsView
+          langCode={regionalLangCode}
+          isDesktopSurface={isDesktopShell}
+          mode={currentPatientView}
+          selectedCategory={selectedCategory}
+          wishlistIds={wishlistIds}
+          onBack={goBack}
+          onSelectCategory={cat => {
+            setSelectedCategory(cat);
+            navigateTo('category-products');
+          }}
+          onToggleWishlist={handleToggleWishlist}
+          onAddToCart={handleAddToCart}
+          onBuyNow={handleBuyNow}
+          onViewProduct={openProductPage}
+        />
+      )}
+
+      {currentPatientView === 'wishlist' && (
+        <WishlistView
+          langCode={regionalLangCode}
+          isDesktopSurface={isDesktopShell}
+          wishlistIds={wishlistIds}
+          cartCount={totalCartCount}
+          onBack={goBack}
+          onOpenCart={() => navigateTo('cart')}
+          onToggleWishlist={handleToggleWishlist}
+          onAddToCart={handleAddToCart}
+          onBuyNow={handleBuyNow}
+          onViewProduct={openProductPage}
+        />
+      )}
+
+      {currentPatientView === 'product-detail' && selectedProductPage && (
+        <ProductPageScreen
+          langCode={regionalLangCode}
+          product={selectedProductPage}
+          isWishlisted={wishlistIds.includes(selectedProductPage.id)}
+          onBack={goBack}
+          onToggleWishlist={handleToggleWishlist}
+          onAddToCart={handleAddToCart}
+          onBuyNow={handleBuyNow}
+        />
+      )}
+
+      {currentPatientView === 'cart' && (
+        <CartView
+          langCode={regionalLangCode}
+          cartItems={cartItems}
+          fulfillmentMode={fulfillmentMode}
+          onChangeFulfillmentMode={setFulfillmentMode}
+          onBack={goBack}
+          onOpenWishlist={() => navigateTo('wishlist')}
+          onUpdateQuantity={handleUpdateCartQuantity}
+          onChangePurchaseMode={handleChangePurchaseMode}
+          onRemoveItem={handleRemoveCartItem}
+          onProceedToCheckout={() => navigateTo('checkout')}
+        />
+      )}
+
+      {currentPatientView === 'search' && (
+        <SearchPage
+          onBackToOnboarding={goBack}
+          lang={lang}
+          initialQuery={searchInitialQuery}
+          initialSelectedProduct={voiceMatchedMedicine}
+          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
+          onSmartReserve={med => {
+            setReserveMedicineId(med.id);
+            navigateTo('reserve');
+          }}
+          onBuyMedicine={handleBuyMedicineProduct}
+          onViewMedicinePage={med => openProductPage(medicineToWellnessProduct(med))}
+        />
+      )}
+
+      {currentPatientView === 'scanner' && (
+        <MedicineScannerScreen
+          onBack={goBack}
+          onNavigateToPharmacies={() => navigateTo('all-pharmacies')}
+          onNavigateToSearch={q => {
+            setSearchInitialQuery(q);
+            setVoiceMatchedMedicine(null);
+            navigateTo('search');
+          }}
+        />
+      )}
+
+      {currentPatientView === 'prescription' && (
+        <PrescriptionFlowScreen
+          onBack={goBack}
+          initialStep="capture"
+          onProceedToReservation={() => navigateTo('reserve')}
+        />
+      )}
+
+      {currentPatientView === 'checkout' && (
+        <CheckoutFlowScreen
+          onBackToHome={goBack}
+          cartItems={cartItems}
+          initialFulfillmentMode={fulfillmentMode}
+          selectedBranchId={selectedPharmacy?.id}
+          customerName={userName}
+          customerPhone={userContact}
+          locationText={locationText}
+          sourceSurface={isMobileView ? 'MOBILE_APP' : 'WEBSITE'}
+          onOrderCompleted={ord => {
+            setCartItems([]);
+            showToast(`Order ${ord.orderNumber} sent to ${ord.pharmacyName}! Cart cleared.`);
+          }}
+          onViewOrders={() => navigateTo('my-orders')}
+        />
+      )}
+
+      {currentPatientView === 'medicines' && (
+        <MyMedicinesDashboardScreen
+          onBack={goBack}
+          onNavigateToSearch={q => {
+            setSearchInitialQuery(q);
+            setVoiceMatchedMedicine(null);
+            navigateTo('search');
+          }}
+          onNavigateToScanner={() => navigateTo('scanner')}
+          onNavigateToPrescription={() => navigateTo('prescription')}
+          onNavigateToReservation={() => navigateTo('reserve')}
+        />
+      )}
+
+      {currentPatientView === 'profile' && (
+        <ProfileDashboardScreen
+          onBack={goBack}
+          onNavigateToPrivacy={() => navigateTo('privacy')}
+          onNavigateToOrders={() => navigateTo('my-orders')}
+          onNavigateToReservations={() => navigateTo('reserve')}
+          onNavigateToHelp={() => navigateTo('help')}
+          currentLang={lang}
+          onChangeLanguage={setLang}
+          t={t}
+        />
+      )}
+
+      {currentPatientView === 'privacy' && (
+        <PrivacyCenterScreen
+          onBack={goBack}
+          currentLang={lang}
+          t={t}
+        />
+      )}
+
+      {currentPatientView === 'help' && (
+        <HelpCenterScreen onBack={goBack} t={t} />
+      )}
+
+      {currentPatientView === 'notifications' && (
+        <NotificationCenterScreen
+          onBack={goBack}
+          onNavigateToReservation={() => navigateTo('reserve')}
+          onNavigateToSearch={q => {
+            if (q) setSearchInitialQuery(q);
+            setVoiceMatchedMedicine(null);
+            navigateTo('search');
+          }}
+          t={t}
+        />
+      )}
+
+      {currentPatientView === 'reserve' && (
+        <ReservationFlowPage
+          initialMedicineId={reserveMedicineId}
+          currentLanguage={lang}
+          onNavigateHome={() => navigateTo('home')}
+          onNavigatePharmacies={goBack}
+          onNavigateSearch={() => navigateTo('search')}
+        />
+      )}
+
+      {currentPatientView === 'demand' && (
+        <UnavailableMedicineScreen
+          onBackToHome={goBack}
+          onNavigateToReservation={() => navigateTo('reserve')}
+          onNavigateToCheckout={() => navigateTo('checkout')}
+        />
+      )}
+    </>
+  );
+
+  const renderAuthenticatedModals = () => (
+    <>
+      <VoiceAssistantModal
+        isOpen={isVoiceModalOpen}
+        onClose={() => setIsVoiceModalOpen(false)}
+        defaultLangCode={regionalLangCode}
+        onExecuteIntent={async result => {
+          if (result.action === 'upload-rx') {
+            setIsCameraOpen(true);
+            return;
+          }
+          if (result.action === 'nearby') {
+            navigateTo('all-pharmacies');
+            return;
+          }
+          if (result.action === 'request') {
+            if (result.query?.trim()) {
+              setRequestInitialMedicine(result.query.trim());
+            }
+            navigateTo('request');
+            return;
+          }
+          if (result.matchedMedicine) {
+            const product = medicineToWellnessProduct(result.matchedMedicine);
+            showToast(`Opening "${product.name}"`);
+            openProductPage(product);
+            return;
+          }
+          if (result.matchedWellnessProduct) {
+            showToast(`Opening "${result.matchedWellnessProduct.name}"`);
+            openProductPage(result.matchedWellnessProduct);
+            return;
+          }
+          if (result.action === 'concern-products' && result.concernResult) {
+            setSelectedConcernId(result.concernResult.concernId);
+            showToast(`Showing medicines for "${result.concernResult.concernLabel}"`);
+            navigateTo('all-concerns');
+            return;
+          }
+          if (result.action === 'category' && result.categoryId) {
+            const matchedCat =
+              WELLNESS_CATEGORIES.find(c => c.id === result.categoryId) ||
+              WELLNESS_CATEGORIES[0];
+            setSelectedCategory(matchedCat);
+            navigateTo('category-products');
+            return;
+          }
+
+          const queryText = result.query || result.transcript;
+          const match = await findProductAcrossAppAndBackend(queryText);
+          if (match.medicine) {
+            const product = medicineToWellnessProduct(match.medicine);
+            showToast(`Opening "${product.name}"`);
+            openProductPage(product);
+          } else if (match.wellnessProduct) {
+            showToast(`Opening "${match.wellnessProduct.name}"`);
+            openProductPage(match.wellnessProduct);
+          } else {
+            setSearchInitialQuery(match.normalizedQuery || queryText);
+            setVoiceMatchedMedicine(null);
+            showToast(`Voice search: "${match.normalizedQuery || queryText}"`);
+            navigateTo('search');
+          }
+        }}
+      />
+
+      <WellnessProductDetailModal
+        langCode={regionalLangCode}
+        product={selectedWellnessDetail}
+        isWishlisted={selectedWellnessDetail ? wishlistIds.includes(selectedWellnessDetail.id) : false}
+        onClose={() => setSelectedWellnessDetail(null)}
+        onToggleWishlist={handleToggleWishlist}
+        onAddToCart={handleAddToCart}
+        onBuyNow={handleBuyNow}
+      />
+
+      <MobileSidebar
+        isOpen={isSidebarOpen}
+        onClose={() => setIsSidebarOpen(false)}
+        currentLangCode={regionalLangCode}
+        onOpenLanguageModal={() => setIsLanguageModalOpen(true)}
+        userName={userName}
+        userContact={userContact}
+        wishlistCount={wishlistIds.length}
+        cartCount={totalCartCount}
+        unreadCount={1}
+        onNavigate={tab => navigateTo(tab as AppView)}
+        onLogout={() => {
+          try {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+            sessionStorage.removeItem(NAV_STORAGE_KEY);
+          } catch {
+            // ignore
+          }
+          setIsAuthenticated(false);
+          setPreAuthStep('language');
+          setViewHistory([]);
+          setActiveView('auth-landing');
+          setDesktopScreen('landing');
+        }}
+      />
+
+      <IndianLanguageModal
+        isOpen={isLanguageModalOpen}
+        onClose={() => setIsLanguageModalOpen(false)}
+        currentLangCode={regionalLangCode}
+        onSelectLanguage={selected => {
+          setRegionalLangCode(selected.code);
+          if (selected.code === 'en' || selected.code === 'gu' || selected.code === 'hi') {
+            setLang(selected.code);
+          }
+          showToast(`Language changed to ${selected.nativeName}`);
+        }}
+      />
+
+      {isTranslating && (
+        <div
+          data-no-translate="true"
+          className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full bg-purple-600 text-white text-[11px] font-bold shadow-lg animate-pulse"
+        >
+          Translating app...
+        </div>
+      )}
+
+      <RealCameraModal
+        isOpen={isCameraOpen}
+        onClose={() => {
+          setIsCameraOpen(false);
+          setCameraMode('global');
+        }}
+        onSearchWithImage={async (img, detectedQuery) => {
+          if (cameraMode === 'pharmacy-store') {
+            setPharmacyScanInput({
+              imageUrl: img,
+              fileName: detectedQuery || 'Captured Medicine Photo',
+              detectedQuery: detectedQuery || 'Dolo 650',
+              timestamp: Date.now(),
+            });
+            showToast(`Checking "${detectedQuery}" in pharmacy...`);
+            return;
+          }
+          const match = await findProductAcrossAppAndBackend(detectedQuery);
+          if (match.medicine) {
+            const product = medicineToWellnessProduct(match.medicine);
+            showToast(`Scanned "${product.name}"`);
+            openProductPage(product);
+            return;
+          }
+          if (match.wellnessProduct) {
+            showToast(`Scanned "${match.wellnessProduct.name}"`);
+            openProductPage(match.wellnessProduct);
+            return;
+          }
+          setSearchInitialQuery(match.normalizedQuery || detectedQuery);
+          setVoiceMatchedMedicine(null);
+          showToast(`Image scanned - searching "${detectedQuery}"`);
+          navigateTo('search');
+        }}
+      />
+
+      <LocationPickerModal
+        isOpen={isLocationPickerOpen}
+        onClose={() => setIsLocationPickerOpen(false)}
+        currentLocation={locationText}
+        savedLocations={savedLocations}
+        onSelectLocation={(loc, addToSaved) => {
+          setLocationText(loc);
+          if (addToSaved && !savedLocations.includes(loc)) {
+            setSavedLocations(prev => [loc, ...prev]);
+          }
+          showToast(`Location set to ${loc.split(',')[0]}`);
+        }}
+        onUpdateSavedLocation={(index, updatedLoc) => {
+          const previousLoc = savedLocations[index];
+          setSavedLocations(prev => prev.map((item, i) => (i === index ? updatedLoc : item)));
+          if (locationText === previousLoc) {
+            setLocationText(updatedLoc);
+          }
+          showToast(`Address updated to ${updatedLoc.split(',')[0]}`);
+        }}
+        onDeleteSavedLocation={index => {
+          const removedLoc = savedLocations[index];
+          const nextList = savedLocations.filter((_, i) => i !== index);
+          setSavedLocations(nextList);
+          if (locationText === removedLoc) {
+            setLocationText(nextList[0] || 'Select Delivery Location');
+          }
+          showToast('Address deleted');
+        }}
+      />
+    </>
+  );
+
+  // Desktop View: Professional Landing Page -> Language -> Live Location -> Login/Register -> Full Desktop Patient Web App
   if (!isMobileView || activeView === 'desktop') {
+    if (desktopScreen === 'preauth') {
+      return (
+        <div
+          key={`${regionalLangCode}_desktop_preauth`}
+          className="min-h-screen bg-[#FAF8FF] text-slate-900 flex flex-col items-center justify-center p-4 sm:p-6"
+        >
+          <div className="w-full max-w-lg rounded-3xl bg-white border border-purple-200 shadow-2xl shadow-purple-500/15 overflow-hidden flex flex-col">
+            {preAuthStep === 'language' && (
+              <div className="px-6 pt-4 flex items-center justify-between border-b border-purple-50 pb-3 bg-[#FAF8FF]/60">
+                <button
+                  type="button"
+                  onClick={() => setDesktopScreen('landing')}
+                  className="text-xs font-extrabold text-purple-700 hover:text-purple-900 cursor-pointer"
+                >
+                  ← Back to Website
+                </button>
+                <span className="text-[11px] font-bold text-slate-500">
+                  Quick Setup Before Login
+                </span>
+              </div>
+            )}
+            <PreAuthOnboarding
+              step={preAuthStep === 'location' ? 'location' : 'language'}
+              currentLangCode={regionalLangCode}
+              currentLocation={locationText}
+              onSelectLanguage={selected => {
+                setRegionalLangCode(selected.code);
+                if (selected.code === 'en' || selected.code === 'gu' || selected.code === 'hi') {
+                  setLang(selected.code);
+                }
+                showToast(`Language set to ${selected.nativeName}`);
+              }}
+              onCompleteLanguage={() => setPreAuthStep('location')}
+              onSelectLocation={loc => {
+                setLocationText(loc);
+                if (!savedLocations.includes(loc)) {
+                  setSavedLocations(prev => [loc, ...prev]);
+                }
+                showToast('Exact live location updated');
+              }}
+              onCompleteLocation={() => {
+                setPreAuthStep('auth');
+                setDesktopScreen('login');
+              }}
+              onBackToLanguage={() => setPreAuthStep('language')}
+            />
+          </div>
+        </div>
+      );
+    }
+
     if (desktopScreen === 'login' || desktopScreen === 'register') {
       return (
         <DesktopAuthPage
@@ -535,28 +1243,477 @@ export function App() {
           initialMode={desktopScreen}
           isDark={isDark}
           onToggleTheme={() => setIsDark(!isDark)}
-          onBackToLanding={() => setDesktopScreen('landing')}
+          onBackToLanding={() => {
+            setPreAuthStep('location');
+            setDesktopScreen('preauth');
+          }}
           onAuthSuccess={user => {
             setUserName(user.name);
             setUserContact(user.contact);
             setIsAuthenticated(true);
+            setViewHistory([]);
+            setActiveView('home');
             setDesktopScreen('app');
           }}
         />
       );
     }
 
-    if ((desktopScreen === 'app' && isAuthenticated) || desktopScreen === 'partner') {
+    if (desktopScreen === 'partner') {
       return (
         <DesktopAppLayout
-          key={`${regionalLangCode}_desktop_app_${desktopScreen}`}
+          key={`${regionalLangCode}_desktop_app_partner`}
           currentLang={lang}
           onChangeLang={setLang}
           isDark={isDark}
           onToggleDark={() => setIsDark(!isDark)}
           onNavigateLanding={() => setDesktopScreen('landing')}
-          initialWorkspace={desktopScreen === 'partner' ? 'partner' : 'patient'}
+          initialWorkspace="partner"
         />
+      );
+    }
+
+    if (desktopScreen === 'app' && isAuthenticated) {
+      const sidebarNavItems: Array<{
+        id: string;
+        label: string;
+        icon: React.ReactNode;
+        isActive: boolean;
+        badge?: number;
+        onClick: () => void;
+      }> = [
+        {
+          id: 'home',
+          label: 'Home',
+          icon: <Home className="w-5 h-5" />,
+          isActive: currentPatientView === 'home' && !isVoiceModalOpen,
+          onClick: () => navigateTo('home'),
+        },
+        {
+          id: 'nearby',
+          label: 'Nearby',
+          icon: <MapPin className="w-5 h-5" />,
+          isActive: (currentPatientView === 'all-pharmacies' || currentPatientView === 'pharmacy-store') && !isVoiceModalOpen,
+          onClick: () => navigateTo('all-pharmacies'),
+        },
+        {
+          id: 'orders',
+          label: 'Orders',
+          icon: <ShoppingBag className="w-5 h-5" />,
+          isActive: (currentPatientView === 'my-orders' || currentPatientView === 'orders') && !isVoiceModalOpen,
+          onClick: () => navigateTo('my-orders'),
+        },
+        {
+          id: 'voice',
+          label: 'Voice',
+          icon: <Mic className="w-5 h-5" />,
+          isActive: isVoiceModalOpen,
+          onClick: () => setIsVoiceModalOpen(true),
+        },
+        {
+          id: 'request',
+          label: 'Request',
+          icon: <ClipboardList className="w-5 h-5" />,
+          isActive: currentPatientView === 'request' && !isVoiceModalOpen,
+          badge: medicineRequests.length,
+          onClick: () => navigateTo('request'),
+        },
+      ];
+
+      const desktopSuggestions: WellnessProduct[] = (() => {
+        const rawQ = desktopSearchQuery.trim();
+        if (!rawQ) return [];
+        const terms = rawQ
+          .split(/[,;\n]+/)
+          .map(s => s.trim().toLowerCase())
+          .filter(Boolean);
+        const liveCatalog = getAllConsumerStockedProducts(saasDb, locationText);
+        const seen = new Set<string>();
+        const results: WellnessProduct[] = [];
+
+        const pushUnique = (item: WellnessProduct) => {
+          const key = `${item.id}_${item.name.toLowerCase()}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            results.push(item);
+          }
+        };
+
+        for (const q of terms) {
+          for (const cp of saasDb.customProducts) {
+            if (
+              cp.brandName.toLowerCase().includes(q) ||
+              cp.genericComposition.toLowerCase().includes(q) ||
+              cp.manufacturer.toLowerCase().includes(q)
+            ) {
+              pushUnique(toConsumerWellnessProduct(cp, cp.addedByBranchId, cp.sellingPrice, saasDb.tenants));
+              if (results.length >= 12) return results;
+            }
+          }
+
+          for (const prod of liveCatalog) {
+            const loc = getLocalizedProduct(prod, regionalLangCode);
+            if (
+              prod.name.toLowerCase().includes(q) ||
+              loc.name.toLowerCase().includes(q) ||
+              prod.brand.toLowerCase().includes(q) ||
+              prod.categoryName.toLowerCase().includes(q) ||
+              prod.description.toLowerCase().includes(q)
+            ) {
+              pushUnique(prod);
+              if (results.length >= 12) return results;
+            }
+          }
+
+          const engineRes = desktopSearchEngine.search(q, {}, 'RELEVANCE');
+          for (const m of engineRes.results) {
+            pushUnique(medicineToWellnessProduct(m.medicine));
+            if (results.length >= 12) return results;
+          }
+
+          const concernHit = findMedicinesByConcern(q);
+          if (concernHit) {
+            for (const p of concernHit.products) {
+              pushUnique(p);
+              if (results.length >= 12) return results;
+            }
+          }
+        }
+        return results;
+      })();
+
+      const handleDesktopNavbarSearchSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        const trimmed = desktopSearchQuery.trim();
+        setIsDesktopSearchFocused(false);
+        if (!trimmed) {
+          navigateTo('search');
+          return;
+        }
+        if (desktopSuggestions.length === 1) {
+          setDesktopSearchQuery('');
+          openProductPage(desktopSuggestions[0]);
+          return;
+        }
+        const match = await findProductAcrossAppAndBackend(trimmed);
+        if (match.medicine) {
+          setDesktopSearchQuery('');
+          openProductPage(medicineToWellnessProduct(match.medicine));
+          return;
+        } else if (match.wellnessProduct) {
+          setDesktopSearchQuery('');
+          openProductPage(match.wellnessProduct);
+          return;
+        } else {
+          setSearchInitialQuery(match.normalizedQuery || trimmed);
+          setVoiceMatchedMedicine(null);
+        }
+        navigateTo('search');
+      };
+
+      return (
+        <div
+          key={`${regionalLangCode}_desktop_patient_web`}
+          className="min-h-screen bg-[#FAF8FF] text-slate-900 flex flex-col font-sans overflow-x-clip"
+        >
+          {/* Toast Feedback */}
+          {toastMessage && (
+            <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-purple-700 text-white text-xs font-extrabold shadow-lg flex items-center space-x-1.5 whitespace-nowrap">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>{toastMessage}</span>
+            </div>
+          )}
+
+          {/* Taller Desktop Web Navbar: Logo + Location + Search Bar (Voice & Camera inside) + Wishlist + Cart + 3 Lines */}
+          <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-purple-100 shadow-2xs">
+            <div className="max-w-7xl 2xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 h-20 sm:h-24 flex items-center justify-between gap-3 sm:gap-5">
+              {/* Left: MedNivo Logo + Location Selector */}
+              <div className="flex items-center space-x-3 sm:space-x-4 min-w-0 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('home')}
+                  aria-label="MedNivo Home"
+                  className="flex items-center shrink-0 cursor-pointer focus:outline-none hover:opacity-90 transition"
+                >
+                  <img
+                    src="/mednivo-logo.png"
+                    alt="MedNivo"
+                    className="h-11 sm:h-14 w-auto object-contain select-none"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsLocationPickerOpen(true)}
+                  className="hidden sm:flex items-center space-x-2 px-2 py-1.5 rounded-xl hover:bg-purple-50/70 text-left transition cursor-pointer max-w-[230px]"
+                  title={locationText}
+                >
+                  <MapPin className="w-4 h-4 text-purple-600 shrink-0" />
+                  <div className="min-w-0">
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-purple-600 leading-none">
+                      Location
+                    </span>
+                    <span className="block text-sm font-extrabold text-slate-900 truncate mt-0.5">
+                      {locationText.split(',')[0]}
+                    </span>
+                  </div>
+                  <ChevronDown className="w-4 h-4 text-slate-500 shrink-0" />
+                </button>
+              </div>
+
+              {/* Center: Search Bar with Live DB Dropdown + Voice & Camera Icons Inside */}
+              <div className="relative flex-1 max-w-2xl">
+                <form
+                  onSubmit={handleDesktopNavbarSearchSubmit}
+                  className="flex items-center h-12 sm:h-13 rounded-2xl bg-[#FAF8FF] border border-purple-200 focus-within:border-purple-500 focus-within:bg-white shadow-2xs px-3.5 sm:px-4 transition"
+                >
+                  <Search className="w-5 h-5 text-purple-600 shrink-0" />
+                  <input
+                    type="text"
+                    value={desktopSearchQuery}
+                    onFocus={() => setIsDesktopSearchFocused(true)}
+                    onBlur={() => setTimeout(() => setIsDesktopSearchFocused(false), 180)}
+                    onChange={e => {
+                      setDesktopSearchQuery(e.target.value);
+                      setIsDesktopSearchFocused(true);
+                    }}
+                    placeholder="Search one or multiple products (e.g. Dolo 650, Pan 40, Telma)..."
+                    className="flex-1 min-w-0 h-full px-3 bg-transparent text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none"
+                  />
+                  {desktopSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setDesktopSearchQuery('')}
+                      aria-label="Clear search"
+                      className="p-1.5 text-slate-400 hover:text-purple-600 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                  <div className="flex items-center space-x-1 pl-2 border-l border-purple-200/80 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setIsVoiceModalOpen(true)}
+                      aria-label="Voice Assistant"
+                      title="Multilingual Voice Search"
+                      className="p-2 rounded-xl text-purple-600 hover:bg-purple-100/80 transition cursor-pointer"
+                    >
+                      <Mic className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCameraMode('global');
+                        setIsCameraOpen(true);
+                      }}
+                      aria-label="Scan Prescription or Medicine"
+                      title="Camera & Gallery Scan"
+                      className="p-2 rounded-xl text-purple-600 hover:bg-purple-100/80 transition cursor-pointer"
+                    >
+                      <Camera className="w-5 h-5" />
+                    </button>
+                  </div>
+                </form>
+
+                {/* Live Keyword-Matched Database Suggestions Dropdown */}
+                {isDesktopSearchFocused && desktopSearchQuery.trim().length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-2 z-50 rounded-3xl bg-white border border-purple-200 shadow-2xl shadow-purple-500/15 overflow-hidden max-h-[420px] overflow-y-auto">
+                    {desktopSuggestions.length === 0 ? (
+                      <div className="p-4 text-center space-y-2">
+                        <p className="text-xs font-semibold text-slate-500">
+                          No exact product found for &ldquo;{desktopSearchQuery}&rdquo;
+                        </p>
+                        <button
+                          type="button"
+                          onMouseDown={e => {
+                            e.preventDefault();
+                            setRequestInitialMedicine(desktopSearchQuery.trim());
+                            setDesktopSearchQuery('');
+                            setIsDesktopSearchFocused(false);
+                            navigateTo('request');
+                          }}
+                          className="text-xs font-extrabold text-purple-600 hover:underline cursor-pointer"
+                        >
+                          Request &ldquo;{desktopSearchQuery}&rdquo; from nearby pharmacies →
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-purple-50">
+                        <div className="px-4 py-2 bg-[#FAF8FF] text-[10px] font-extrabold uppercase tracking-wider text-purple-700 flex items-center justify-between gap-2">
+                          <span>Matching Products &amp; Medicines ({desktopSuggestions.length})</span>
+                          {desktopSuggestions.length > 1 && (
+                            <button
+                              type="button"
+                              onMouseDown={e => {
+                                e.preventDefault();
+                                desktopSuggestions.forEach(p => handleAddToCart(p, 1, 'pack'));
+                                setDesktopSearchQuery('');
+                                setIsDesktopSearchFocused(false);
+                                showToast(`Added ${desktopSuggestions.length} searched products to Cart!`);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-purple-600 text-white text-[10px] font-extrabold cursor-pointer"
+                            >
+                              + Add All ({desktopSuggestions.length}) to Cart
+                            </button>
+                          )}
+                        </div>
+                        {desktopSuggestions.map((prod, idx) => {
+                          const loc = getLocalizedProduct(prod, regionalLangCode);
+                          return (
+                            <div
+                              key={`${prod.id}-${idx}`}
+                              onMouseDown={e => {
+                                e.preventDefault();
+                                setDesktopSearchQuery('');
+                                setIsDesktopSearchFocused(false);
+                                openProductPage(prod);
+                              }}
+                              className="px-4 py-2.5 hover:bg-purple-50/70 flex items-center justify-between gap-3 cursor-pointer transition"
+                            >
+                              <div className="flex items-center space-x-3 min-w-0">
+                                <img
+                                  src={getDisplayProductImage(prod, idx)}
+                                  alt={loc.name}
+                                  className="w-10 h-10 rounded-xl object-cover border border-purple-100 shrink-0"
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex items-center space-x-1.5">
+                                    <span className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                                      {loc.name}
+                                    </span>
+                                    {prod.rxRequired && (
+                                      <span className="px-1.5 py-0.2 rounded bg-rose-50 border border-rose-200 text-[9px] font-black text-rose-600 shrink-0">
+                                        Rx
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 truncate">
+                                    {prod.brand} • {loc.packSize} • <span className="font-bold text-slate-900">₹{prod.price}</span>
+                                  </div>
+                                </div>
+                              </div>
+
+                              <button
+                                type="button"
+                                onMouseDown={e => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handleAddToCart(prod);
+                                }}
+                                className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-extrabold shrink-0 cursor-pointer transition"
+                              >
+                                + Add
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Right: Wishlist, Cart, and 3-Lines Menu */}
+              <div className="flex items-center space-x-2 sm:space-x-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => navigateTo('wishlist')}
+                  aria-label="Wishlist"
+                  title="Wishlist"
+                  className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#FAF8FF] border border-purple-200/80 hover:border-purple-400 flex items-center justify-center text-slate-700 transition cursor-pointer"
+                >
+                  <Heart className="w-5 h-5 text-purple-600" />
+                  {wishlistIds.length > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-purple-600 text-white text-[10px] font-black flex items-center justify-center shadow-sm">
+                      {wishlistIds.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => navigateTo('cart')}
+                  aria-label="Cart"
+                  title="Cart"
+                  className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#FAF8FF] border border-purple-200/80 hover:border-purple-400 flex items-center justify-center text-slate-700 transition cursor-pointer"
+                >
+                  <ShoppingCart className="w-5 h-5 text-purple-600" />
+                  {totalCartCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-emerald-500 text-white text-[10px] font-black flex items-center justify-center shadow-sm">
+                      {totalCartCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsSidebarOpen(true)}
+                  aria-label="Open Menu"
+                  title="Menu & Settings"
+                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-purple-600 text-white hover:bg-purple-700 flex items-center justify-center shadow-md shadow-purple-500/20 transition cursor-pointer"
+                >
+                  <Menu className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+          </header>
+
+          {/* 2-Pane Desktop Body: Persistent Left Sidebar (Home, Nearby, Orders, Voice, Request) + Main Workspace */}
+          <div className="flex-1 flex w-full max-w-7xl 2xl:max-w-[1440px] mx-auto">
+            {/* Left Sidebar (Slim) */}
+            <aside className="hidden md:flex w-36 lg:w-40 shrink-0 bg-white border-r border-purple-100 flex-col justify-between py-5 px-2 sticky top-20 sm:top-24 h-[calc(100vh-5rem)] sm:h-[calc(100vh-6rem)]">
+              <div className="space-y-1.5">
+                <span className="px-2.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block pb-1">
+                  Navigation
+                </span>
+                {sidebarNavItems.map(item => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={item.onClick}
+                    className={`w-full px-3 py-2.5 rounded-2xl flex items-center justify-between text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                      item.isActive
+                        ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
+                        : 'text-slate-700 hover:bg-purple-50 hover:text-purple-700'
+                    }`}
+                  >
+                    <span className="flex items-center space-x-2.5">
+                      {item.icon}
+                      <span>{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                          item.isActive ? 'bg-white text-purple-700' : 'bg-purple-600 text-white'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </aside>
+
+            {/* Right Main Content Workspace */}
+            <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 md:pb-6 flex flex-col">
+              {renderAuthenticatedScreens(true)}
+            </main>
+          </div>
+
+          {/* Mobile/Tablet Bottom Navigation fallback (< md) */}
+          <div className="md:hidden sticky bottom-0 z-30">
+            <MobileBottomNav
+              activeTab={currentPatientView}
+              onSelectTab={tab => navigateTo(tab)}
+              onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
+              isVoiceOpen={isVoiceModalOpen}
+              pendingRequestCount={medicineRequests.length}
+            />
+          </div>
+
+          {renderAuthenticatedModals()}
+        </div>
       );
     }
 
@@ -566,9 +1723,25 @@ export function App() {
         isDark={isDark}
         onToggleTheme={() => setIsDark(!isDark)}
         isAuthenticated={isAuthenticated}
-        onGetYourMedicine={() => setDesktopScreen('login')}
+        onGetYourMedicine={() => {
+          if (isAuthenticated) {
+            setActiveView('home');
+            setDesktopScreen('app');
+          } else {
+            setPreAuthStep('language');
+            setDesktopScreen('preauth');
+          }
+        }}
         onOpenPartnerPortal={() => setDesktopScreen('partner')}
-        onOpenLogin={() => setDesktopScreen('login')}
+        onOpenLogin={() => {
+          if (isAuthenticated) {
+            setActiveView('home');
+            setDesktopScreen('app');
+          } else {
+            setPreAuthStep('language');
+            setDesktopScreen('preauth');
+          }
+        }}
         onSwitchToMobile={() => {
           setIsMobileView(true);
           if (activeView === 'desktop') setActiveView(isAuthenticated ? 'home' : 'auth-landing');
@@ -604,7 +1777,7 @@ export function App() {
       currentStepIndex={isAuthenticated ? 10 : preAuthStep === 'language' ? 0 : preAuthStep === 'location' ? 1 : 2}
       totalSteps={11}
     >
-      <div className="relative flex-1 flex flex-col h-full overflow-hidden bg-white text-slate-900">
+      <div className="relative flex-1 min-h-0 w-full flex flex-col h-full overflow-hidden bg-white text-slate-900">
         {/* 1.4s Refresh Session Restoration Loader */}
         {isRefreshingSession ? (
           <div className="flex-1 flex flex-col items-center justify-center bg-[#FAF8FF] p-6 space-y-5">
@@ -685,320 +1858,7 @@ export function App() {
             )}
 
             {/* 3. ACTIVE MAIN SCREEN */}
-            {activeView === 'home' && (
-              <MobileHomeFeed
-                langCode={regionalLangCode}
-                wishlistIds={wishlistIds}
-                onToggleWishlist={handleToggleWishlist}
-                onAddToCart={handleAddToCart}
-                onBuyNow={handleBuyNow}
-                onOpenCameraScan={() => {
-                  setCameraMode('global');
-                  setIsCameraOpen(true);
-                }}
-                onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
-                onOpenRequest={() => navigateTo('request')}
-                onSelectConcern={concernId => {
-                  setSelectedConcernId(concernId);
-                  navigateTo('all-concerns');
-                }}
-                onViewAllConcerns={() => {
-                  setSelectedConcernId(null);
-                  navigateTo('all-concerns');
-                }}
-                onViewAllCommonMedicines={() => navigateTo('common-medicines')}
-                onSelectPharmacy={ph => {
-                  setSelectedPharmacy(ph);
-                  navigateTo('pharmacy-store');
-                }}
-                onNavigateNearby={() => navigateTo('all-pharmacies')}
-                onOpenMedicines={() => navigateTo('medicines')}
-                onOpenDemand={() => navigateTo('demand')}
-                onOpenHelp={() => navigateTo('help')}
-              />
-            )}
-
-            {activeView === 'all-concerns' && (
-              <MobileConcernsScreen
-                langCode={regionalLangCode}
-                wishlistIds={wishlistIds}
-                onToggleWishlist={handleToggleWishlist}
-                selectedConcernId={selectedConcernId}
-                onSelectConcern={id => setSelectedConcernId(id)}
-                onBack={() => {
-                  setSelectedConcernId(null);
-                  goBack();
-                }}
-                onAddToCart={handleAddToCart}
-                onBuyNow={handleBuyNow}
-                onOpenRequest={() => navigateTo('request')}
-              />
-            )}
-
-            {activeView === 'common-medicines' && (
-              <MobileCommonMedicinesScreen
-                langCode={regionalLangCode}
-                wishlistIds={wishlistIds}
-                onToggleWishlist={handleToggleWishlist}
-                onBack={goBack}
-                onAddToCart={handleAddToCart}
-                onBuyNow={handleBuyNow}
-                onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
-              />
-            )}
-
-            {activeView === 'all-pharmacies' && (
-              <MobileNearbyScreen
-                locationText={locationText}
-                onBack={goBack}
-                onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
-                onSelectPharmacy={ph => {
-                  setSelectedPharmacy(ph);
-                  navigateTo('pharmacy-store');
-                }}
-                onOpenRequest={() => navigateTo('request')}
-              />
-            )}
-
-            {activeView === 'pharmacy-store' && (
-              <PharmaciesDirectoryAndStore
-                langCode={regionalLangCode}
-                mode="pharmacy-store"
-                selectedPharmacy={selectedPharmacy}
-                wishlistIds={wishlistIds}
-                pharmacyScanInput={pharmacyScanInput}
-                onClearPharmacyScan={() => setPharmacyScanInput(null)}
-                onBack={goBack}
-                onSelectPharmacy={ph => {
-                  setSelectedPharmacy(ph);
-                  navigateTo('pharmacy-store');
-                }}
-                onToggleWishlist={handleToggleWishlist}
-                onAddToCart={handleAddToCart}
-                onBuyNow={handleBuyNow}
-                onOpenRxFlow={() => navigateTo('prescription')}
-                onOpenCameraScan={() => {
-                  setCameraMode('pharmacy-store');
-                  setIsCameraOpen(true);
-                }}
-              />
-            )}
-
-            {(activeView === 'my-orders' || activeView === 'orders') && (
-              <OrderHistoryScreen
-                onBack={goBack}
-                initialTab={activeView === 'orders' ? 'history' : 'orders'}
-                langCode={regionalLangCode}
-                requests={medicineRequests}
-                wishlistIds={wishlistIds}
-                cartItems={cartItems}
-                fulfillmentMode={fulfillmentMode}
-                onChangeFulfillmentMode={setFulfillmentMode}
-                onToggleWishlist={handleToggleWishlist}
-                onAddToCart={handleAddToCart}
-                onBuyNow={handleBuyNow}
-                onUpdateCartQuantity={handleUpdateCartQuantity}
-                onChangePurchaseMode={handleChangePurchaseMode}
-                onRemoveCartItem={handleRemoveCartItem}
-                onProceedToCheckout={() => navigateTo('checkout')}
-                onCreateNewRequest={() => navigateTo('request')}
-                onReReserve={medName => {
-                  setSearchInitialQuery(medName);
-                  setVoiceMatchedMedicine(null);
-                  navigateTo('search');
-                }}
-                t={t}
-              />
-            )}
-
-            {activeView === 'request' && (
-              <MobileRequestScreen
-                locationText={locationText}
-                requests={medicineRequests}
-                initialMedicineName={requestInitialMedicine}
-                onClearInitialMedicine={() => setRequestInitialMedicine('')}
-                onRemoveRequest={reqId =>
-                  setMedicineRequests(prev => prev.filter(r => r.id !== reqId))
-                }
-                onBack={goBack}
-                onChangeLocation={() => setIsLocationPickerOpen(true)}
-                onOpenCamera={() => setIsCameraOpen(true)}
-                onSendRequest={({ medicines, attachmentLabel }) => {
-                  const newReq: MobileMedicineRequest = {
-                    id: `req_${Date.now()}`,
-                    medicines: medicines.length > 0 ? medicines : ['Prescription Photo'],
-                    attachmentLabel,
-                    locationText,
-                    status: 'found',
-                    matchedStoresCount: 3,
-                    createdAt: 'Just now',
-                  };
-                  setMedicineRequests(prev => [newReq, ...prev]);
-                  showToast('Broadcast sent to nearby stores!');
-                }}
-              />
-            )}
-
-            {(activeView === 'all-categories' ||
-              activeView === 'category-products' ||
-              activeView === 'all-wellness' ||
-              activeView === 'all-popular') && (
-              <CategoriesAndProductsView
-                langCode={regionalLangCode}
-                mode={activeView}
-                selectedCategory={selectedCategory}
-                wishlistIds={wishlistIds}
-                onBack={goBack}
-                onSelectCategory={cat => {
-                  setSelectedCategory(cat);
-                  navigateTo('category-products');
-                }}
-                onToggleWishlist={handleToggleWishlist}
-                onAddToCart={handleAddToCart}
-                onBuyNow={handleBuyNow}
-              />
-            )}
-
-            {activeView === 'wishlist' && (
-              <WishlistView
-                langCode={regionalLangCode}
-                wishlistIds={wishlistIds}
-                cartCount={totalCartCount}
-                onBack={goBack}
-                onOpenCart={() => navigateTo('cart')}
-                onToggleWishlist={handleToggleWishlist}
-                onAddToCart={handleAddToCart}
-                onBuyNow={handleBuyNow}
-              />
-            )}
-
-            {activeView === 'cart' && (
-              <CartView
-                langCode={regionalLangCode}
-                cartItems={cartItems}
-                fulfillmentMode={fulfillmentMode}
-                onChangeFulfillmentMode={setFulfillmentMode}
-                onBack={goBack}
-                onOpenWishlist={() => navigateTo('wishlist')}
-                onUpdateQuantity={handleUpdateCartQuantity}
-                onChangePurchaseMode={handleChangePurchaseMode}
-                onRemoveItem={handleRemoveCartItem}
-                onProceedToCheckout={() => navigateTo('checkout')}
-              />
-            )}
-
-            {activeView === 'search' && (
-              <SearchPage
-                onBackToOnboarding={goBack}
-                lang={lang}
-                initialQuery={searchInitialQuery}
-                initialSelectedProduct={voiceMatchedMedicine}
-                onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
-                onSmartReserve={med => {
-                  setReserveMedicineId(med.id);
-                  navigateTo('reserve');
-                }}
-                onBuyMedicine={handleBuyMedicineProduct}
-              />
-            )}
-
-            {activeView === 'scanner' && (
-              <MedicineScannerScreen
-                onBack={goBack}
-                onNavigateToPharmacies={() => navigateTo('all-pharmacies')}
-                onNavigateToSearch={q => {
-                  setSearchInitialQuery(q);
-                  setVoiceMatchedMedicine(null);
-                  navigateTo('search');
-                }}
-              />
-            )}
-
-            {activeView === 'prescription' && (
-              <PrescriptionFlowScreen
-                onBack={goBack}
-                initialStep="capture"
-                onProceedToReservation={() => navigateTo('reserve')}
-              />
-            )}
-
-            {activeView === 'checkout' && (
-              <CheckoutFlowScreen
-                onBackToHome={goBack}
-                cartItems={cartItems}
-                initialFulfillmentMode={fulfillmentMode}
-              />
-            )}
-
-            {activeView === 'medicines' && (
-              <MyMedicinesDashboardScreen
-                onBack={goBack}
-                onNavigateToSearch={q => {
-                  setSearchInitialQuery(q);
-                  setVoiceMatchedMedicine(null);
-                  navigateTo('search');
-                }}
-                onNavigateToScanner={() => navigateTo('scanner')}
-                onNavigateToPrescription={() => navigateTo('prescription')}
-                onNavigateToReservation={() => navigateTo('reserve')}
-              />
-            )}
-
-            {activeView === 'profile' && (
-              <ProfileDashboardScreen
-                onBack={goBack}
-                onNavigateToPrivacy={() => navigateTo('privacy')}
-                onNavigateToOrders={() => navigateTo('my-orders')}
-                onNavigateToReservations={() => navigateTo('reserve')}
-                onNavigateToHelp={() => navigateTo('help')}
-                currentLang={lang}
-                onChangeLanguage={setLang}
-                t={t}
-              />
-            )}
-
-            {activeView === 'privacy' && (
-              <PrivacyCenterScreen
-                onBack={goBack}
-                currentLang={lang}
-                t={t}
-              />
-            )}
-
-            {activeView === 'help' && (
-              <HelpCenterScreen onBack={goBack} t={t} />
-            )}
-
-            {activeView === 'notifications' && (
-              <NotificationCenterScreen
-                onBack={goBack}
-                onNavigateToReservation={() => navigateTo('reserve')}
-                onNavigateToSearch={q => {
-                  if (q) setSearchInitialQuery(q);
-                  setVoiceMatchedMedicine(null);
-                  navigateTo('search');
-                }}
-                t={t}
-              />
-            )}
-
-            {activeView === 'reserve' && (
-              <ReservationFlowPage
-                initialMedicineId={reserveMedicineId}
-                currentLanguage={lang}
-                onNavigateHome={() => navigateTo('home')}
-                onNavigatePharmacies={goBack}
-                onNavigateSearch={() => navigateTo('search')}
-              />
-            )}
-
-            {activeView === 'demand' && (
-              <UnavailableMedicineScreen
-                onBackToHome={goBack}
-                onNavigateToReservation={() => navigateTo('reserve')}
-                onNavigateToCheckout={() => navigateTo('checkout')}
-              />
-            )}
+            {renderAuthenticatedScreens()}
 
             {/* 4. STATIC BOTTOM NAVBAR (Home, Nearby, Orders [Center], Voice [Mic], Request) */}
             <MobileBottomNav
@@ -1009,197 +1869,8 @@ export function App() {
               pendingRequestCount={medicineRequests.length}
             />
 
-            {/* MULTILINGUAL VOICE ASSISTANT MODAL */}
-            <VoiceAssistantModal
-              isOpen={isVoiceModalOpen}
-              onClose={() => setIsVoiceModalOpen(false)}
-              defaultLangCode={regionalLangCode}
-              onExecuteIntent={async result => {
-                if (result.action === 'upload-rx') {
-                  setIsCameraOpen(true);
-                  return;
-                }
-                if (result.action === 'nearby') {
-                  navigateTo('all-pharmacies');
-                  return;
-                }
-                if (result.action === 'request') {
-                  if (result.query?.trim()) {
-                    setRequestInitialMedicine(result.query.trim());
-                  }
-                  navigateTo('request');
-                  return;
-                }
-                if (result.matchedMedicine) {
-                  setSearchInitialQuery(result.matchedMedicine.brandName);
-                  setVoiceMatchedMedicine(result.matchedMedicine);
-                  showToast(`Opening "${result.matchedMedicine.brandName}"`);
-                  navigateTo('search');
-                  return;
-                }
-                if (result.matchedWellnessProduct) {
-                  setSelectedWellnessDetail(result.matchedWellnessProduct);
-                  showToast(`Showing "${result.matchedWellnessProduct.name}"`);
-                  return;
-                }
-                // Concern-based voice: "I have fever" → show concern products
-                if (result.action === 'concern-products' && result.concernResult) {
-                  setSelectedConcernId(result.concernResult.concernId);
-                  showToast(`Showing medicines for "${result.concernResult.concernLabel}"`);
-                  navigateTo('all-concerns');
-                  return;
-                }
-                if (result.action === 'category' && result.categoryId) {
-                  const matchedCat =
-                    WELLNESS_CATEGORIES.find(c => c.id === result.categoryId) ||
-                    WELLNESS_CATEGORIES[0];
-                  setSelectedCategory(matchedCat);
-                  navigateTo('category-products');
-                  return;
-                }
-
-                // Async check against app catalogue & backend API
-                const queryText = result.query || result.transcript;
-                const match = await findProductAcrossAppAndBackend(queryText);
-                if (match.medicine) {
-                  setSearchInitialQuery(match.medicine.brandName);
-                  setVoiceMatchedMedicine(match.medicine);
-                  showToast(`Found "${match.medicine.brandName}"`);
-                  navigateTo('search');
-                } else if (match.wellnessProduct) {
-                  setSelectedWellnessDetail(match.wellnessProduct);
-                  showToast(`Found "${match.wellnessProduct.name}"`);
-                } else {
-                  setSearchInitialQuery(match.normalizedQuery || queryText);
-                  setVoiceMatchedMedicine(null);
-                  showToast(`Voice search: "${match.normalizedQuery || queryText}"`);
-                  navigateTo('search');
-                }
-              }}
-            />
-
-            {/* WELLNESS / OTC PRODUCT DETAIL MODAL */}
-            <WellnessProductDetailModal
-              langCode={regionalLangCode}
-              product={selectedWellnessDetail}
-              isWishlisted={selectedWellnessDetail ? wishlistIds.includes(selectedWellnessDetail.id) : false}
-              onClose={() => setSelectedWellnessDetail(null)}
-              onToggleWishlist={handleToggleWishlist}
-              onAddToCart={handleAddToCart}
-              onBuyNow={handleBuyNow}
-            />
-
-            {/* 5. SIDEBAR DRAWER */}
-            <MobileSidebar
-              isOpen={isSidebarOpen}
-              onClose={() => setIsSidebarOpen(false)}
-              currentLangCode={regionalLangCode}
-              onOpenLanguageModal={() => setIsLanguageModalOpen(true)}
-              userName={userName}
-              userContact={userContact}
-              wishlistCount={wishlistIds.length}
-              cartCount={totalCartCount}
-              unreadCount={1}
-              onNavigate={tab => navigateTo(tab as AppView)}
-              onLogout={() => {
-                try {
-                  localStorage.removeItem(SESSION_STORAGE_KEY);
-                  sessionStorage.removeItem(NAV_STORAGE_KEY);
-                } catch {
-                  // ignore
-                }
-                setIsAuthenticated(false);
-                setPreAuthStep('language');
-                setViewHistory([]);
-                setActiveView('auth-landing');
-              }}
-            />
-
-            {/* PAN-INDIA REGIONAL LANGUAGE MODAL */}
-            <IndianLanguageModal
-              isOpen={isLanguageModalOpen}
-              onClose={() => setIsLanguageModalOpen(false)}
-              currentLangCode={regionalLangCode}
-              onSelectLanguage={selected => {
-                setRegionalLangCode(selected.code);
-                if (selected.code === 'en' || selected.code === 'gu' || selected.code === 'hi') {
-                  setLang(selected.code);
-                }
-                showToast(`Language changed to ${selected.nativeName}`);
-              }}
-            />
-
-            {isTranslating && (
-              <div
-                data-no-translate="true"
-                className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 px-3.5 py-1.5 rounded-full bg-purple-600 text-white text-[11px] font-bold shadow-lg animate-pulse"
-              >
-                Translating app...
-              </div>
-            )}
-
-            {/* REAL CAMERA & IMAGE UPLOAD MODAL */}
-            <RealCameraModal
-              isOpen={isCameraOpen}
-              onClose={() => {
-                setIsCameraOpen(false);
-                setCameraMode('global');
-              }}
-              onSearchWithImage={async (img, detectedQuery) => {
-                if (cameraMode === 'pharmacy-store') {
-                  setPharmacyScanInput({
-                    imageUrl: img,
-                    fileName: detectedQuery || 'Captured Medicine Photo',
-                    detectedQuery: detectedQuery || 'Dolo 650',
-                    timestamp: Date.now(),
-                  });
-                  showToast(`Checking "${detectedQuery}" in pharmacy...`);
-                  return;
-                }
-                const match = await findProductAcrossAppAndBackend(detectedQuery);
-                if (match.medicine) {
-                  setSearchInitialQuery(match.medicine.brandName);
-                  setVoiceMatchedMedicine(match.medicine);
-                } else {
-                  setSearchInitialQuery(match.normalizedQuery || detectedQuery);
-                  setVoiceMatchedMedicine(null);
-                }
-                showToast(`Image scanned - searching "${detectedQuery}"`);
-                navigateTo('search');
-              }}
-            />
-
-            {/* 6. LIVE GPS & MANUAL ADDRESS LOCATION PICKER */}
-            <LocationPickerModal
-              isOpen={isLocationPickerOpen}
-              onClose={() => setIsLocationPickerOpen(false)}
-              currentLocation={locationText}
-              savedLocations={savedLocations}
-              onSelectLocation={(loc, addToSaved) => {
-                setLocationText(loc);
-                if (addToSaved && !savedLocations.includes(loc)) {
-                  setSavedLocations(prev => [loc, ...prev]);
-                }
-                showToast(`Location set to ${loc.split(',')[0]}`);
-              }}
-              onUpdateSavedLocation={(index, updatedLoc) => {
-                const previousLoc = savedLocations[index];
-                setSavedLocations(prev => prev.map((item, i) => (i === index ? updatedLoc : item)));
-                if (locationText === previousLoc) {
-                  setLocationText(updatedLoc);
-                }
-                showToast(`Address updated to ${updatedLoc.split(',')[0]}`);
-              }}
-              onDeleteSavedLocation={index => {
-                const removedLoc = savedLocations[index];
-                const nextList = savedLocations.filter((_, i) => i !== index);
-                setSavedLocations(nextList);
-                if (locationText === removedLoc) {
-                  setLocationText(nextList[0] || 'Select Delivery Location');
-                }
-                showToast('Address deleted');
-              }}
-            />
+            {/* 5. SHARED MODALS (Voice, Wellness Detail, Sidebar, Language, Camera, Location) */}
+            {renderAuthenticatedModals()}
           </>
         )}
         </>

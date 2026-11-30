@@ -10,23 +10,33 @@ test('Zero Dark Patterns: Transparent price calculation with GST Form 20 breakdo
     { unitPrice: 30.00, mrp: 34.00, quantity: 1 }    // Subtotal: 30, MRP: 34
   ];
 
-  // Under ₹400 for Express: delivery fee ₹35
-  const expressBreakdown = service.calculatePriceBreakdown(sampleItems, 'EXPRESS_45MIN');
-  assert.equal(expressBreakdown.itemsTotalMrp, 324);
-  assert.equal(expressBreakdown.itemsSubtotal, 287);
-  assert.equal(expressBreakdown.itemsDiscount, 37);
-  assert.equal(expressBreakdown.deliveryFee, 35, 'Express fee should be ₹35 when under ₹400 threshold');
-  assert.equal(expressBreakdown.coldChainPackagingFee, 0, 'Zero hidden packaging fees');
-  assert.equal(expressBreakdown.totalPayable, 322); // 287 + 35
-  assert.ok(expressBreakdown.gstTaxes > 0, 'GST tax breakdown must be present');
+  // ₹99+ for Delivery: FREE delivery + transparent ₹5 platform/cold-chain fee
+  const freeDeliveryBreakdown = service.calculatePriceBreakdown(sampleItems, 'EXPRESS_45MIN', 'delivery');
+  assert.equal(freeDeliveryBreakdown.itemsTotalMrp, 324);
+  assert.equal(freeDeliveryBreakdown.itemsSubtotal, 287);
+  assert.equal(freeDeliveryBreakdown.itemsDiscount, 37);
+  assert.equal(freeDeliveryBreakdown.deliveryFee, 0, 'Delivery fee must be waived at ₹99+');
+  assert.equal(freeDeliveryBreakdown.coldChainPackagingFee, 5, 'Transparent platform fee capped at ₹5');
+  assert.equal(freeDeliveryBreakdown.totalPayable, 292); // 287 + 0 + 5
+  assert.ok(freeDeliveryBreakdown.gstTaxes > 0, 'GST tax breakdown must be present');
 
-  // Over ₹400 for Express: free delivery
-  const largeItems = [
-    { unitPrice: 250.00, mrp: 300.00, quantity: 2 } // Subtotal: 500
-  ];
-  const largeExpressBreakdown = service.calculatePriceBreakdown(largeItems, 'EXPRESS_45MIN');
-  assert.equal(largeExpressBreakdown.deliveryFee, 0, 'Express delivery fee waived above ₹400 threshold');
-  assert.equal(largeExpressBreakdown.totalPayable, 500);
+  // Under ₹50 for Delivery: tiered ₹22 delivery fee + ₹2 platform fee
+  const smallItems = [{ unitPrice: 40.00, mrp: 45.00, quantity: 1 }];
+  const smallDeliveryBreakdown = service.calculatePriceBreakdown(smallItems, 'EXPRESS_45MIN', 'delivery');
+  assert.equal(smallDeliveryBreakdown.deliveryFee, 22, 'Delivery fee should be ₹22 when under ₹50');
+  assert.equal(smallDeliveryBreakdown.coldChainPackagingFee, 2);
+  assert.equal(smallDeliveryBreakdown.totalPayable, 64);
+
+  // ₹50-₹98 for Delivery: tiered ₹15 delivery fee + ₹2 platform fee
+  const midItems = [{ unitPrice: 80.00, mrp: 90.00, quantity: 1 }];
+  const midDeliveryBreakdown = service.calculatePriceBreakdown(midItems, 'EXPRESS_45MIN', 'delivery');
+  assert.equal(midDeliveryBreakdown.deliveryFee, 15, 'Delivery fee should be ₹15 between ₹50 and ₹98');
+  assert.equal(midDeliveryBreakdown.totalPayable, 97);
+
+  // Store Pickup is always ₹0 delivery fee for any order value
+  const pickupBreakdown = service.calculatePriceBreakdown(smallItems, 'EXPRESS_45MIN', 'pickup');
+  assert.equal(pickupBreakdown.deliveryFee, 0, 'Store pickup must always have ₹0 delivery fee');
+  assert.equal(pickupBreakdown.totalPayable, 42);
 });
 
 test('Compliance Rule: Prescription-required orders cannot accept payment before pharmacist approval', async () => {

@@ -15,15 +15,26 @@ import type { DeliveryOrder } from '@mednivo/types';
 
 interface PaymentSuccessProps {
   order: DeliveryOrder;
+  fulfillmentMode?: 'delivery' | 'pickup';
+  saasOrderOtp?: string;
+  draftNumber?: string;
+  orderStatusLabel?: string;
   onTrackOrder: () => void;
   onViewInvoice: () => void;
+  onViewOrders?: () => void;
 }
 
 export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
   order,
+  fulfillmentMode = 'delivery',
+  saasOrderOtp,
+  draftNumber,
+  orderStatusLabel,
   onTrackOrder,
   onViewInvoice,
+  onViewOrders,
 }) => {
+  const displayOtp = saasOrderOtp || order.proofOfDelivery.deliveryOtp;
   return (
     <div className="space-y-5 py-2">
       {/* Celebratory Checkmark */}
@@ -32,10 +43,10 @@ export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
           <CheckCircle2 className="w-9 h-9" />
         </div>
         <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-          Payment Confirmed!
+          {fulfillmentMode === 'pickup' ? 'Store Pickup Reserved & Confirmed!' : 'Order Placed & Confirmed!'}
         </h2>
         <p className="text-xs text-slate-600 mt-1">
-          Your medicine order is being cold-chain packed at {order.pharmacyName}.
+          Your medicine order &amp; draft bill are synced live to {order.pharmacyName}.
         </p>
       </div>
 
@@ -47,16 +58,25 @@ export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
         </div>
 
         <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-          <span className="text-xs text-slate-500">Amount Paid</span>
-          <span className="text-sm font-extrabold text-emerald-700">
-            ₹{order.priceBreakdown.totalPayable.toFixed(2)}
+          <span className="text-xs text-slate-500">Fulfilment Type</span>
+          <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-purple-100 text-purple-700">
+            {fulfillmentMode === 'pickup' ? 'Store Pickup' : 'Home Delivery'}
           </span>
         </div>
 
+        {draftNumber && (
+          <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+            <span className="text-xs text-slate-500">Pharmacy Draft Bill</span>
+            <span className="text-xs font-mono font-bold text-amber-700">
+              {draftNumber} ({orderStatusLabel || 'Awaiting Pharmacy Confirmation'})
+            </span>
+          </div>
+        )}
+
         <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-          <span className="text-xs text-slate-500">Transaction ID</span>
-          <span className="text-[11px] font-mono text-slate-600 truncate max-w-[200px]">
-            {order.gatewayTransactionId || 'TXN-RZP-9941'}
+          <span className="text-xs text-slate-500">Amount Payable / Paid</span>
+          <span className="text-sm font-extrabold text-emerald-700">
+            ₹{order.priceBreakdown.totalPayable.toFixed(2)}
           </span>
         </div>
 
@@ -68,24 +88,30 @@ export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
         </div>
 
         <div className="flex items-center justify-between">
-          <span className="text-xs text-slate-500">Estimated Delivery</span>
+          <span className="text-xs text-slate-500">
+            {fulfillmentMode === 'pickup' ? 'Counter Pickup Ready In' : 'Estimated Delivery'}
+          </span>
           <span className="text-xs font-bold text-slate-900 flex items-center gap-1">
             <Clock className="w-3.5 h-3.5 text-emerald-600" />
-            45 mins (Express Cold-Chain)
+            {fulfillmentMode === 'pickup' ? '15 mins Counter Pickup' : '25-45 mins (Express)'}
           </span>
         </div>
       </div>
 
-      {/* Doorstep OTP Badge */}
+      {/* 4-Digit Delivery / Pickup OTP Badge */}
       <div className="bg-slate-900 text-white rounded-2xl p-4 shadow-sm text-center">
         <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block mb-1">
-          Doorstep Verification Code
+          {fulfillmentMode === 'pickup'
+            ? '4-Digit Store Pickup Verification OTP'
+            : '4-Digit Home Delivery Verification OTP'}
         </span>
         <div className="text-3xl font-mono font-extrabold tracking-widest text-white my-1">
-          {order.proofOfDelivery.deliveryOtp}
+          {displayOtp}
         </div>
         <p className="text-[11px] text-slate-300">
-          Share this 4-digit OTP with rider Vikram Patel upon cold-chain seal inspection.
+          {fulfillmentMode === 'pickup'
+            ? `Show this 4-digit OTP at ${order.pharmacyName} counter to finalize your bill & collect medicines.`
+            : `Share this 4-digit OTP upon delivery so ${order.pharmacyName} can verify & print your final bill.`}
         </p>
       </div>
 
@@ -100,6 +126,17 @@ export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
           Track Live Delivery Route
           <ArrowRight className="w-4 h-4" />
         </button>
+
+        {onViewOrders && (
+          <button
+            type="button"
+            onClick={onViewOrders}
+            className="w-full py-3 px-4 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Open Orders &amp; Order History (4-Digit OTP Saved)</span>
+          </button>
+        )}
 
         <button
           type="button"

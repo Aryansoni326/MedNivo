@@ -5,21 +5,25 @@ import { getDisplayProductImage } from './MobileConcernsScreen';
 
 interface MobileCommonMedicinesScreenProps {
   langCode?: string;
+  isDesktopSurface?: boolean;
   wishlistIds?: string[];
   onToggleWishlist?: (product: WellnessProduct) => void;
   onBack: () => void;
   onAddToCart: (product: WellnessProduct) => void;
   onBuyNow: (product: WellnessProduct) => void;
+  onViewProduct?: (product: WellnessProduct) => void;
   onOpenVoiceSearch?: () => void;
 }
 
 export const MobileCommonMedicinesScreen: React.FC<MobileCommonMedicinesScreenProps> = ({
   langCode = 'en',
+  isDesktopSurface = false,
   wishlistIds = [],
   onToggleWishlist,
   onBack,
   onAddToCart,
   onBuyNow,
+  onViewProduct,
   onOpenVoiceSearch,
 }) => {
   const [query, setQuery] = useState('');
@@ -106,17 +110,23 @@ export const MobileCommonMedicinesScreen: React.FC<MobileCommonMedicinesScreenPr
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 pb-4">
+      <div
+        className={`grid ${
+          isDesktopSurface
+            ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4'
+            : 'grid-cols-2 gap-3'
+        } pb-4`}
+      >
         {items.map((prod, idx) => {
           const loc = getLocalizedProduct(prod, langCode);
           return (
           <div
             key={prod.id}
-            onClick={() => onBuyNow(prod)}
-            className="rounded-2xl bg-white border border-purple-100 p-3 shadow-2xs flex flex-col justify-between space-y-2.5 cursor-pointer"
+            onClick={() => (onViewProduct ? onViewProduct(prod) : onBuyNow(prod))}
+            className="rounded-3xl bg-white border border-purple-100 hover:border-purple-300 hover:shadow-md p-3 sm:p-3.5 shadow-2xs flex flex-col justify-between space-y-2.5 cursor-pointer transition"
           >
             <div className="space-y-2">
-              <div className="relative h-24 rounded-xl overflow-hidden bg-[#FAF8FF] border border-purple-50">
+              <div className="relative aspect-square w-full rounded-2xl overflow-hidden bg-[#FAF8FF] border border-purple-50">
                 <img
                   src={getDisplayProductImage(prod, idx)}
                   alt={loc.name}

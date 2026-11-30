@@ -30,6 +30,7 @@ export interface CartItemEntry {
 
 interface WishlistViewProps {
   langCode?: string;
+  isDesktopSurface?: boolean;
   wishlistIds: string[];
   cartCount?: number;
   onBack: () => void;
@@ -37,11 +38,13 @@ interface WishlistViewProps {
   onToggleWishlist: (product: WellnessProduct) => void;
   onAddToCart: (product: WellnessProduct, quantity?: number, purchaseMode?: 'pack' | 'unit') => void;
   onBuyNow: (product: WellnessProduct, quantity?: number, purchaseMode?: 'pack' | 'unit') => void;
+  onViewProduct?: (product: WellnessProduct) => void;
   embedded?: boolean;
 }
 
 export const WishlistView: React.FC<WishlistViewProps> = ({
   langCode = 'en',
+  isDesktopSurface = false,
   wishlistIds,
   cartCount = 0,
   onBack,
@@ -49,6 +52,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
   onToggleWishlist,
   onAddToCart,
   onBuyNow,
+  onViewProduct,
   embedded = false,
 }) => {
   const wishlistedProducts = ALL_CATALOG_PRODUCTS.filter(p => wishlistIds.includes(p.id));
@@ -110,7 +114,13 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 pb-4">
+        <div
+          className={`grid ${
+            isDesktopSurface
+              ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4'
+              : 'grid-cols-2 gap-3'
+          } pb-4`}
+        >
           {wishlistedProducts.map(product => (
             <ProductRecommendationCard
               key={`wish_${product.id}`}
@@ -120,6 +130,7 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
               onToggleWishlist={onToggleWishlist}
               onAddToCart={p => onAddToCart(p, 1, 'pack')}
               onBuyNow={p => onBuyNow(p, 1, 'pack')}
+              onViewProduct={onViewProduct}
             />
           ))}
         </div>

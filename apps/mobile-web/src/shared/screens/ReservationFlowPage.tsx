@@ -12,6 +12,10 @@ import { CountdownRing } from '../../components/reservation/CountdownRing';
 import { QrScreen } from '../../components/reservation/QrScreen';
 import { colors, radii, shadows } from '../../../../../design-system/tokens';
 import { ArrowLeft } from 'lucide-react';
+import {
+  placeCustomerOrderInSaasDb,
+  useMedNivoSaasDb,
+} from '../../services/mednivoSaasDb';
 
 interface ReservationFlowPageProps {
   initialMedicineId?: string;
@@ -40,6 +44,8 @@ export const ReservationFlowPage: React.FC<ReservationFlowPageProps> = ({
   const pharmacy = SEEDED_PHARMACIES.find(p => p.id === branch.pharmacyId) || SEEDED_PHARMACIES[0];
 
   // State
+  const [saasDb] = useMedNivoSaasDb();
+  const [placedSaasOrderId, setPlacedSaasOrderId] = useState<string | null>(null);
   const [quantity, setQuantity] = useState<number>(2);
   const [patientAlias, setPatientAlias] = useState<string>('Dev / Parent Care');
   const [activeReservation, setActiveReservation] = useState<SmartReservation | null>(null);
@@ -136,6 +142,29 @@ export const ReservationFlowPage: React.FC<ReservationFlowPageProps> = ({
     });
 
     const submitted = service.submitReservation(draft.id);
+    const unitPrice = medicine.discountedPrice || medicine.mrp;
+    const saasOrd = placeCustomerOrderInSaasDb({
+      branchId: branch.id,
+      customerName: patientAlias || 'MedNivo Patient',
+      deliveryAddressText: `Counter Pickup - ${pharmacy.tradeName}`,
+      sourceSurface: 'MOBILE_APP',
+      fulfilmentType: 'PICKUP',
+      paymentMode: 'UPI',
+      deliveryFee: 0,
+      items: [
+        {
+          productId: medicine.id,
+          medicineName: medicine.brandName,
+          genericComposition: medicine.genericComposition,
+          strength: medicine.strength,
+          rxRequired: medicine.rxRequired,
+          quantity,
+          unitPrice,
+          mrp: medicine.mrp,
+        },
+      ],
+    });
+    setPlacedSaasOrderId(saasOrd.id);
     setActiveReservation(submitted);
     setShowSentCelebration(true);
   };
@@ -419,6 +448,31 @@ export const ReservationFlowPage: React.FC<ReservationFlowPageProps> = ({
               ) : (
                 /* STAGE C: ACTIVE STATUS & QR WORKFLOW */
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                  {(() => {
+                    const liveOrd = placedSaasOrderId
+                      ? (saasDb.customerOrders || []).find(o => o.id === placedSaasOrderId)
+                      : undefined;
+                    if (!liveOrd) return null;
+                    return (
+                      <div className="p-4 rounded-2xl bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                            4-Digit Store Pickup OTP • Draft {liveOrd.draftNumber}
+                          </div>
+                          <div className="text-xs text-slate-300 mt-0.5">
+                            {liveOrd.otpVerified
+                              ? `Completed • Final Invoice ${liveOrd.finalInvoiceNumber}`
+                              : liveOrd.status === 'CONFIRMED_RESERVED'
+                                ? 'Confirmed by Pharmacy - Ready for Pickup'
+                                : 'Sent to Pharmacy POS - Pending Confirmation'}
+                          </div>
+                        </div>
+                        <div className="text-2xl font-mono font-black tracking-widest text-white">
+                          {liveOrd.otpCode}
+                        </div>
+                      </div>
+                    );
+                  })()}
                   {/* Top Status Card */}
                   <div
                     style={{
