@@ -56,57 +56,102 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 }
 
 export async function getBestCoordinates(): Promise<{ latitude: number; longitude: number; accuracy: number }> {
-  return new Promise((resolve, reject) => {
-    let bestPos: GeolocationPosition | null = null;
-    let settled = false;
-
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      navigator.geolocation.clearWatch(watchId);
-      if (bestPos) {
-        resolve({
-          latitude: bestPos.coords.latitude,
-          longitude: bestPos.coords.longitude,
-          accuracy: bestPos.coords.accuracy,
-        });
-      } else {
-        reject(new Error('POSITION_UNAVAILABLE'));
+  // 1. Prefer native Android LocationManager bridge when running inside MedNivo.apk
+  const nativeBridge =
+    typeof window !== 'undefined' ? (window as any).MedNivoAndroidLocation : undefined;
+  if (nativeBridge && typeof nativeBridge.requestLocation === 'function') {
+    try {
+      const nativeCoords = await new Promise<{ latitude: number; longitude: number; accuracy: number }>(
+        (resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('NATIVE_GPS_TIMEOUT')), 7000);
+          (window as any).__mednivoNativeLocationResolve = (lat: number, lng: number, acc: number) => {
+            clearTimeout(timer);
+            resolve({ latitude: lat, longitude: lng, accuracy: acc || 25 });
+          };
+          (window as any).__mednivoNativeLocationReject = (msg: string) => {
+            clearTimeout(timer);
+            reject(new Error(msg || 'NATIVE_GPS_FAILED'));
+          };
+          nativeBridge.requestLocation();
+        }
+      );
+      if (Number.isFinite(nativeCoords.latitude) && Number.isFinite(nativeCoords.longitude)) {
+        return nativeCoords;
       }
-    };
+    } catch {
+      // Fall through to browser WebView Geolocation API
+    }
+  }
 
-    const timer = setTimeout(finish, 1800);
+  // 2. High-accuracy Web Geolocation watch with realistic 5.5s mobile GPS lock window
+  try {
+    return await new Promise((resolve, reject) => {
+      let bestPos: GeolocationPosition | null = null;
+      let settled = false;
 
-    const watchId = navigator.geolocation.watchPosition(
-      pos => {
-        if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
-          bestPos = pos;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        navigator.geolocation.clearWatch(watchId);
+        if (bestPos) {
+          resolve({
+            latitude: bestPos.coords.latitude,
+            longitude: bestPos.coords.longitude,
+            accuracy: bestPos.coords.accuracy,
+          });
+        } else {
+          reject(new Error('POSITION_UNAVAILABLE'));
         }
-        // If we get high-precision GPS lock (<= 50m), resolve immediately
-        if (pos.coords.accuracy <= 50) {
-          clearTimeout(timer);
-          finish();
-        }
-      },
-      err => {
-        clearTimeout(timer);
-        if (!settled) {
-          settled = true;
-          navigator.geolocation.clearWatch(watchId);
-          if (bestPos) {
-            resolve({
-              latitude: bestPos.coords.latitude,
-              longitude: bestPos.coords.longitude,
-              accuracy: bestPos.coords.accuracy,
-            });
-          } else {
-            reject(err);
+      };
+
+      const timer = setTimeout(finish, 5500);
+
+      const watchId = navigator.geolocation.watchPosition(
+        pos => {
+          if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
+            bestPos = pos;
           }
-        }
-      },
-      { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
-    );
-  });
+          // If we get high-precision GPS lock (<= 60m), resolve immediately
+          if (pos.coords.accuracy <= 60) {
+            clearTimeout(timer);
+            finish();
+          }
+        },
+        err => {
+          clearTimeout(timer);
+          if (!settled) {
+            settled = true;
+            navigator.geolocation.clearWatch(watchId);
+            if (bestPos) {
+              resolve({
+                latitude: bestPos.coords.latitude,
+                longitude: bestPos.coords.longitude,
+                accuracy: bestPos.coords.accuracy,
+              });
+            } else {
+              reject(err);
+            }
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 8000 }
+      );
+    });
+  } catch (highAccErr: any) {
+    // 3. Fallback to coarse/network location if GPS lock timed out or was unavailable indoors
+    if (highAccErr?.code === 1) throw highAccErr;
+    return new Promise((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        pos =>
+          resolve({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracy: pos.coords.accuracy,
+          }),
+        err => reject(err),
+        { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
+      );
+    });
+  }
 }
 
 export async function resolveExactAddress(latitude: number, longitude: number, accuracy: number): Promise<string> {

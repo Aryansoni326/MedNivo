@@ -161,6 +161,7 @@ function mednivoApkDownloadPlugin(): Plugin {
 }
 
 export default defineConfig({
+  base: process.env.VITE_BASE || '/',
   plugins: [react(), mednivoSharedDbPlugin(), mednivoApkDownloadPlugin()],
   build: {
     target: 'es2022',
