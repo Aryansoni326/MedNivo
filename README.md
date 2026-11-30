@@ -43,7 +43,10 @@ Once started, every MedNivo surface and admin panel is live immediately and sync
 
 ### Android APK & Domain Test Suite
 
-- **Android APK**: Prebuilt `MedNivo.apk` is included in the repository root (`apps/android-app/`).
+- **Direct Android APK Download (from GitHub)**: [`MedNivo.apk` (Click to Download)](https://github.com/Aryansoni326/MedNivo/raw/main/MedNivo.apk)
+- **Android APK Download (when Docker is running)**:
+  - Download Page: [http://localhost:3001/download-app](http://localhost:3001/download-app)
+  - Direct APK File: [http://localhost:3001/MedNivo.apk](http://localhost:3001/MedNivo.apk)
 - **Run backend domain tests in Docker**:
   ```bash
   docker compose --profile test run --rm api-tests

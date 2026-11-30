@@ -77,13 +77,15 @@ services:
             console.log('  1. Mobile App        : http://localhost:3000/');
             console.log('  2. Website           : http://localhost:3001/');
             console.log('  3. Pharmacy Software : http://localhost:3002/');
+            console.log('  4. Android APK       : http://localhost:3001/download-app');
+            console.log('                       Direct APK: http://localhost:3001/MedNivo.apk');
             console.log('  --------------------------------------------------------------');
             console.log('  Admin Panels (Default Password: MedNivo@123):');
-            console.log('  4. Owner Admin       : http://localhost:3002/OwnerAdmin');
+            console.log('  5. Owner Admin       : http://localhost:3002/OwnerAdmin');
             console.log('                       User: MedNivo Owner Admin (or branch_01..08)');
-            console.log('  5. Super Staff Admin : http://localhost:3002/SuperStaffAdmin');
+            console.log('  6. Super Staff Admin : http://localhost:3002/SuperStaffAdmin');
             console.log('                       User: MedNivo SuperStaff Admin');
-            console.log('  6. Super Admin       : http://localhost:3002/SuperAdmin');
+            console.log('  7. Super Admin       : http://localhost:3002/SuperAdmin');
             console.log('                       User: MedNivo Super Admin');
             console.log('==================================================================');
             console.log('');

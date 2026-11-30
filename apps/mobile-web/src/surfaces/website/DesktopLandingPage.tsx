@@ -647,6 +647,17 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
               >
                 {audience === 'patient' ? 'Are you a Pharmacy? →' : 'Looking as a Patient? →'}
               </button>
+
+              {audience === 'patient' && (
+                <a
+                  href="/MedNivo.apk"
+                  download="MedNivo.apk"
+                  className="px-4 py-3 rounded-2xl bg-purple-50 border border-purple-200 hover:border-purple-400 text-purple-800 font-extrabold text-sm inline-flex items-center space-x-1.5 transition"
+                >
+                  <Smartphone className="w-4 h-4 text-purple-600" />
+                  <span>Download Android APK</span>
+                </a>
+              )}
             </div>
           </div>
 
