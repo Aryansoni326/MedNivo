@@ -246,14 +246,23 @@ export async function registerAuthRoutes(app: FastifyInstance) {
       },
     });
 
-    const emailRes = await sendEmailOtp(email, otp, parsed.data.name);
-    const isProd = process.env.NODE_ENV === 'production';
-    return reply.status(200).send({
-      ok: true,
-      email,
-      deliveryMode: emailRes.deliveryMode,
-      ...(!isProd && emailRes.deliveryMode === 'preview' ? { previewOtp: otp } : {}),
-    });
+    try {
+      const emailRes = await sendEmailOtp(email, otp, parsed.data.name);
+      const isProd = process.env.NODE_ENV === 'production';
+      return reply.status(200).send({
+        ok: true,
+        email,
+        deliveryMode: emailRes.deliveryMode,
+        ...(!isProd && emailRes.deliveryMode === 'preview' ? { previewOtp: otp } : {}),
+      });
+    } catch (err: any) {
+      const status = Number(err?.statusCode) || 502;
+      request.log.error({ err: err?.message }, 'Email OTP send failed');
+      return reply.status(status).send({
+        ok: false,
+        error: err?.message || 'Failed to send email OTP.',
+      });
+    }
   });
 
   app.post('/auth/verify-email-otp', async (request, reply) => {

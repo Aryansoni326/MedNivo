@@ -16,9 +16,13 @@ export async function sendEmailOtp(
   const smtpPort = Number(process.env.SMTP_PORT || 465);
   const emailFrom = process.env.EMAIL_FROM?.trim() || (smtpUser ? `MedNivo Auth <${smtpUser}>` : 'MedNivo Auth <no-reply@mednivo.com>');
 
-  if (!smtpUser || !smtpPass) {
+  const isPlaceholder = !smtpUser || !smtpPass || smtpUser === 'pending' || smtpPass === 'pending';
+  if (isPlaceholder) {
     if (process.env.NODE_ENV === 'production') {
-      throw new Error('SMTP_USER and SMTP_PASS are required in production for Email OTP');
+      throw Object.assign(
+        new Error('Email OTP SMTP is not configured on the server. Set SMTP_USER and a 16-char Gmail App Password in SMTP_PASS.'),
+        { statusCode: 503, code: 'SMTP_NOT_CONFIGURED' }
+      );
     }
     console.log(`[MedNivo Email OTP - DEV PREVIEW] To: ${toEmail} | 4-Digit OTP: ${otp}`);
     return { sent: false, deliveryMode: 'preview' };
@@ -28,6 +32,8 @@ export async function sendEmailOtp(
     host: smtpHost,
     port: smtpPort,
     secure: smtpPort === 465,
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
     auth: {
       user: smtpUser,
       pass: smtpPass,
@@ -35,7 +41,8 @@ export async function sendEmailOtp(
   });
 
   const greeting = userName ? `Hi ${userName},` : 'Hello,';
-  await transporter.sendMail({
+  try {
+    await transporter.sendMail({
     from: emailFrom,
     to: toEmail,
     subject: `Your MedNivo 4-Digit Verification OTP: ${otp}`,
@@ -50,7 +57,13 @@ export async function sendEmailOtp(
         <p style="margin:16px 0 0;color:#64748b;font-size:12px;">Valid for 5 minutes. Never share your OTP with anyone.</p>
       </div>
     `,
-  });
+    });
+  } catch (err: any) {
+    throw Object.assign(
+      new Error(`SMTP delivery failed: ${err?.message || 'Check Gmail SMTP_USER and 16-char App Password in SMTP_PASS.'}`),
+      { statusCode: 502, code: 'SMTP_SEND_FAILED' }
+    );
+  }
 
   return { sent: true, deliveryMode: 'smtp' };
 }

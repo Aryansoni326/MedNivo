@@ -73,6 +73,7 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
     setIsLoading(true);
     try {
       const googleUser = await signInWithGooglePopup();
+      setEmailInput(googleUser.email);
       setVerifiedGoogleName(googleUser.name);
       await dispatchEmailOtp(googleUser.email, fullName.trim() || googleUser.name);
     } catch (err: any) {
