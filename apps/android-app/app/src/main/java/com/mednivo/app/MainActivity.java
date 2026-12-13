@@ -52,8 +52,8 @@ import java.util.Map;
 
 public class MainActivity extends AppCompatActivity {
 
-    private static final String LIVE_APP_URL = "https://aryansoni326.github.io/MedNivo/";
-    private static final String LIVE_APP_HOST = "aryansoni326.github.io";
+    private static final String LIVE_APP_URL = BuildConfig.DISCOVER_URL;
+    private static final String LIVE_APP_HOST = Uri.parse(LIVE_APP_URL).getHost();
     private static final String APP_ORIGIN = "https://appassets.androidplatform.net";
     private WebView webView;
     private ValueCallback<Uri[]> fileUploadCallback;

@@ -8,6 +8,7 @@
     "build": "pnpm --filter @mednivo/mobile-web build",
     "test": "pnpm --filter @mednivo/api test",
     "test:db": "pnpm --filter @mednivo/api test:db",
+    "test:all": "pnpm --filter @mednivo/api test && pnpm --filter @mednivo/api test:db",
     "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "db:migrate": "pnpm --filter @mednivo/api db:migrate",

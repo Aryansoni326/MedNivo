@@ -16,6 +16,13 @@ android {
         targetSdk 36
         versionCode 1
         versionName "1.0.0"
+
+        def discoverUrl = (project.findProperty("DISCOVER_URL") ?: System.getenv("MEDNIVO_DISCOVER_URL") ?: "https://mednivo-discover.onrender.com").toString()
+        buildConfigField "String", "DISCOVER_URL", "\"${discoverUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     signingConfigs {

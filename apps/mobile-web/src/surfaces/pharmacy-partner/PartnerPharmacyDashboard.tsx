@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { CheckCircle2, Camera, X } from 'lucide-react';
+import { PharmaLiveReplanBar } from './PharmaLiveReplanBar';
 import { SupportedLanguage } from '@mednivo/types';
 import { PartnerTopNavbar } from './PartnerTopNavbar';
 import { LocationPickerModal } from '../patient-mobile/components/LocationPickerModal';
@@ -688,6 +689,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
             : 'flex-1 w-full max-w-[1440px] mx-auto p-4 sm:p-6 space-y-5'
         }
       >
+        <PharmaLiveReplanBar onToast={msg => showToast(msg)} />
         {cameraScanBanner && (
           <div className="p-4 rounded-3xl bg-white border border-purple-300 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center space-x-3">

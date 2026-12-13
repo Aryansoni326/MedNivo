@@ -245,6 +245,129 @@ class MedNivoApiClient {
       body: JSON.stringify(payload),
     });
   }
+
+  getFulfilment(requestId: string) {
+    return this.request<any>(`/fulfilment/${encodeURIComponent(requestId)}`);
+  }
+
+  initFulfilmentPlan(requestId: string) {
+    return this.request<any>(`/fulfilment/${encodeURIComponent(requestId)}/plan`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  rejectFulfilmentItem(
+    requestId: string,
+    payload: { pharmacyId: string; productId: string; reason: string }
+  ) {
+    return this.request<any>(`/fulfilment/${encodeURIComponent(requestId)}/reject-item`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  resetDemo() {
+    return this.request<any>('/admin/reset-demo', {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  runOrchestrator(payload: { requestId?: string; textFallback?: string; items?: any[] }) {
+    return this.request<any>('/orchestrator/run', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  getAgentTrace(requestId: string) {
+    return this.request<{ requestId: string; totalSteps: number; trace: any[] }>(
+      `/orchestrator/trace/${encodeURIComponent(requestId)}`
+    );
+  }
+
+  askPharmacyAssistant(pharmacyId: string, question: string) {
+    return this.request<{
+      ok: boolean;
+      pharmacyId: string;
+      mode: string;
+      toolUsed: string;
+      period: string;
+      dataSource: string;
+      hasData: boolean;
+      answer: string;
+      rows: unknown[];
+    }>(`/pharmacies/${encodeURIComponent(pharmacyId)}/assistant`, {
+      method: 'POST',
+      body: JSON.stringify({ question }),
+    });
+  }
+
+  subscribePatientEvents(
+    requestId: string,
+    onEvent: (
+      eventType: 'connected' | 'plan_created' | 'plan_replanned' | 'demo_reset' | 'agent_step',
+      data: any
+    ) => void
+  ): () => void {
+    if (typeof EventSource === 'undefined') return () => {};
+    const token = this.getAccessToken();
+    if (!token) return () => {};
+    const url = `${getApiBaseUrl()}/events/patient/${encodeURIComponent(requestId)}?token=${encodeURIComponent(token)}`;
+    const source = new EventSource(url);
+
+    const handleConnected = (e: MessageEvent) => {
+      try {
+        onEvent('connected', JSON.parse(e.data));
+      } catch {
+        onEvent('connected', {});
+      }
+    };
+    const handleCreated = (e: MessageEvent) => {
+      try {
+        onEvent('plan_created', JSON.parse(e.data));
+      } catch {
+        // ignore
+      }
+    };
+    const handleReplanned = (e: MessageEvent) => {
+      try {
+        onEvent('plan_replanned', JSON.parse(e.data));
+      } catch {
+        // ignore
+      }
+    };
+    const handleReset = (e: MessageEvent) => {
+      try {
+        onEvent('demo_reset', JSON.parse(e.data));
+      } catch {
+        // ignore
+      }
+    };
+    const handleAgentStep = (e: MessageEvent) => {
+      try {
+        onEvent('agent_step', JSON.parse(e.data));
+      } catch {
+        // ignore
+      }
+    };
+
+    source.addEventListener('connected', handleConnected);
+    source.addEventListener('plan_created', handleCreated);
+    source.addEventListener('plan_replanned', handleReplanned);
+    source.addEventListener('demo_reset', handleReset);
+    source.addEventListener('agent_step', handleAgentStep);
+
+    return () => {
+      source.removeEventListener('connected', handleConnected);
+      source.removeEventListener('plan_created', handleCreated);
+      source.removeEventListener('plan_replanned', handleReplanned);
+      source.removeEventListener('demo_reset', handleReset);
+      source.removeEventListener('agent_step', handleAgentStep);
+      source.close();
+    };
+  }
 }
 
 export const mednivoApi = new MedNivoApiClient();

@@ -48,6 +48,7 @@ import {
 import { DesktopAppLayout } from './surfaces/patient-desktop/DesktopAppLayout';
 import { DesktopLandingPage } from './surfaces/website/DesktopLandingPage';
 import { DesktopAuthPage } from './surfaces/website/DesktopAuthPage';
+import { LiveFulfilmentReplanCard } from './shared/components/LiveFulfilmentReplanCard';
 
 import {
   WellnessCategory,
@@ -1730,6 +1731,11 @@ export function App() {
 
             {/* Right Main Content Workspace */}
             <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 md:pb-6 flex flex-col">
+              {(currentPatientView === 'home' || currentPatientView === 'orders') && (
+                <div className="mb-4">
+                  <LiveFulfilmentReplanCard />
+                </div>
+              )}
               {renderAuthenticatedScreens(true)}
             </main>
           </div>

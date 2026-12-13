@@ -15,7 +15,8 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset --force",
     "test": "node --experimental-strip-types --test src/*.spec.mjs",
-    "test:db": "tsx --test src/*.db.spec.ts"
+    "test:db": "tsx --test --test-concurrency=1 src/*.db.spec.ts",
+    "test:all": "pnpm test && pnpm test:db"
   },
   "dependencies": {
     "@fastify/cors": "^11.2.0",

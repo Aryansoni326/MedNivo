@@ -81,11 +81,25 @@ class SseHub {
       }
     }
   }
+
+  closeAll() {
+    for (const client of this.clients.values()) {
+      try {
+        client.reply.raw.end();
+      } catch {
+        // ignore
+      }
+    }
+    this.clients.clear();
+  }
 }
 
 export const sseHub = new SseHub();
 
 export async function registerSseRoutes(app: FastifyInstance) {
+  app.addHook('onClose', async () => {
+    sseHub.closeAll();
+  });
   app.get('/events/patient/:requestId', async (request, reply) => {
     const { requestId } = request.params as { requestId: string };
     const query = request.query as { token?: string };
