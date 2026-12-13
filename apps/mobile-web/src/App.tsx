@@ -1282,6 +1282,10 @@ export function App() {
             setViewHistory([]);
             setActiveView('home');
             setDesktopScreen('app');
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+              requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
+            }
           }}
         />
       );
