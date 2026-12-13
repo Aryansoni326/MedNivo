@@ -16,6 +16,7 @@ import {
   sendEmailFourDigitOtp,
   verifyEmailFourDigitOtp,
 } from '../../services/googleEmailAuth';
+import { mednivoApi } from '../../api-client/mednivoApi';
 
 interface DesktopAuthPageProps {
   initialMode?: 'login' | 'register';
@@ -38,8 +39,8 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
   const [fullName, setFullName] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [verifiedGoogleName, setVerifiedGoogleName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('9876543210');
-  const [otpCode, setOtpCode] = useState('849201');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [emailOtpCode, setEmailOtpCode] = useState('');
   const [emailDeliveryMode, setEmailDeliveryMode] = useState<'smtp' | 'preview'>('preview');
   const [emailPreviewOtp, setEmailPreviewOtp] = useState<string | null>(null);
@@ -80,14 +81,28 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
     }
   };
 
-  const handleSendOtp = (e: React.FormEvent) => {
+  const handleSendOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
     if (authChannel === 'email') {
       void dispatchEmailOtp(emailInput.trim(), fullName.trim());
       return;
     }
-    if (phoneNumber.replace(/\D/g, '').length < 10) return;
-    setStep('otp');
+    const cleanedPhone = phoneNumber.replace(/\D/g, '');
+    if (cleanedPhone.length < 10) {
+      setAuthError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      await mednivoApi.sendMobileOtp(cleanedPhone);
+      setOtpCode('');
+      setStep('otp');
+    } catch (err: any) {
+      setAuthError(err?.message || 'Could not send mobile OTP.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleVerifyEmailOtp = async (e: React.FormEvent) => {
@@ -117,17 +132,30 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
     }
   };
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
+    const cleanedOtp = otpCode.replace(/\D/g, '');
+    if (cleanedOtp.length < 4) {
+      setAuthError('Please enter the OTP sent to your mobile number.');
+      return;
+    }
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      const resp = await mednivoApi.verifyMobileOtp(phoneNumber.replace(/\D/g, ''), cleanedOtp, fullName.trim() || undefined);
+      if (resp.accessToken) {
+        mednivoApi.setAccessToken(resp.accessToken);
+      }
       onAuthSuccess({
-        name: fullName.trim() || 'Mehta Family',
-        contact: `+91 ${phoneNumber.slice(-10)}`,
+        name: resp.user?.fullName || fullName.trim() || 'MedNivo Patient',
+        contact: `+91 ${phoneNumber.replace(/\D/g, '').slice(-10)}`,
         method: 'mobile',
       });
-    }, 350);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Invalid mobile OTP.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -396,14 +424,16 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
               </div>
 
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Demo OTP pre-filled: <span className="font-mono font-bold text-purple-600 dark:text-purple-300">849201</span>
+                Enter the 6-digit OTP sent to your mobile number.
               </p>
 
               <input
                 type="text"
+                inputMode="numeric"
                 maxLength={6}
+                placeholder="• • • • • •"
                 value={otpCode}
-                onChange={e => setOtpCode(e.target.value)}
+                onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 className="w-full text-center tracking-[0.5em] font-mono text-xl font-black py-3.5 rounded-2xl bg-purple-50/50 dark:bg-[#0B0913] border border-purple-300 dark:border-purple-500/40 text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
               />
 

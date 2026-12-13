@@ -12,6 +12,7 @@ import {
   sendEmailFourDigitOtp,
   verifyEmailFourDigitOtp,
 } from '../../../services/googleEmailAuth';
+import { mednivoApi } from '../../../api-client/mednivoApi';
 
 interface AuthLandingScreenProps {
   isDark?: boolean;
@@ -29,8 +30,8 @@ export const AuthLandingScreen: React.FC<AuthLandingScreenProps> = ({
   const [fullName, setFullName] = useState('');
   const [emailInput, setEmailInput] = useState('');
   const [verifiedGoogleName, setVerifiedGoogleName] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('9876543210');
-  const [otpCode, setOtpCode] = useState('849201');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [otpCode, setOtpCode] = useState('');
   const [emailOtpCode, setEmailOtpCode] = useState('');
   const [emailDeliveryMode, setEmailDeliveryMode] = useState<'smtp' | 'preview'>('preview');
   const [emailPreviewOtp, setEmailPreviewOtp] = useState<string | null>(null);
@@ -98,23 +99,50 @@ export const AuthLandingScreen: React.FC<AuthLandingScreenProps> = ({
     }
   };
 
-  const handleSendMobileOtp = (e: React.FormEvent) => {
+  const handleSendMobileOtp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (phoneNumber.replace(/\D/g, '').length < 10) return;
-    setStep('mobile-otp');
+    setAuthError(null);
+    const cleanedPhone = phoneNumber.replace(/\D/g, '');
+    if (cleanedPhone.length < 10) {
+      setAuthError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      await mednivoApi.sendMobileOtp(cleanedPhone);
+      setOtpCode('');
+      setStep('mobile-otp');
+    } catch (err: any) {
+      setAuthError(err?.message || 'Could not send mobile OTP.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
-  const handleVerifyOtp = (e: React.FormEvent) => {
+  const handleVerifyOtp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setAuthError(null);
+    const cleanedOtp = otpCode.replace(/\D/g, '');
+    if (cleanedOtp.length < 4) {
+      setAuthError('Please enter the OTP sent to your mobile number.');
+      return;
+    }
     setIsLoading(true);
-    setTimeout(() => {
-      setIsLoading(false);
+    try {
+      const resp = await mednivoApi.verifyMobileOtp(phoneNumber.replace(/\D/g, ''), cleanedOtp, fullName.trim() || undefined);
+      if (resp.accessToken) {
+        mednivoApi.setAccessToken(resp.accessToken);
+      }
       onAuthSuccess({
-        name: fullName.trim() || 'Mehta Family',
-        contact: `+91 ${phoneNumber.slice(-10)}`,
+        name: resp.user?.fullName || fullName.trim() || 'MedNivo Patient',
+        contact: `+91 ${phoneNumber.replace(/\D/g, '').slice(-10)}`,
         method: 'mobile',
       });
-    }, 350);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Invalid mobile OTP.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   return (
@@ -383,14 +411,16 @@ export const AuthLandingScreen: React.FC<AuthLandingScreenProps> = ({
             </div>
 
             <p className="text-[11px] text-slate-600">
-              Demo OTP pre-filled: <span className="font-mono font-bold text-purple-700">849201</span>
+              Enter the 6-digit OTP sent to your mobile number.
             </p>
 
             <input
               type="text"
+              inputMode="numeric"
               maxLength={6}
+              placeholder="• • • • • •"
               value={otpCode}
-              onChange={e => setOtpCode(e.target.value)}
+              onChange={e => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
               className="w-full text-center tracking-[0.5em] font-mono text-lg font-black py-3 rounded-2xl bg-white border border-purple-300 text-slate-900 focus:outline-none focus:border-purple-500"
             />
 

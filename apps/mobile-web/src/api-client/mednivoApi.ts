@@ -191,6 +191,60 @@ class MedNivoApiClient {
       source.close();
     };
   }
+
+  sendMobileOtp(phone: string) {
+    return this.request<{ ok: boolean; phone: string; provider: string }>('/auth/send-mobile-otp', {
+      method: 'POST',
+      body: JSON.stringify({ phone }),
+    });
+  }
+
+  verifyMobileOtp(phone: string, otp: string, fullName?: string) {
+    return this.request<{ ok: boolean; accessToken: string; refreshToken: string; user: ApiAuthUser }>(
+      '/auth/verify-mobile-otp',
+      {
+        method: 'POST',
+        body: JSON.stringify({ phone, otp, fullName }),
+      }
+    );
+  }
+
+  googleAuth(payload: { idToken?: string; code?: string; redirectUri?: string; accessToken?: string }) {
+    return this.request<{
+      ok: boolean;
+      email: string;
+      name: string;
+      accessToken: string;
+      refreshToken: string;
+      user: ApiAuthUser;
+    }>('/auth/google', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  extractPrescriptionOcr(payload: { imageBase64: string; mimeType?: string }) {
+    return this.request<{
+      ok: boolean;
+      data: {
+        medicines: Array<{
+          medicine: string;
+          strength: string;
+          form: string;
+          quantity: number;
+          dosageInstructions?: string;
+          confidence: number;
+          requires_review: boolean;
+        }>;
+        doctorName?: string;
+        patientName?: string;
+        notes?: string;
+      };
+    }>('/prescriptions/ocr', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
 }
 
 export const mednivoApi = new MedNivoApiClient();

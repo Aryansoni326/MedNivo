@@ -9,6 +9,7 @@ import { registerAuthRoutes } from './routes/auth.routes.ts';
 import { registerPharmacyRoutes } from './routes/pharmacy.routes.ts';
 import { registerReservationRoutes } from './routes/reservation.routes.ts';
 import { registerSaasStateRoutes } from './routes/saasState.routes.ts';
+import { registerPrescriptionRoutes } from './routes/prescription.routes.ts';
 
 const API_VERSION = '1.0.0';
 
@@ -92,6 +93,7 @@ export function buildServer() {
   app.register(registerPharmacyRoutes);
   app.register(registerReservationRoutes);
   app.register(registerSaasStateRoutes);
+  app.register(registerPrescriptionRoutes);
 
   return app;
 }

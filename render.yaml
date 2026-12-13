@@ -1,0 +1,120 @@
+# MedNivo Render Blueprint
+# Deploy all 4 services (1 API Web Service + 3 Static Sites) from GitHub:
+# Render Dashboard -> New -> Blueprint -> Connect Aryansoni326/MedNivo
+
+services:
+  - type: web
+    name: mednivo-api
+    runtime: node
+    plan: free
+    region: singapore
+    autoDeploy: true
+    healthCheckPath: /health
+    buildCommand: pnpm install --prod=false && pnpm --filter @mednivo/api prisma:generate
+    startCommand: pnpm --filter @mednivo/api db:deploy && pnpm --filter @mednivo/api start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: QR_HMAC_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://mednivo-website.onrender.com,https://mednivo-pharmaos.onrender.com,https://mednivo-discover.onrender.com
+      - key: GOOGLE_CLIENT_ID
+        value: 1030431519067-rdq8i5afd1h23v2vn93jff05jq9onjeo.apps.googleusercontent.com
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        value: https://mednivo-api.onrender.com/auth/google/callback
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: 587
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: SMS_PROVIDER
+        value: twilio_verify
+      - key: SMS_API_KEY
+        sync: false
+      - key: SMS_API_SECRET
+        sync: false
+      - key: SMS_SENDER_ID
+        sync: false
+      - key: STALE_INVENTORY_MINUTES
+        value: 30
+      - key: ENABLE_AGENT_TRACE_PUBLIC
+        value: "true"
+      - key: DEMO_MODE
+        value: "true"
+
+  - type: web
+    name: mednivo-website
+    runtime: static
+    plan: free
+    autoDeploy: true
+    buildCommand: pnpm install --prod=false && pnpm --filter @mednivo/mobile-web build
+    staticPublishPath: apps/mobile-web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://mednivo-api.onrender.com
+      - key: VITE_DEFAULT_SURFACE
+        value: website
+      - key: VITE_GOOGLE_CLIENT_ID
+        value: 1030431519067-rdq8i5afd1h23v2vn93jff05jq9onjeo.apps.googleusercontent.com
+
+  - type: web
+    name: mednivo-pharmaos
+    runtime: static
+    plan: free
+    autoDeploy: true
+    buildCommand: pnpm install --prod=false && pnpm --filter @mednivo/mobile-web build
+    staticPublishPath: apps/mobile-web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://mednivo-api.onrender.com
+      - key: VITE_DEFAULT_SURFACE
+        value: pharmaos
+      - key: VITE_GOOGLE_CLIENT_ID
+        value: 1030431519067-rdq8i5afd1h23v2vn93jff05jq9onjeo.apps.googleusercontent.com
+
+  - type: web
+    name: mednivo-discover
+    runtime: static
+    plan: free
+    autoDeploy: true
+    buildCommand: pnpm install --prod=false && pnpm --filter @mednivo/mobile-web build
+    staticPublishPath: apps/mobile-web/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://mednivo-api.onrender.com
+      - key: VITE_DEFAULT_SURFACE
+        value: discover
+      - key: VITE_GOOGLE_CLIENT_ID
+        value: 1030431519067-rdq8i5afd1h23v2vn93jff05jq9onjeo.apps.googleusercontent.com

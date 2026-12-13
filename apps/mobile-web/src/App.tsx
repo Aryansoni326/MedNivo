@@ -182,6 +182,7 @@ export function App() {
     const urlLang = params.get('lang') as SupportedLanguage | null;
     const modeParam = params.get('mode');
     const viewParam = params.get('view');
+    const defaultSurface = (import.meta.env.VITE_DEFAULT_SURFACE as string | undefined)?.trim().toLowerCase();
     const port = window.location.port;
     const hostname = window.location.hostname.toLowerCase();
     const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
@@ -201,7 +202,13 @@ export function App() {
     const lang = urlLang || savedSession.lang || 'en';
     const regionalLangCode = urlLang || savedSession.regionalLangCode || lang || 'en';
 
-    if (viewParam === 'partner' || viewParam === 'pharmacy' || port === '3002' || isAdminRoute) {
+    if (
+      viewParam === 'partner' ||
+      viewParam === 'pharmacy' ||
+      port === '3002' ||
+      isAdminRoute ||
+      (!viewParam && !isPharmacyWebsite && !isPatientWebsite && defaultSurface === 'pharmaos')
+    ) {
       return {
         view: 'desktop' as AppView,
         desktopScreen: 'partner' as const,
@@ -220,7 +227,8 @@ export function App() {
       viewParam === 'website' ||
       port === '3001' ||
       isPatientWebsite ||
-      isPharmacyWebsite
+      isPharmacyWebsite ||
+      (!viewParam && defaultSurface === 'website')
     ) {
       const restoredDesktopApp = Boolean(savedSession.isAuthenticated && savedNav.desktopScreen === 'app');
       return {

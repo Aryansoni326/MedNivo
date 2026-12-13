@@ -22,19 +22,16 @@ export function signInWithGooglePopup(): Promise<{ email: string; name: string }
             return;
           }
           try {
-            const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-              headers: { Authorization: `Bearer ${tokenResponse.access_token}` },
-            });
-            if (!res.ok) throw new Error('Failed to load Google profile');
-            const profile = await res.json();
-            const email = String(profile?.email || '').trim();
-            if (!email) throw new Error('Google account email not available');
+            const authResp = await mednivoApi.googleAuth({ accessToken: tokenResponse.access_token });
+            if (authResp.accessToken) {
+              mednivoApi.setAccessToken(authResp.accessToken);
+            }
             resolve({
-              email,
-              name: String(profile?.name || email.split('@')[0] || 'MedNivo User').trim(),
+              email: authResp.email,
+              name: authResp.name,
             });
           } catch (err: any) {
-            reject(new Error(err?.message || 'Could not fetch your Google profile.'));
+            reject(new Error(err?.message || 'Could not verify Google account with server.'));
           }
         },
         error_callback: () => {
