@@ -65,7 +65,6 @@ services:
   - type: web
     name: mednivo-website
     runtime: static
-    plan: free
     autoDeploy: true
     buildCommand: pnpm install --prod=false && pnpm --filter @mednivo/mobile-web build
     staticPublishPath: apps/mobile-web/dist
@@ -84,7 +83,6 @@ services:
   - type: web
     name: mednivo-pharmaos
     runtime: static
-    plan: free
     autoDeploy: true
     buildCommand: pnpm install --prod=false && pnpm --filter @mednivo/mobile-web build
     staticPublishPath: apps/mobile-web/dist
@@ -103,7 +101,6 @@ services:
   - type: web
     name: mednivo-discover
     runtime: static
-    plan: free
     autoDeploy: true
     buildCommand: pnpm install --prod=false && pnpm --filter @mednivo/mobile-web build
     staticPublishPath: apps/mobile-web/dist
