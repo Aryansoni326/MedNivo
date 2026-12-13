@@ -87,14 +87,15 @@ export async function sendEmailOtp(
   }
 
   const isPlaceholder = !smtpUser || !smtpPass || smtpUser === 'pending' || smtpPass === 'pending';
+  const isDemoMode = process.env.DEMO_MODE === 'true';
   if (isPlaceholder) {
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env.NODE_ENV === 'production' && !isDemoMode) {
       throw Object.assign(
         new Error('Email OTP is not configured. Add BREVO_API_KEY (recommended for Render free tier) or SMTP_USER/SMTP_PASS.'),
         { statusCode: 503, code: 'SMTP_NOT_CONFIGURED' }
       );
     }
-    console.log(`[MedNivo Email OTP - DEV PREVIEW] To: ${toEmail} | 4-Digit OTP: ${otp}`);
+    console.log(`[MedNivo Email OTP - PREVIEW] To: ${toEmail} | 4-Digit OTP: ${otp}`);
     return { sent: false, deliveryMode: 'preview' };
   }
 
@@ -119,6 +120,10 @@ export async function sendEmailOtp(
       html: htmlBody,
     });
   } catch (err: any) {
+    if (isDemoMode) {
+      console.warn(`[MedNivo Email OTP - DEMO PREVIEW FALLBACK] SMTP failed (${err?.message}); showing OTP preview.`);
+      return { sent: false, deliveryMode: 'preview' };
+    }
     throw Object.assign(
       new Error(`SMTP delivery failed (${err?.message || 'timeout'}). Note: Render Free Tier blocks outbound SMTP ports — add BREVO_API_KEY for HTTPS email delivery.`),
       { statusCode: 502, code: 'SMTP_SEND_FAILED' }

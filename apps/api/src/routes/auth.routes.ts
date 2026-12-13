@@ -249,11 +249,12 @@ export async function registerAuthRoutes(app: FastifyInstance) {
     try {
       const emailRes = await sendEmailOtp(email, otp, parsed.data.name);
       const isProd = process.env.NODE_ENV === 'production';
+      const allowDemoPreview = process.env.DEMO_MODE === 'true';
       return reply.status(200).send({
         ok: true,
         email,
         deliveryMode: emailRes.deliveryMode,
-        ...(!isProd && emailRes.deliveryMode === 'preview' ? { previewOtp: otp } : {}),
+        ...((!isProd || allowDemoPreview) && emailRes.deliveryMode === 'preview' ? { previewOtp: otp } : {}),
       });
     } catch (err: any) {
       const status = Number(err?.statusCode) || 502;
