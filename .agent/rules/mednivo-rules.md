@@ -1,4 +1,4 @@
-# MedNivo — Permanent Architectural, Product & Design Rules
+# MedNivo - Permanent Architectural, Product & Design Rules
 
 > **Product Scope:** MedNivo Consumer Application (Product 1 of 4: Discover, Reserve & Fulfill).  
 > **Exclusion Notice:** This repository is strictly for the consumer app. It is NOT TeroMed (Pharmacy POS/ERP), DisMed (Distributor OS), or TeroDeal (B2B Procurement). Never build pharmacy POS billing, inventory administration consoles, distributor catalogs, or manufacturer screens here.
@@ -26,7 +26,7 @@ Medicine stock availability must never deceive the user. Every stock display mus
 | **Recently Confirmed** | `🔵 Cyan / Slate` | Pharmacist confirmed availability within the last 2 hours. | High confidence. Displays "Confirmed at [Time]". |
 | **Confirmation Required** | `🟡 Warm Amber` | Stock data is older (> 2 hours) or unverified. | User is explicitly warned to request confirmation before traveling. |
 | **Out of Stock** | `🔴 Muted Red` | Pharmacy reported 0 quantity or reservation declined. | Clear alternative options or "Notify when in stock" CTA. |
-| **Unknown** | `⚪ Neutral Slate` | Pharmacy exists in catalog but inventory link is offline/unsupported. | "Verification Required — Call or Request Check". |
+| **Unknown** | `⚪ Neutral Slate` | Pharmacy exists in catalog but inventory link is offline/unsupported. | "Verification Required - Call or Request Check". |
 
 *Rule:* Always display the explicit synchronization timestamp (e.g., "Updated 12 mins ago") adjacent to the availability badge.
 
@@ -38,7 +38,7 @@ Medicine stock availability must never deceive the user. Every stock display mus
   3. **Exact Strength & Dosage Form** (e.g., *500mg / 125mg Tablet, Dispersible, Extended Release, Syrup*)
   4. **Pack Size & Packaging** (e.g., *Strip of 10 Tablets, 100ml Bottle*)
   5. **Manufacturer** (e.g., *GlaxoSmithKline Pharmaceuticals Ltd*)
-- **Alternative Brands:** If the exact prescribed medicine is out of stock, matching salt alternatives may only be displayed under a distinct section titled `"Equivalent Salt Options — Consult Pharmacist/Doctor"`.
+- **Alternative Brands:** If the exact prescribed medicine is out of stock, matching salt alternatives may only be displayed under a distinct section titled `"Equivalent Salt Options - Consult Pharmacist/Doctor"`.
 
 ### 1.5 AI Assistance Only (Strict Human-in-the-Loop)
 - **Advisory Role:** AI Packaging Scanner and Prescription OCR are strictly input-assistance utilities. They never diagnose, prescribe, or independently decide dispensing.

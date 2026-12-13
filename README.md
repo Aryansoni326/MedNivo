@@ -2,7 +2,7 @@
 
 > **Product Built by TechTeros**
 
-**MedNivo** is a hyperlocal medicine discovery, prescription fulfillment, and pharmacy-partner SaaS platform. Patients can search medicines or upload prescriptions, receive real-time shelf confirmations from verified nearby pharmacies within 3 km, lock stock for 60 minutes with a single-use **Smart Reserve QR**, or choose **45-minute express delivery**—while independent medical stores receive local orders with **zero catalog upload** and **0% counter pickup commission**.
+**MedNivo** is a hyperlocal medicine discovery, prescription fulfillment, and pharmacy-partner SaaS platform. Patients can search medicines or upload prescriptions, receive real-time shelf confirmations from verified nearby pharmacies within 3 km, lock stock for 60 minutes with a single-use **Smart Reserve QR**, or choose **45-minute express delivery** - while independent medical stores receive local orders with **zero catalog upload** and **0% counter pickup commission**.
 
 ---
 

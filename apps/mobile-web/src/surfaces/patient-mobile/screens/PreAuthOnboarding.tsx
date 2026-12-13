@@ -62,12 +62,7 @@ export const PreAuthOnboarding: React.FC<PreAuthOnboardingProps> = ({
     }
   };
 
-  // Automatically trigger native phone/browser location permission prompt when entering Step 2
-  useEffect(() => {
-    if (step === 'location') {
-      handleRequestLocationPermission();
-    }
-  }, [step]);
+  // Wait for user click on "While using the site" / "Allow this time" so browsers always show the native permission prompt
 
   if (step === 'language') {
     return (
@@ -80,7 +75,7 @@ export const PreAuthOnboarding: React.FC<PreAuthOnboardingProps> = ({
               className="h-10 w-auto object-contain select-none"
             />
             <span className="px-2.5 py-1 rounded-full bg-purple-50 border border-purple-200 text-[10px] font-extrabold text-purple-700">
-              Step 1 of 2
+              Quick Setup
             </span>
           </div>
 
@@ -125,8 +120,24 @@ export const PreAuthOnboarding: React.FC<PreAuthOnboardingProps> = ({
 
         <button
           type="button"
-          onClick={onCompleteLanguage}
-          className="w-full py-3.5 mt-4 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-sm flex items-center justify-center space-x-2 shadow-lg shadow-purple-500/25 transition"
+          onClick={() => {
+            // Trigger real native browser/device location permission popup synchronously from user click,
+            // while redirecting directly to the Login Page!
+            if (typeof navigator !== 'undefined' && navigator.geolocation) {
+              void getBestCoordinates()
+                .then(({ latitude, longitude, accuracy }) =>
+                  resolveExactAddress(latitude, longitude, accuracy)
+                )
+                .then(resolved => {
+                  onSelectLocation(resolved);
+                })
+                .catch(() => {
+                  // User declined or GPS unavailable - continue smoothly on Login page
+                });
+            }
+            onCompleteLanguage();
+          }}
+          className="w-full py-3.5 mt-4 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-sm flex items-center justify-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
         >
           <span>Continue</span>
           <ArrowRight className="w-4 h-4" />

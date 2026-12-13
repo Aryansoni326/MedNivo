@@ -12,6 +12,7 @@ import {
   CheckCircle2,
   Clock,
   Store,
+  Mic,
 } from 'lucide-react';
 import { ALL_CATALOG_PRODUCTS } from '../../../data/wellnessCatalog';
 import { MobileMedicineRequest } from './MobileHistoryScreen';
@@ -29,6 +30,7 @@ interface MobileRequestScreenProps {
   onBack?: () => void;
   onChangeLocation: () => void;
   onOpenCamera: () => void;
+  onOpenVoiceSearch?: () => void;
   onSendRequest: (payload: { medicines: string[]; attachmentLabel?: string }) => void;
 }
 
@@ -43,6 +45,7 @@ export const MobileRequestScreen: React.FC<MobileRequestScreenProps> = ({
   onBack,
   onChangeLocation,
   onOpenCamera,
+  onOpenVoiceSearch,
   onSendRequest,
 }) => {
   const [medInput, setMedInput] = useState('');
@@ -272,8 +275,8 @@ export const MobileRequestScreen: React.FC<MobileRequestScreenProps> = ({
         <div className="space-y-3">
           <h2 className="text-base font-black text-slate-900">Medicines</h2>
 
-          <div className="flex items-center bg-[#FAF8FF] border border-purple-200 focus-within:border-purple-500 rounded-2xl px-4 py-3">
-            <Search className="w-4 h-4 text-slate-400 mr-3 shrink-0" />
+          <div className="flex items-center bg-[#FAF8FF] border border-purple-200 focus-within:border-purple-500 rounded-2xl px-4 py-3 gap-2">
+            <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
               type="text"
               value={medInput}
@@ -284,14 +287,25 @@ export const MobileRequestScreen: React.FC<MobileRequestScreenProps> = ({
                   addMedicine(medInput);
                 }
               }}
-              placeholder="Type a medicine name"
+              placeholder="Type or speak a medicine name"
               className="w-full bg-transparent text-sm font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none"
             />
+            {onOpenVoiceSearch && (
+              <button
+                type="button"
+                onClick={onOpenVoiceSearch}
+                aria-label="Speak Medicine Name"
+                title="Search medicine using Voice Search"
+                className="p-1.5 rounded-xl bg-purple-100/80 hover:bg-purple-200 text-purple-700 shrink-0 cursor-pointer transition"
+              >
+                <Mic className="w-4 h-4" />
+              </button>
+            )}
             {medInput.trim() && (
               <button
                 type="button"
                 onClick={() => addMedicine(medInput)}
-                className="ml-2 px-2.5 py-1 rounded-xl bg-purple-600 text-white text-[11px] font-extrabold"
+                className="px-2.5 py-1 rounded-xl bg-purple-600 text-white text-[11px] font-extrabold shrink-0"
               >
                 + Add
               </button>

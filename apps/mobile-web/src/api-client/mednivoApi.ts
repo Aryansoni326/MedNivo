@@ -1,0 +1,196 @@
+export function getApiBaseUrl(): string {
+  const configured = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+  if (configured) return configured.replace(/\/+$/, '');
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return `${window.location.protocol}//${host}:4000`;
+    }
+  }
+  return 'http://localhost:4000';
+}
+
+export interface ApiAuthUser {
+  id: string;
+  fullName: string;
+  email: string | null;
+  phone: string | null;
+  role: 'patient' | 'pharmacy_staff' | 'owner' | 'super_staff' | 'super_admin';
+  pharmacyIds: string[];
+}
+
+export interface ApiAuthTokens {
+  accessToken: string;
+  refreshToken: string;
+  user: ApiAuthUser;
+}
+
+class MedNivoApiClient {
+  private accessToken: string | null = null;
+
+  setAccessToken(token: string | null) {
+    this.accessToken = token;
+  }
+
+  getAccessToken(): string | null {
+    return this.accessToken;
+  }
+
+  private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      ...(init.headers as Record<string, string> | undefined),
+    };
+    if (this.accessToken && !headers['Authorization']) {
+      headers['Authorization'] = `Bearer ${this.accessToken}`;
+    }
+
+    const res = await fetch(`${getApiBaseUrl()}${path}`, {
+      ...init,
+      headers,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data?.message || data?.error || `HTTP ${res.status}`);
+    }
+    return data as T;
+  }
+
+  health() {
+    return this.request<{ status: string; database: string; version: string }>('/health');
+  }
+
+  login(identifier: string, password: string) {
+    return this.request<ApiAuthTokens>('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password }),
+    });
+  }
+
+  register(payload: {
+    fullName: string;
+    email?: string;
+    phone?: string;
+    password: string;
+    role?: 'patient' | 'owner';
+    pharmacyName?: string;
+    city?: string;
+    address?: string;
+  }) {
+    return this.request<ApiAuthTokens>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  sendEmailOtp(email: string, name?: string) {
+    return this.request<{
+      ok: boolean;
+      email: string;
+      deliveryMode: 'smtp' | 'preview';
+      previewOtp?: string;
+      error?: string;
+    }>('/auth/send-email-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, name }),
+    });
+  }
+
+  verifyEmailOtp(email: string, otp: string) {
+    return this.request<{
+      ok: boolean;
+      email: string;
+      name?: string;
+      accessToken?: string;
+      refreshToken?: string;
+      user?: ApiAuthUser;
+      error?: string;
+    }>('/auth/verify-email-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, otp }),
+    });
+  }
+
+  getPharmacies(lat?: number, lng?: number) {
+    const q = new URLSearchParams();
+    if (lat !== undefined) q.set('lat', String(lat));
+    if (lng !== undefined) q.set('lng', String(lng));
+    const qs = q.toString();
+    return this.request<{ pharmacies: any[] }>(`/pharmacies${qs ? `?${qs}` : ''}`);
+  }
+
+  getProducts(search?: string, category?: string) {
+    const q = new URLSearchParams();
+    if (search) q.set('search', search);
+    if (category) q.set('category', category);
+    const qs = q.toString();
+    return this.request<{ products: any[] }>(`/products${qs ? `?${qs}` : ''}`);
+  }
+
+  getAvailability(params: { productId?: string; pharmacyId?: string; lat?: number; lng?: number }) {
+    const q = new URLSearchParams();
+    if (params.productId) q.set('productId', params.productId);
+    if (params.pharmacyId) q.set('pharmacyId', params.pharmacyId);
+    if (params.lat !== undefined) q.set('lat', String(params.lat));
+    if (params.lng !== undefined) q.set('lng', String(params.lng));
+    return this.request<{ staleThresholdMinutes: number; results: any[] }>(`/availability?${q.toString()}`);
+  }
+
+  createReservation(
+    payload: {
+      pharmacyId: string;
+      planId?: string;
+      requestId?: string;
+      items: Array<{ productId: string; quantity: number }>;
+    },
+    idempotencyKey?: string
+  ) {
+    return this.request<{ reservation: any; idempotentReplay: boolean }>('/reservations', {
+      method: 'POST',
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+      body: JSON.stringify({ ...payload, idempotencyKey }),
+    });
+  }
+
+  cancelReservation(id: string) {
+    return this.request<{ reservation: any }>(`/reservations/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({}),
+    });
+  }
+
+  redeemReservationQr(qrToken: string, pharmacyId: string) {
+    return this.request<{ reservation: any; order: any }>('/reservations/redeem-qr', {
+      method: 'POST',
+      body: JSON.stringify({ qrToken, pharmacyId }),
+    });
+  }
+
+  getSaasState<T>() {
+    return this.request<T & { empty?: boolean }>('/api/saas-state');
+  }
+
+  saveSaasState(state: unknown) {
+    return this.request<{ ok: boolean }>('/api/saas-state', {
+      method: 'POST',
+      body: JSON.stringify(state),
+    });
+  }
+
+  subscribeSaasEvents(onUpdate: () => void): () => void {
+    if (typeof EventSource === 'undefined') return () => {};
+    const source = new EventSource(`${getApiBaseUrl()}/events/saas`);
+    const handler = () => onUpdate();
+    source.addEventListener('saas_state_updated', handler);
+    source.addEventListener('inventory_changed', handler);
+    source.addEventListener('reservation_changed', handler);
+    return () => {
+      source.removeEventListener('saas_state_updated', handler);
+      source.removeEventListener('inventory_changed', handler);
+      source.removeEventListener('reservation_changed', handler);
+      source.close();
+    };
+  }
+}
+
+export const mednivoApi = new MedNivoApiClient();

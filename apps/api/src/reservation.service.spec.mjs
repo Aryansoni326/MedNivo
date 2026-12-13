@@ -14,7 +14,7 @@ describe('MedNivo Module 6: Smart Reserve & Cryptographic QR Verification Servic
       userId: 'user_dev_01',
       patientAlias: 'Dev / Parent Care',
       branchId: 'branch_01',
-      pharmacyName: 'Apollo Pharmacy — Bodakdev',
+      pharmacyName: 'Apollo Pharmacy - Bodakdev',
       pharmacyAddress: 'Titanium Square, SG Highway',
       pharmacyPhoneMasked: '+91 98795 XXXXX',
       items: [{

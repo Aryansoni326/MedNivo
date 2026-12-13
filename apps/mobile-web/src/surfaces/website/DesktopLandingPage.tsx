@@ -20,6 +20,7 @@ import {
   ChevronDown,
   User,
   Mail,
+  Mic,
 } from 'lucide-react';
 import { WELLNESS_CATEGORIES } from '../../data/wellnessCatalog';
 import { partitionPharmaciesByProximity, useMedNivoSaasDb } from '../../services/mednivoSaasDb';
@@ -32,6 +33,22 @@ interface DesktopLandingPageProps {
   onOpenPartnerPortal: () => void;
   onOpenLogin: () => void;
   onSwitchToMobile: () => void;
+  onSearchMedicine?: (query: string) => void;
+  onOpenVoiceSearch?: () => void;
+}
+
+function getInitialWebsiteAudience(): 'patient' | 'pharmacy' {
+  if (typeof window === 'undefined') return 'patient';
+  const hostname = window.location.hostname.toLowerCase();
+  const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (
+    hostname === 'pharmacy.mednivo.com' ||
+    hostname.startsWith('pharmacy.') ||
+    pathname === '/pharmacy'
+  ) {
+    return 'pharmacy';
+  }
+  return 'patient';
 }
 
 export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
@@ -42,9 +59,11 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
   onOpenPartnerPortal,
   onOpenLogin,
   onSwitchToMobile,
+  onSearchMedicine,
+  onOpenVoiceSearch,
 }) => {
-  // Unique Patient <-> Pharmacy Landing Page Switcher
-  const [audience, setAudience] = useState<'patient' | 'pharmacy'>('patient');
+  // Determined from URL: mednivo.com or localhost:3001 -> patient; pharmacy.mednivo.com or localhost:3001/pharmacy -> pharmacy
+  const [audience, setAudience] = useState<'patient' | 'pharmacy'>(getInitialWebsiteAudience);
   const [saasDb] = useMedNivoSaasDb();
   const livePharmaciesList = partitionPharmaciesByProximity(saasDb, 'Ahmedabad', 100).allPharmacies;
   const [partnerDemoConfirmed, setPartnerDemoConfirmed] = useState(false);
@@ -54,6 +73,15 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
   const [activeConcernStep, setActiveConcernStep] = useState(0);
   const [activeInventoryIdx, setActiveInventoryIdx] = useState(0);
   const [activeHeroScreenIdx, setActiveHeroScreenIdx] = useState(0);
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('yearly');
+  const [customQuoteOpen, setCustomQuoteOpen] = useState(false);
+  const [customQuoteSubmitted, setCustomQuoteSubmitted] = useState(false);
+  const [customQuoteForm, setCustomQuoteForm] = useState({
+    storeName: '',
+    branches: '10+',
+    city: 'Ahmedabad',
+    phone: '',
+  });
 
   const heroMobileScreens = [
     {
@@ -82,7 +110,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       description:
         'Whenever fresh medicine boxes arrive at your store, add them effortlessly via distributor invoice upload or quick batch entry. Every strip is tracked by batch and expiry from day one.',
       highlights: ['Fast batch, MRP & expiry logging', 'Works with your existing distributor bills'],
-      imageUrl: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/inventory-topic-1.jpg',
     },
     {
       num: '02',
@@ -92,7 +120,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       description:
         'Control your pharmacy inventory from desktop or mobile without complex ERP training. Search any medicine, check shelf quantities, and view near-expiry alerts anytime.',
       highlights: ['Clean, zero-clutter Partner Desk', 'Accessible on any store computer or phone'],
-      imageUrl: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/inventory-topic-2.jpg',
     },
     {
       num: '03',
@@ -102,7 +130,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       description:
         'Every time a bill is generated - whether through a MedNivo app order or a customer walking into your medical store directly - your live shelf count updates automatically.',
       highlights: ['Syncs MedNivo orders & walk-in counter sales', 'Prevents overselling out-of-stock strips'],
-      imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/inventory-topic-3.jpg',
     },
     {
       num: '04',
@@ -112,7 +140,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       description:
         'MedNivo continuously tracks batch expiry dates and prioritizes First-Expired, First-Out (FEFO) dispensing so your store never suffers dead-stock losses or stale listings.',
       highlights: ['Automated 30/60/90-day expiry alerts', 'Low-stock reorder reminders for fast movers'],
-      imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/inventory-topic-4.jpg',
     },
     {
       num: '05',
@@ -122,7 +150,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       description:
         'As soon as you confirm an enquiry, MedNivo reserves those exact strips for 60 minutes under a cryptographic QR code - guaranteeing the stock is waiting only for that customer.',
       highlights: ['60-minute tamper-proof customer hold', 'Zero double-selling between counter & app'],
-      imageUrl: 'https://images.unsplash.com/photo-1631549916768-4119b2e5f926?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/inventory-topic-5.jpg',
     },
     {
       num: '06',
@@ -132,7 +160,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       description:
         'Hand over orders in seconds at your counter by scanning the customer QR, or dispatch local delivery with 4-digit OTP confirmation - with 0% counter commission.',
       highlights: ['Instant counter QR scan or OTP delivery', 'Complete audit trail from arrival to handover'],
-      imageUrl: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/inventory-topic-6.jpg',
     },
   ];
 
@@ -292,12 +320,12 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
   const patientSteps = [
     {
       num: '01',
-      title: 'Search or Upload Rx',
-      shortDesc: 'Type any medicine name or upload a photo of your doctor’s prescription.',
+      title: 'Search, Speak or Upload Rx',
+      shortDesc: 'Type, speak via Voice Search, or upload a photo of your doctor’s prescription.',
       briefDetail:
-        'Start by typing a brand name, generic salt, or snapping a photo of your prescription or medicine strip. Our AI OCR reads each line with confidence indicators while keeping your prescription encrypted.',
-      highlights: ['Supports Gujarati, Hindi & English queries', 'Zero silent substitution of prescribed brands'],
-      imageUrl: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?auto=format&fit=crop&w=800&q=80',
+        'Search any brand or generic salt by typing, speaking naturally in your own language using Voice Search, or snapping a photo of your prescription. Our AI reads each line with confidence indicators while keeping your prescription encrypted.',
+      highlights: ['13-language Voice Search (EN, HI, GU & more)', 'Zero silent substitution of prescribed brands'],
+      imageUrl: '/journey-step-1.jpg',
       icon: <Upload className="w-4 h-4" />,
     },
     {
@@ -307,7 +335,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       briefDetail:
         'Instead of calling medical stores one by one, MedNivo broadcasts your verified medicine requirement simultaneously to licensed partner pharmacies around your exact live location.',
       highlights: ['Reaches 30+ verified Gujarat stores in < 30s', 'Patient identity stays protected under DPDP Act'],
-      imageUrl: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/journey-step-2.jpg',
       icon: <Bell className="w-4 h-4" />,
     },
     {
@@ -317,7 +345,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       briefDetail:
         'Participating pharmacies check their physical shelves or live POS inventory and confirm exact quantity and store pricing - ensuring you never see stale or fake stock.',
       highlights: ['5-tier LiveStock freshness guarantee', 'Pharmacist-verified expiry & batch availability'],
-      imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/journey-step-3.jpg',
       icon: <CheckCircle2 className="w-4 h-4" />,
     },
     {
@@ -327,7 +355,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       briefDetail:
         'Review side-by-side responses from nearby pharmacies sorted by walking/driving distance, Google ratings, active discounts, and single-stop prescription fulfilment.',
       highlights: ['Transparent MRP & store discount comparison', 'Direct 1-tap call to the dispensing pharmacist'],
-      imageUrl: 'https://images.unsplash.com/photo-1631549916768-4119b2e5f926?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/journey-step-4.jpg',
       icon: <PhoneCall className="w-4 h-4" />,
     },
     {
@@ -337,7 +365,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       briefDetail:
         'Lock your confirmed medicines for 60 minutes with a tamper-proof single-use QR code for instant counter pickup, or choose 45-minute doorstep delivery with 4-digit OTP verification.',
       highlights: ['Single-use anti-replay QR pickup hold', '45-min cold-chain assured doorstep delivery'],
-      imageUrl: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/journey-step-5.jpg',
       icon: <QrCode className="w-4 h-4" />,
     },
   ];
@@ -350,7 +378,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       briefDetail:
         'As soon as a nearby patient searches for a medicine or uploads a prescription, MedNivo pings your Partner Desk in real time with exact medicine name, strength, quantity, and customer distance.',
       highlights: ['Zero SKU or catalog upload required', 'Live desktop & mobile enquiry alerts'],
-      imageUrl: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/partner-step-1.jpg',
       icon: <Bell className="w-4 h-4" />,
     },
     {
@@ -360,7 +388,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       briefDetail:
         'No complex billing software or ERP integration required. Simply glance at your shelf, tap Available, enter your store selling price, and your quote reaches the patient immediately.',
       highlights: ['Reply in under 10 seconds', 'Works alongside any existing billing setup'],
-      imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/partner-step-2.jpg',
       icon: <Store className="w-4 h-4" />,
     },
     {
@@ -370,7 +398,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       briefDetail:
         'When the patient chooses your pharmacy, MedNivo issues a cryptographic 60-minute Smart Reserve QR bound to your branch - locking their order before they walk into another store.',
       highlights: ['Guaranteed walk-in or delivery intent', 'Prevents double-selling with single-use QR'],
-      imageUrl: 'https://images.unsplash.com/photo-1631549916768-4119b2e5f926?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/partner-step-3.jpg',
       icon: <CheckCircle2 className="w-4 h-4" />,
     },
     {
@@ -380,7 +408,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       briefDetail:
         'Hand over the order at your counter in seconds by scanning the QR (or send via 45-min local delivery), generate compliant bills, and retain 100% of counter pickup revenue.',
       highlights: ['0% commission on counter pickups', 'Turn nearby searches into repeat store regulars'],
-      imageUrl: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&q=80',
+      imageUrl: '/partner-step-4.jpg',
       icon: <IndianRupee className="w-4 h-4" />,
     },
   ];
@@ -399,11 +427,11 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
     return () => clearInterval(timer);
   }, [activeSteps.length]);
 
-  // Auto-advance wellness category carousel every 2 seconds
+  // Auto-advance wellness category carousel every 3 seconds
   useEffect(() => {
     const catTimer = setInterval(() => {
       setActiveCategoryIdx(prev => (prev + 1) % WELLNESS_CATEGORIES.length);
-    }, 2000);
+    }, 3000);
     return () => clearInterval(catTimer);
   }, []);
 
@@ -479,16 +507,92 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
     return () => clearInterval(invTimer);
   }, [inventoryTopics.length]);
 
+  // Scale root font-size 1 step up for the website only (restored on unmount)
+  useEffect(() => {
+    const prevFontSize = document.documentElement.style.fontSize;
+    document.documentElement.style.fontSize = '17.5px';
+    return () => {
+      document.documentElement.style.fontSize = prevFontSize;
+    };
+  }, []);
+
   return (
-    <div className="min-h-screen bg-[#FAF8FF] text-slate-900 font-sans scroll-smooth overflow-x-clip">
-      {/* Top Professional Navbar (Universal responsive height h-16, White & Light Purple only) */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-xl border-b border-purple-100 shadow-2xs">
-        <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3 sm:gap-4">
-          {/* Clickable Brand Logo -> Redirects to MedNivo Home Page */}
+    <div className="mednivo-website min-h-screen bg-[#FAF8FF] text-slate-900 font-sans scroll-smooth overflow-x-clip">
+      <style>{`
+        /* Poppins font family for all descriptions & body text across the website */
+        .mednivo-website,
+        .mednivo-website * {
+          font-family: 'Poppins', 'Noto Sans Devanagari', 'Noto Sans Gujarati', sans-serif !important;
+        }
+        /* Marcellus serif font family on all headings and their inner spans */
+        .mednivo-website h1,
+        .mednivo-website h1 *,
+        .mednivo-website h2,
+        .mednivo-website h2 *,
+        .mednivo-website h3,
+        .mednivo-website h3 *,
+        .mednivo-website h4,
+        .mednivo-website h4 *,
+        .mednivo-website h5,
+        .mednivo-website h5 *,
+        .mednivo-website h6,
+        .mednivo-website h6 * {
+          font-family: 'Marcellus', 'Noto Sans Devanagari', 'Noto Sans Gujarati', serif !important;
+          font-weight: 700 !important;
+          letter-spacing: normal !important;
+          word-spacing: normal !important;
+        }
+        /* Uniform heading sizes across the entire website */
+        .mednivo-website h2 {
+          font-size: 1.5rem !important;
+          line-height: 1.25 !important;
+        }
+        .mednivo-website h3,
+        .mednivo-website h4 {
+          font-size: 1.125rem !important;
+          line-height: 1.35 !important;
+        }
+        @media (min-width: 1024px) {
+          .mednivo-website h2 {
+            font-size: 1.875rem !important;
+          }
+          .mednivo-website h3,
+          .mednivo-website h4 {
+            font-size: 1.25rem !important;
+          }
+        }
+        /* Uniform description size matching Patient Journey (text-sm sm:text-base) across entire website */
+        .mednivo-website p {
+          font-size: 0.875rem !important;
+          line-height: 1.625 !important;
+        }
+        @media (min-width: 640px) {
+          .mednivo-website p {
+            font-size: 1rem !important;
+          }
+        }
+      `}</style>
+      {/* Top Professional Navbar (Fixed at top of viewport so it never moves on scroll) */}
+      <header className="fixed top-0 left-0 right-0 z-50 bg-white/95 backdrop-blur-xl border-b border-purple-100 shadow-2xs">
+        <div className="relative max-w-7xl 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-20 sm:h-24 flex items-center justify-between gap-4 sm:gap-6">
+          {/* Clickable Brand Logo -> Redirects to Main Website */}
           <button
             type="button"
             onClick={() => {
+              if (typeof window !== 'undefined') {
+                const hostname = window.location.hostname.toLowerCase();
+                if (hostname.startsWith('pharmacy.')) {
+                  const mainHost = hostname.replace(/^pharmacy\./i, '');
+                  const portSuffix = window.location.port ? `:${window.location.port}` : '';
+                  window.location.href = `${window.location.protocol}//${mainHost}${portSuffix}/`;
+                  return;
+                }
+                if (window.location.pathname !== '/') {
+                  window.history.pushState({}, '', '/');
+                }
+              }
               setAudience('patient');
+              setOpenFaqIdx(0);
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             aria-label="MedNivo Home"
@@ -497,59 +601,54 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <img
               src="/mednivo-logo.png"
               alt="MedNivo - Medicine Near You"
-              className="h-10 sm:h-12 w-auto object-contain select-none"
+              className="h-12 sm:h-16 w-auto object-contain select-none"
             />
           </button>
 
-          {/* Unique Center Audience Switcher: For Patients <-> For Pharmacies */}
-          <div className="hidden lg:flex items-center p-1 rounded-2xl bg-purple-100/80 border border-purple-200">
-            <button
-              type="button"
-              onClick={() => {
-                setAudience('patient');
-                setOpenFaqIdx(0);
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center space-x-1.5 transition-all ${
-                audience === 'patient'
-                  ? 'bg-purple-600 text-white shadow-sm'
-                  : 'text-purple-800 hover:text-purple-600'
-              }`}
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>For Patients</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setAudience('pharmacy');
-                setOpenFaqIdx(0);
-              }}
-              className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center space-x-1.5 transition-all ${
-                audience === 'pharmacy'
-                  ? 'bg-purple-600 text-white shadow-sm'
-                  : 'text-purple-800 hover:text-purple-600'
-              }`}
-            >
-              <Store className="w-3.5 h-3.5" />
-              <span>For Pharmacies</span>
-            </button>
-          </div>
+          {/* Center Navigation Links tailored to Patient Site vs Pharmacy Site */}
+          <nav className="hidden lg:flex lg:absolute lg:left-1/2 lg:-translate-x-1/2 items-center space-x-7 text-sm font-bold text-slate-700">
+            {audience === 'patient' ? (
+              <>
+                <a href="#how-it-works" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  How It Works
+                </a>
+                <a href="#voice-search" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  Voice Search
+                </a>
+                <a href="#categories" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  Categories
+                </a>
+                <a href="#concerns" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  Concerns
+                </a>
+                <a href="#pharmacies" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  Pharmacies
+                </a>
+                <a href="#faq" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  FAQ
+                </a>
+              </>
+            ) : (
+              <>
+                <a href="#how-it-works" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  How It Works
+                </a>
+                <a href="#pricing" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  Pricing
+                </a>
+                <a href="#faq" className="hover:text-[#9333EA] transition whitespace-nowrap">
+                  FAQ
+                </a>
+              </>
+            )}
+          </nav>
 
-          {/* Right Navigation Links & Primary CTA */}
-          <div className="flex items-center space-x-6 shrink-0">
-            <nav className="hidden md:flex items-center space-x-6 text-xs font-extrabold text-slate-700">
-              <a
-                href="#how-it-works"
-                className="hover:text-purple-600 transition"
-              >
-                How It Works
-              </a>
-            </nav>
-
+          {/* Right Primary CTA */}
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={audience === 'patient' ? onGetYourMedicine : onOpenPartnerPortal}
-              className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition"
+              className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
             >
               <span>{audience === 'patient' ? 'Get Your Medicine' : 'Partner Desk'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -557,242 +656,123 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
           </div>
         </div>
       </header>
-
-      {/* Mobile/Tablet Audience Switcher Bar (Visible < lg) */}
-      <div className="lg:hidden px-6 pt-4 flex justify-center">
-        <div className="inline-flex p-1 rounded-2xl bg-purple-100/80 dark:bg-[#161224] border border-purple-200 dark:border-[#2E254B]">
-          <button
-            type="button"
-            onClick={() => setAudience('patient')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center space-x-1.5 transition ${
-              audience === 'patient'
-                ? 'bg-purple-600 dark:bg-purple-500 text-white dark:text-slate-950 shadow-sm'
-                : 'text-purple-800 dark:text-purple-200'
-            }`}
-          >
-            <User className="w-3.5 h-3.5" />
-            <span>For Patients</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setAudience('pharmacy')}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center space-x-1.5 transition ${
-              audience === 'pharmacy'
-                ? 'bg-purple-600 dark:bg-purple-500 text-white dark:text-slate-950 shadow-sm'
-                : 'text-purple-800 dark:text-purple-200'
-            }`}
-          >
-            <Store className="w-3.5 h-3.5" />
-            <span>For Pharmacies</span>
-          </button>
-        </div>
-      </div>
+      <div className="h-20 sm:h-24" aria-hidden="true" />
 
       {/* HERO SECTION (Fits 100% of remaining viewport height cleanly centered across laptop & desktop sizes) */}
-      <section className="relative overflow-hidden py-5 sm:py-6 lg:min-h-[calc(100svh-4rem)] flex items-center">
-        <div className="max-w-7xl 2xl:max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
+      <section className="relative overflow-hidden min-h-[380px] pt-8 pb-6 sm:min-h-0 sm:py-6 lg:min-h-[calc(100svh-6rem)] flex items-end sm:items-center">
+        {/* Tailored Hero Background Image (Patient vs Pharmacy Partner) + Crisp Left-Edge Readability Gradient */}
+        <div className="absolute inset-0 pointer-events-none select-none z-0">
+          <img
+            src={
+              audience === 'patient'
+                ? '/hero-indian-pharmacy-bg.jpg'
+                : '/hero-pharmacy-partner-bg.jpg'
+            }
+            alt={
+              audience === 'patient'
+                ? 'Indian pharmacist assisting patient at neighborhood medical store'
+                : 'Indian pharmacy owner managing digital POS and medicine inventory'
+            }
+            className="w-full h-full object-cover object-right brightness-[1.03] contrast-[1.06] saturate-[1.1]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#FAF8FF]/92 via-[#FAF8FF]/45 via-45% to-transparent" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#FAF8FF]/90 via-[#FAF8FF]/25 via-45% to-transparent sm:from-[#FAF8FF]/45 sm:via-transparent" />
+        </div>
+
+        <div className="relative z-10 max-w-7xl 2xl:max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-end sm:items-center">
           {/* Left Hero Copy */}
-          <div className="lg:col-span-6 space-y-4 sm:space-y-5">
-            <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-purple-100 border border-purple-200 text-purple-700 text-xs font-extrabold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>
-                {audience === 'patient'
-                  ? "India's Fastest Medicine Discovery & Delivery Network"
-                  : 'MedNivo PharmaOS - Partner Medical Store Network'}
-              </span>
-            </div>
+          <div className="lg:col-span-6 flex flex-col items-center text-center justify-end space-y-3 sm:items-start sm:text-left sm:space-y-6 sm:block">
+            <style>{`
+              @keyframes mednivo-char-in {
+                0% { opacity: 0; transform: translateY(10px); }
+                100% { opacity: 1; transform: translateY(0); }
+              }
+              .mednivo-char-anim {
+                display: inline-block;
+                animation: mednivo-char-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+              }
+            `}</style>
 
-            {audience === 'patient' ? (
-              <>
-                <h1 className="text-3xl sm:text-4xl xl:text-5xl font-black tracking-tight leading-[1.18] text-slate-900">
-                  Find Any Medicine Nearby in{' '}
-                  <span className="bg-gradient-to-r from-purple-600 via-violet-500 to-purple-400 bg-clip-text text-transparent">
-                    Under 60 Seconds.
-                  </span>
-                </h1>
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
-                  Stop calling or hopping between medical stores. Search or upload your prescription, receive real-time shelf confirmations from verified nearby pharmacies, and pick up with QR or get 45-minute delivery.
-                </p>
-              </>
-            ) : (
-              <>
-                <h1 className="text-3xl sm:text-4xl xl:text-5xl font-black tracking-tight leading-[1.18] text-slate-900">
-                  Turn Nearby Searches Into{' '}
-                  <span className="bg-gradient-to-r from-purple-600 via-violet-500 to-purple-400 bg-clip-text text-transparent">
-                    Direct Store Sales.
-                  </span>
-                </h1>
-                <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-xl">
-                  Receive live medicine &amp; prescription enquiries from patients within 3 km. Reply in 1 tap with zero catalog upload and keep 100% of your counter revenue (0% commission).
-                </p>
-              </>
-            )}
+            {(() => {
+              const prefixText =
+                audience === 'patient'
+                  ? 'Find Live Medicines'
+                  : 'Turn Local Searches';
+              const accentText =
+                audience === 'patient' ? 'Near You Instantly.' : 'Into Store Sales.';
+              let charIdx = 0;
 
-            <div className="flex flex-wrap items-center gap-3.5 pt-1">
+              const renderAnimatedWords = (text: string, isAccent: boolean) =>
+                text.split(/(\s+)/).map((token, tIdx) => {
+                  if (/^\s+$/.test(token)) {
+                    return <span key={`sp-${isAccent}-${tIdx}`}> </span>;
+                  }
+                  return (
+                    <span key={`wd-${isAccent}-${tIdx}`} className="inline-block whitespace-nowrap">
+                      {Array.from(token).map((ch, cIdx) => {
+                        const delayMs = charIdx++ * 55;
+                        return (
+                          <span
+                            key={`ch-${isAccent}-${tIdx}-${cIdx}`}
+                            style={{ animationDelay: `${delayMs}ms` }}
+                            className={`mednivo-char-anim ${
+                              isAccent ? 'text-[#9333EA]' : ''
+                            }`}
+                          >
+                            {ch}
+                          </span>
+                        );
+                      })}
+                    </span>
+                  );
+                });
+
+              return (
+                <>
+                  <h1
+                    key={`hero-h1-${audience}`}
+                    className="mx-auto sm:mx-0 text-[22px] leading-[28px] sm:text-4xl xl:text-5xl font-bold sm:leading-[1.18] text-slate-900 drop-shadow-[0_1px_1px_rgba(255,255,255,0.9)] sm:drop-shadow-none"
+                  >
+                    <span className="block whitespace-nowrap">{renderAnimatedWords(prefixText, false)}</span>
+                    <span className="block whitespace-nowrap">{renderAnimatedWords(accentText, true)}</span>
+                  </h1>
+
+                  <p className="max-w-lg mx-auto sm:mx-0 text-slate-700 font-medium line-clamp-2 drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)] sm:drop-shadow-none">
+                    {audience === 'patient'
+                      ? 'Check real-time stock at verified nearby pharmacies in seconds, reserve with a QR pass, and never waste a trip.'
+                      : 'Receive live 3 km patient enquiries, confirm shelf stock in one tap, and grow 0% commission counter sales.'}
+                  </p>
+                </>
+              );
+            })()}
+
+            <div className="flex flex-nowrap sm:flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3.5 pt-0.5 sm:pt-1">
               <button
                 type="button"
                 onClick={audience === 'patient' ? onGetYourMedicine : onOpenPartnerPortal}
-                className="px-6 py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-black text-sm flex items-center space-x-2 shadow-xl shadow-purple-500/25 transition active:scale-98 cursor-pointer"
+                className="px-3.5 py-2 sm:px-6 sm:py-3 rounded-xl sm:rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-black text-[12px] sm:text-sm flex items-center space-x-1.5 sm:space-x-2 shadow-lg shadow-purple-600/25 transition active:scale-98 cursor-pointer whitespace-nowrap"
               >
                 <span>
                   {audience === 'patient' ? 'Get Your Medicine' : 'Open Partner Pharmacy Desk'}
                 </span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
 
               <button
                 type="button"
-                onClick={() => setAudience(audience === 'patient' ? 'pharmacy' : 'patient')}
-                className="px-5 py-3 rounded-2xl bg-white border-2 border-purple-200 hover:border-purple-400 text-purple-700 font-extrabold text-sm transition cursor-pointer"
+                onClick={() => {
+                  const next = audience === 'patient' ? 'pharmacy' : 'patient';
+                  setAudience(next);
+                  setOpenFaqIdx(0);
+                  if (typeof window !== 'undefined' && !window.location.hostname.toLowerCase().startsWith('pharmacy.')) {
+                    window.history.pushState({}, '', next === 'pharmacy' ? '/pharmacy' : '/');
+                  }
+                }}
+                className="px-3 py-2 sm:px-5 sm:py-3 rounded-xl sm:rounded-2xl bg-white/95 backdrop-blur-xs border border-purple-200 sm:border-2 hover:border-purple-400 text-purple-700 font-extrabold text-[12px] sm:text-sm shadow-sm transition cursor-pointer whitespace-nowrap"
               >
                 {audience === 'patient' ? 'Are you a Pharmacy? →' : 'Looking as a Patient? →'}
               </button>
-
-              {audience === 'patient' && (
-                <a
-                  href="/MedNivo.apk"
-                  download="MedNivo.apk"
-                  className="px-4 py-3 rounded-2xl bg-purple-50 border border-purple-200 hover:border-purple-400 text-purple-800 font-extrabold text-sm inline-flex items-center space-x-1.5 transition"
-                >
-                  <Smartphone className="w-4 h-4 text-purple-600" />
-                  <span>Download Android APK</span>
-                </a>
-              )}
             </div>
-          </div>
-
-          {/* Right Animated 3-Screen Mobile Showcase / Partner Enquiry Card */}
-          <div className="lg:col-span-6 flex justify-center">
-            {audience === 'patient' ? (
-              <div className="w-full max-w-[540px] flex flex-col items-center space-y-3">
-                <div className="relative w-full h-[min(450px,calc(100svh-10.5rem))] sm:h-[min(510px,calc(100svh-9.5rem))] flex items-center justify-center">
-                  {/* Soft ambient purple glow behind center phone */}
-                  <div className="absolute w-64 h-64 rounded-full bg-purple-400/20 blur-3xl pointer-events-none" />
-
-                  {heroMobileScreens.map((screen, idx) => {
-                    const pos = (idx - activeHeroScreenIdx + heroMobileScreens.length) % heroMobileScreens.length;
-                    const isCenter = pos === 0;
-                    const isRight = pos === 1;
-
-                    return (
-                      <button
-                        key={screen.id}
-                        type="button"
-                        onClick={() => {
-                          if (isCenter) {
-                            onSwitchToMobile();
-                          } else {
-                            setActiveHeroScreenIdx(idx);
-                          }
-                        }}
-                        aria-label={screen.title}
-                        style={{
-                          transform: isCenter
-                            ? 'translate(0%, -50%) scale(1)'
-                            : isRight
-                              ? 'translate(54%, -50%) scale(0.78)'
-                              : 'translate(-54%, -50%) scale(0.78)',
-                        }}
-                        className={`absolute top-1/2 h-full aspect-[465/1024] rounded-[2rem] p-1.5 bg-slate-900 transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus:outline-none ${
-                          isCenter
-                            ? 'z-20 opacity-100 ring-2 ring-purple-500/80 shadow-2xl shadow-purple-500/30'
-                            : 'z-10 opacity-50 hover:opacity-75 shadow-lg border border-purple-200/40 brightness-90 saturate-75'
-                        }`}
-                      >
-                        <div className="w-full h-full rounded-[1.65rem] overflow-hidden bg-white relative">
-                          <img
-                            src={screen.src}
-                            alt={screen.title}
-                            className="w-full h-full object-cover select-none"
-                          />
-                          {!isCenter && (
-                            <div className="absolute inset-0 bg-purple-950/15 pointer-events-none" />
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Subtle Screen Stepper Dots */}
-                <div className="flex items-center space-x-2">
-                  {heroMobileScreens.map((screen, idx) => {
-                    const isActive = idx === activeHeroScreenIdx;
-                    return (
-                      <button
-                        key={screen.id}
-                        type="button"
-                        onClick={() => setActiveHeroScreenIdx(idx)}
-                        aria-label={`Show ${screen.title}`}
-                        className={`h-2 rounded-full transition-all duration-500 cursor-pointer ${
-                          isActive
-                            ? 'w-7 bg-purple-600'
-                            : 'w-2 bg-purple-200 hover:bg-purple-300'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              /* Partner Enquiry Preview Card */
-              <div className="p-6 rounded-3xl bg-white dark:bg-[#120F1D] border border-purple-200 dark:border-[#2E254B] shadow-2xl shadow-purple-500/10 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-purple-100 dark:border-[#27203D]">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-purple-700 dark:text-purple-300 flex items-center space-x-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    <span>Live Incoming Store Enquiry</span>
-                  </span>
-                  <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300">
-                    0% Commission
-                  </span>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-[#FAF8FF] dark:bg-[#1A1528] border border-purple-200 dark:border-[#2E254B] space-y-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-extrabold text-slate-900 dark:text-white">Aarav M. • 450 m away</span>
-                    <span className="font-bold text-purple-600 dark:text-purple-300">Just now</span>
-                  </div>
-                  <div className="text-sm font-black text-slate-900 dark:text-white">
-                    Augmentin 625 Duo Tablet (2 Strips)
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Prescription verified • Ready for counter pickup or local delivery
-                  </p>
-
-                  {partnerDemoConfirmed ? (
-                    <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold flex items-center space-x-2">
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Confirmed Available at ₹201! Customer QR issued.</span>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => setPartnerDemoConfirmed(true)}
-                        className="py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs shadow-sm transition"
-                      >
-                        ✓ Available (Quote ₹201)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onOpenPartnerPortal}
-                        className="py-2.5 rounded-xl bg-white dark:bg-[#120F1D] border border-purple-200 dark:border-[#2E254B] text-slate-700 dark:text-slate-200 font-bold text-xs"
-                      >
-                        Open Full Desk →
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <button
-                  type="button"
-                  onClick={onOpenPartnerPortal}
-                  className="w-full py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 text-white dark:text-slate-950 font-extrabold text-xs transition"
-                >
-                  Launch Partner Pharmacy Dashboard
-                </button>
-              </div>
-            )}
           </div>
         </div>
       </section>
@@ -804,10 +784,18 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <span className="text-xs font-extrabold uppercase tracking-wider text-purple-600">
               {audience === 'patient' ? 'Patient Journey' : 'Partner Store Workflow'}
             </span>
-            <h2 className="text-2xl lg:text-3xl font-black text-slate-900">
-              {audience === 'patient'
-                ? 'From Prescription to Medicine in 5 Simple Steps'
-                : 'Start Receiving Local Orders in 4 Zero-Friction Steps'}
+            <h2 className="text-2xl lg:text-3xl font-bold text-slate-900">
+              {audience === 'patient' ? (
+                <>
+                  From Prescription to Medicine{' '}
+                  <span className="text-[#9333EA]">in 5 Simple Steps</span>
+                </>
+              ) : (
+                <>
+                  Start Receiving Local Orders{' '}
+                  <span className="text-[#9333EA]">in 4 Zero-Friction Steps</span>
+                </>
+              )}
             </h2>
           </div>
 
@@ -843,7 +831,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                   </div>
 
                   {/* Right Side: Brief Explanation of What the Step Means & How It Works */}
-                  <div className="lg:col-span-7 space-y-3.5 sm:space-y-4">
+                  <div className="lg:col-span-7 space-y-3.5 sm:space-y-4 text-center lg:text-left">
                     <h3 className="text-2xl sm:text-3xl font-black text-slate-900">
                       {currentStep.title}
                     </h3>
@@ -856,14 +844,27 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       {currentStep.briefDetail}
                     </p>
 
-                    <div className="space-y-2 pt-1">
+                    <div className="space-y-2 pt-1 flex flex-col items-center lg:items-start">
                       {currentStep.highlights.map((hl, i) => (
-                        <div key={i} className="flex items-center space-x-2.5 text-sm font-bold text-slate-800">
+                        <div key={i} className="flex items-center justify-center lg:justify-start space-x-2.5 text-sm font-bold text-slate-800">
                           <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5 text-purple-600 shrink-0" />
                           <span>{hl}</span>
                         </div>
                       ))}
                     </div>
+
+                    {activeStepIdx === 0 && onOpenVoiceSearch && (
+                      <div className="pt-2 flex justify-center lg:justify-start">
+                        <button
+                          type="button"
+                          onClick={onOpenVoiceSearch}
+                          className="px-4 py-2.5 rounded-2xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 text-xs font-extrabold inline-flex items-center space-x-2 transition cursor-pointer"
+                        >
+                          <Mic className="w-4 h-4 text-purple-600" />
+                          <span>Try Voice Medicine Search Now</span>
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -922,6 +923,16 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                               {isCurrent && (
                                 <span className="w-2.5 h-2.5 rounded-full bg-purple-600 animate-ping" />
                               )}
+                            </div>
+
+                            <div className="w-full aspect-[16/10] rounded-2xl overflow-hidden border border-purple-100 bg-slate-100">
+                              <img
+                                src={step.imageUrl}
+                                alt={step.title}
+                                className={`w-full h-full object-cover transition-all duration-500 ${
+                                  isRevealed ? 'opacity-100 scale-100' : 'opacity-65 grayscale-[25%]'
+                                }`}
+                              />
                             </div>
 
                             <div className="space-y-1.5">
@@ -1337,9 +1348,503 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         </section>
       )}
 
-      {/* Patient Only Sections: Categories, Concerns, Connected Medical Stores */}
+      {/* Pharmacy Only: 4-Category Affordable & Sustainable SaaS Pricing Section */}
+      {audience === 'pharmacy' && (
+        <section id="pricing" className="py-14 lg:py-16 bg-white border-b border-purple-100 scroll-mt-16">
+          <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+            <div className="text-center max-w-2xl mx-auto space-y-2.5">
+              <span className="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-purple-100 text-purple-700 text-[11px] font-extrabold uppercase tracking-wider">
+                <IndianRupee className="w-3.5 h-3.5" />
+                <span>Simple, Transparent Pharmacy Plans</span>
+              </span>
+              <h2 className="text-2xl lg:text-4xl font-bold text-slate-900">
+                Built To Pay For Itself{' '}
+                <span className="text-[#9333EA]">In Week One</span>
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Keep <strong>100% of counter pickup revenue (0% commission)</strong>. Choose an affordable flat plan starting at just ₹13/day - zero per-bill fees, zero surprises.
+              </p>
+
+              {/* Monthly / Yearly Toggle */}
+              <div className="pt-2 flex justify-center">
+                <div className="inline-flex items-center p-1 rounded-2xl bg-[#FAF8FF] border border-purple-200">
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('monthly')}
+                    className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                      billingCycle === 'monthly'
+                        ? 'bg-purple-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-purple-700'
+                    }`}
+                  >
+                    Monthly
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBillingCycle('yearly')}
+                    className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center space-x-1.5 transition cursor-pointer ${
+                      billingCycle === 'yearly'
+                        ? 'bg-purple-600 text-white shadow-sm'
+                        : 'text-slate-600 hover:text-purple-700'
+                    }`}
+                  >
+                    <span>Annual</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                        billingCycle === 'yearly'
+                          ? 'bg-white text-purple-700'
+                          : 'bg-emerald-100 text-emerald-700'
+                      }`}
+                    >
+                      Save 20%
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {/* 4-Category Pricing Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 items-stretch">
+              {[
+                {
+                  id: 'starter',
+                  category: 'Category 01 • Starter',
+                  name: 'Neighborhood Chemist',
+                  tagline: 'Ideal for single-counter medical stores starting digital discovery.',
+                  monthlyPrice: 499,
+                  yearlyPrice: 399,
+                  badge: null as string | null,
+                  highlighted: false,
+                  isCustom: false,
+                  cta: 'Start 14-Day Free Trial',
+                  features: [
+                    '0% commission on counter pickups',
+                    'Live 3 km patient enquiry alerts',
+                    'Single-use Smart Reserve QR holds',
+                    'GST counter POS (up to 300 bills/mo)',
+                    '1 store counter & 1 staff login',
+                  ],
+                },
+                {
+                  id: 'growth',
+                  category: 'Category 02 • Growth',
+                  name: 'Busy Medical Store',
+                  tagline: 'Full PharmaOS automation + FEFO expiry protection that saves ₹15k+/yr.',
+                  monthlyPrice: 1099,
+                  yearlyPrice: 879,
+                  badge: 'Most Popular',
+                  highlighted: true,
+                  isCustom: false,
+                  cta: 'Choose Growth Plan',
+                  features: [
+                    'Everything in Starter, plus:',
+                    'Unlimited GST invoices & thermal print',
+                    'FEFO 30/60/90-day expiry & dead-stock guard',
+                    'AI Rx OCR & EN/HI/GU Voice Search',
+                    'Up to 3 staff accounts & WhatsApp alerts',
+                  ],
+                },
+                {
+                  id: 'pro',
+                  category: 'Category 03 • Pro Chain',
+                  name: 'Multi-Branch & Hub',
+                  tagline: 'For growing pharmacy groups needing central control & priority reach.',
+                  monthlyPrice: 1999,
+                  yearlyPrice: 1599,
+                  badge: 'Best ROI',
+                  highlighted: false,
+                  isCustom: false,
+                  cta: 'Launch Pro Plan',
+                  features: [
+                    'Everything in Growth, plus:',
+                    'Up to 5 branches under 1 Owner Admin',
+                    'MedRoute P2P stock transfer network',
+                    'Priority Top Verified badge in 3 km search',
+                    'GSTR-1 / GSTR-3B export & unlimited staff',
+                  ],
+                },
+                {
+                  id: 'custom',
+                  category: 'Category 04 • Custom',
+                  name: 'Enterprise & Hospital',
+                  tagline: 'Tailored pricing for large chains, hospital dispensaries & distributors.',
+                  monthlyPrice: null,
+                  yearlyPrice: null,
+                  badge: 'Tailored Volume Pricing',
+                  highlighted: false,
+                  isCustom: true,
+                  cta: 'Request Custom Quote',
+                  features: [
+                    'Unlimited branches & central warehouses',
+                    'Custom ERP / Marg / Tally API sync',
+                    'Dedicated SLA & cold-chain telemetry',
+                    'White-label patient & doctor portal',
+                    'Dedicated account & compliance manager',
+                  ],
+                },
+              ].map(plan => {
+                const activePrice =
+                  billingCycle === 'yearly' ? plan.yearlyPrice : plan.monthlyPrice;
+                const dailyApprox =
+                  activePrice !== null ? Math.max(1, Math.round(activePrice / 30)) : null;
+
+                return (
+                  <div
+                    key={plan.id}
+                    className={`rounded-3xl p-6 flex flex-col justify-between transition-all relative ${
+                      plan.highlighted
+                        ? 'bg-gradient-to-b from-purple-700 via-purple-600 to-violet-700 text-white border-2 border-purple-500 shadow-2xl shadow-purple-500/25 xl:-translate-y-1.5'
+                        : plan.isCustom
+                          ? 'bg-gradient-to-b from-[#FAF8FF] to-white text-slate-900 border-2 border-dashed border-purple-300 hover:border-purple-500 shadow-sm'
+                          : 'bg-[#FAF8FF] text-slate-900 border border-purple-200 hover:border-purple-400 shadow-xs hover:shadow-lg hover:shadow-purple-500/10'
+                    }`}
+                  >
+                    <div className="space-y-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full ${
+                            plan.highlighted
+                              ? 'bg-white/20 text-white'
+                              : 'bg-purple-100 text-purple-700'
+                          }`}
+                        >
+                          {plan.category}
+                        </span>
+                        {plan.badge && (
+                          <span
+                            className={`text-[10px] font-black px-2.5 py-1 rounded-full ${
+                              plan.highlighted
+                                ? 'bg-emerald-400 text-slate-950'
+                                : 'bg-purple-600 text-white'
+                            }`}
+                          >
+                            {plan.badge}
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <h3
+                          className={`text-xl font-black ${
+                            plan.highlighted ? 'text-white' : 'text-slate-900'
+                          }`}
+                        >
+                          {plan.name}
+                        </h3>
+                        <p
+                          className={`text-xs mt-1 leading-relaxed ${
+                            plan.highlighted ? 'text-purple-100' : 'text-slate-600'
+                          }`}
+                        >
+                          {plan.tagline}
+                        </p>
+                      </div>
+
+                      <div
+                        className={`py-3 border-y ${
+                          plan.highlighted ? 'border-white/15' : 'border-purple-200/80'
+                        }`}
+                      >
+                        {plan.isCustom ? (
+                          <div>
+                            <div className="text-3xl font-black text-purple-700">
+                              Custom
+                            </div>
+                            <div className="text-[11px] font-bold text-slate-500 mt-0.5">
+                              Volume discount per store • Pay only for what you scale
+                            </div>
+                          </div>
+                        ) : (
+                          <div>
+                            <div className="flex items-baseline space-x-1.5">
+                              <span className="text-3xl font-black">
+                                ₹{activePrice?.toLocaleString('en-IN')}
+                              </span>
+                              <span
+                                className={`text-xs font-bold ${
+                                  plan.highlighted ? 'text-purple-200' : 'text-slate-500'
+                                }`}
+                              >
+                                / month
+                              </span>
+                            </div>
+                            <div
+                              className={`text-[11px] font-bold mt-0.5 ${
+                                plan.highlighted ? 'text-emerald-300' : 'text-emerald-700'
+                              }`}
+                            >
+                              ~₹{dailyApprox}/day •{' '}
+                              {billingCycle === 'yearly'
+                                ? `Billed ₹${((activePrice || 0) * 12).toLocaleString('en-IN')}/yr`
+                                : 'Cancel anytime'}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      <ul className="space-y-2.5">
+                        {plan.features.map(feat => (
+                          <li key={feat} className="flex items-start space-x-2 text-xs">
+                            <CheckCircle2
+                              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                                plan.highlighted ? 'text-emerald-300' : 'text-purple-600'
+                              }`}
+                            />
+                            <span
+                              className={
+                                plan.highlighted ? 'text-purple-50 font-medium' : 'text-slate-700 font-medium'
+                              }
+                            >
+                              {feat}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="pt-6">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (plan.isCustom) {
+                            setCustomQuoteSubmitted(false);
+                            setCustomQuoteOpen(true);
+                          } else {
+                            onOpenPartnerPortal();
+                          }
+                        }}
+                        className={`w-full py-3 rounded-2xl text-xs font-extrabold flex items-center justify-center space-x-1.5 transition cursor-pointer ${
+                          plan.highlighted
+                            ? 'bg-white text-purple-700 hover:bg-purple-50 shadow-lg'
+                            : plan.isCustom
+                              ? 'bg-purple-100 hover:bg-purple-200 text-purple-800 border border-purple-300'
+                              : 'bg-purple-600 hover:bg-purple-700 text-white shadow-md shadow-purple-500/20'
+                        }`}
+                      >
+                        <span>{plan.cta}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Bottom Win-Win Value Strip */}
+            <div className="p-4 sm:p-5 rounded-3xl bg-[#FAF8FF] border border-purple-200 flex flex-col md:flex-row items-center justify-between gap-4 text-xs">
+              <div className="flex items-center space-x-3">
+                <div className="w-9 h-9 rounded-2xl bg-purple-600 text-white flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="font-black text-slate-900">
+                    Just 2 extra MedNivo orders per week covers your entire monthly subscription
+                  </div>
+                  <div className="text-slate-600">
+                    0% commission on counter pickups • No lock-in contracts • Instant GST billing included
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomQuoteSubmitted(false);
+                  setCustomQuoteOpen(true);
+                }}
+                className="px-4 py-2.5 rounded-xl bg-white border border-purple-200 hover:border-purple-400 text-purple-700 font-extrabold shrink-0 cursor-pointer transition"
+              >
+                Need Custom Chain Pricing? →
+              </button>
+            </div>
+          </div>
+
+          {/* Custom Plan Inquiry Modal */}
+          {customQuoteOpen && (
+            <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="w-full max-w-md rounded-3xl bg-white border border-purple-200 shadow-2xl p-6 space-y-4">
+                <div className="flex items-center justify-between border-b border-purple-100 pb-3">
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider text-purple-600">
+                      Category 04 • Custom Enterprise
+                    </span>
+                    <h3 className="text-lg font-black text-slate-900">
+                      Request Custom Pharmacy Plan
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setCustomQuoteOpen(false)}
+                    className="px-2.5 py-1 rounded-xl bg-purple-50 text-purple-700 text-xs font-extrabold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {customQuoteSubmitted ? (
+                  <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2 text-center">
+                    <CheckCircle2 className="w-8 h-8 text-emerald-600 mx-auto" />
+                    <div className="text-sm font-black text-emerald-900">
+                      Custom Quote Request Received!
+                    </div>
+                    <p className="text-xs text-emerald-700">
+                      Our MedNivo Partner Team will contact <strong>{customQuoteForm.storeName || 'your pharmacy'}</strong> on <strong>{customQuoteForm.phone || 'your phone'}</strong> within 2 hours.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setCustomQuoteOpen(false)}
+                      className="mt-2 px-5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Done
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={e => {
+                      e.preventDefault();
+                      setCustomQuoteSubmitted(true);
+                    }}
+                    className="space-y-3"
+                  >
+                    <input
+                      required
+                      placeholder="Pharmacy / Hospital / Chain Name *"
+                      value={customQuoteForm.storeName}
+                      onChange={e => setCustomQuoteForm(p => ({ ...p, storeName: e.target.value }))}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-slate-900"
+                    />
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <input
+                        required
+                        placeholder="No. of Branches *"
+                        value={customQuoteForm.branches}
+                        onChange={e => setCustomQuoteForm(p => ({ ...p, branches: e.target.value }))}
+                        className="px-3.5 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-slate-900"
+                      />
+                      <input
+                        required
+                        placeholder="City *"
+                        value={customQuoteForm.city}
+                        onChange={e => setCustomQuoteForm(p => ({ ...p, city: e.target.value }))}
+                        className="px-3.5 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-slate-900"
+                      />
+                    </div>
+                    <input
+                      required
+                      type="tel"
+                      placeholder="Contact Mobile Number *"
+                      value={customQuoteForm.phone}
+                      onChange={e => setCustomQuoteForm(p => ({ ...p, phone: e.target.value }))}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-slate-900"
+                    />
+                    <button
+                      type="submit"
+                      className="w-full py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold cursor-pointer shadow-md"
+                    >
+                      Get Custom Quote →
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* Patient Only Sections: Voice Search Showcase, Categories, Concerns, Connected Medical Stores */}
       {audience === 'patient' && (
         <>
+          {/* Voice Search Live Capability Showcase */}
+          <section id="voice-search" className="py-10 lg:py-12 bg-gradient-to-b from-[#FAF8FF] via-white to-[#FAF8FF] border-b border-purple-100 scroll-mt-16">
+            <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-5 space-y-4 text-center lg:text-left">
+                <span className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-purple-100 text-purple-700 text-[11px] font-extrabold uppercase tracking-wider">
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>Live In-Product Voice Search</span>
+                </span>
+                <h2 className="text-2xl lg:text-3xl font-bold text-slate-900 leading-tight">
+                  Just Speak the Medicine Name -{' '}
+                  <span className="text-[#9333EA]">In Your Own Language</span>
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Built directly into the MedNivo Mobile App and Patient Web Workspace. Seniors and patients can speak brand names, symptoms, or generic salts naturally across <strong>13 Indian languages</strong> and see live local pharmacy availability instantly.
+                </p>
+
+                <div className="flex flex-wrap justify-center lg:justify-start gap-1.5">
+                  {['English', 'ગુજરાતી', 'हिन्दी', 'मराठी', 'தமிழ்', 'తెలుగు', 'বাংলা', 'ಕನ್ನಡ'].map(l => (
+                    <span
+                      key={l}
+                      className="px-2.5 py-1 rounded-full bg-white border border-purple-200 text-[11px] font-bold text-purple-800"
+                    >
+                      {l}
+                    </span>
+                  ))}
+                  <span className="px-2.5 py-1 rounded-full bg-purple-50 text-[11px] font-extrabold text-purple-600">
+                    +5 more
+                  </span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {[
+                  {
+                    lang: 'Gujarati Voice',
+                    spoken: '“મને ડોલો ૬૫૦ જોઈએ છે”',
+                    match: 'Dolo 650 mg Tablet (Paracetamol)',
+                    intent: 'Brand Match • ₹30 • 3 nearby stores',
+                    query: 'Dolo 650',
+                  },
+                  {
+                    lang: 'Hindi Voice',
+                    spoken: '“मुझे शुगर की दवा चाहिए”',
+                    match: 'Diabetes Care & Metformin / Glycomet',
+                    intent: 'Symptom & Salt Intent • 100% Accuracy',
+                    query: 'Glycomet',
+                  },
+                  {
+                    lang: 'English Voice',
+                    spoken: '“Augmentin 625 Duo near me”',
+                    match: 'Augmentin 625 Duo (Amoxicillin + Clavulanic)',
+                    intent: 'Rx Shelf Check • Smart Reserve QR',
+                    query: 'Augmentin 625 Duo',
+                  },
+                  {
+                    lang: 'Voice Action',
+                    spoken: '“Open nearby medical stores”',
+                    match: 'Live 3 km Pharmacy Map & Open Status',
+                    intent: 'Hands-Free Navigation • Senior Friendly',
+                    query: 'Pan 40',
+                  },
+                ].map(item => (
+                  <button
+                    key={item.lang}
+                    type="button"
+                    onClick={() => (onSearchMedicine ? onSearchMedicine(item.query) : onGetYourMedicine())}
+                    className="text-left p-5 rounded-3xl bg-white border border-purple-200/80 hover:border-purple-500 hover:shadow-xl hover:shadow-purple-500/10 transition space-y-2.5 cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold uppercase">
+                        {item.lang}
+                      </span>
+                      <span className="inline-flex items-center space-x-1 text-[10px] font-extrabold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                        <span>Live Working</span>
+                      </span>
+                    </div>
+                    <div className="text-sm font-black text-slate-900">
+                      {item.spoken}
+                    </div>
+                    <div className="text-xs font-extrabold text-purple-700">
+                      → {item.match}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      {item.intent}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
           {/* Categories Preview (Fits cleanly in 1 desktop frame) */}
           <section id="categories" className="py-8 lg:py-6 lg:min-h-[calc(100svh-4rem)] flex items-center scroll-mt-16">
         <div className="max-w-7xl 2xl:max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 space-y-5 lg:space-y-6">
@@ -1347,8 +1852,9 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <span className="text-xs font-extrabold uppercase tracking-wider text-purple-600">
               Complete Healthcare &amp; Wellness
             </span>
-            <h2 className="text-2xl lg:text-3xl font-black text-slate-900">
-              12 Specialized Categories Available Nearby
+            <h2 className="text-2xl lg:text-3xl font-bold text-slate-900">
+              12 Specialized Categories{' '}
+              <span className="text-[#9333EA]">Available Nearby</span>
             </h2>
             <div className="pt-0.5">
               <button
@@ -1394,10 +1900,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                           setActiveCategoryIdx(idx);
                         }
                       }}
-                      className={`rounded-3xl overflow-hidden cursor-pointer transition-all duration-500 flex flex-col ${
+                      className={`rounded-3xl overflow-hidden cursor-pointer transition-all duration-500 flex-col ${
                         isCenter
-                          ? 'bg-white border-2 border-purple-500 shadow-2xl shadow-purple-500/20 scale-100 md:scale-[1.03] z-10 opacity-100'
-                          : 'bg-white/80 border border-purple-100 shadow-sm scale-95 opacity-60 hover:opacity-85'
+                          ? 'flex max-w-sm mx-auto md:max-w-none w-full bg-white border-2 border-purple-500 shadow-2xl shadow-purple-500/20 scale-100 md:scale-[1.03] z-10 opacity-100'
+                          : 'hidden md:flex bg-white/80 border border-purple-100 shadow-sm scale-95 opacity-60 hover:opacity-85'
                       }`}
                     >
                       <div className="relative h-40 lg:h-44 xl:h-48 w-full overflow-hidden bg-slate-100">
@@ -1457,8 +1963,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-purple-600">
               Targeted Relief &amp; Care
             </span>
-            <h2 className="text-2xl lg:text-3xl font-black text-slate-900">
-              Health Care By The Concern
+            <h2 className="text-2xl lg:text-3xl font-bold text-slate-900">
+              Health Care <span className="text-[#9333EA]">By The Concern</span>
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
               Explore specialized medicines and essentials tailored to your exact health concern.
@@ -1469,8 +1975,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             const activeConcern = healthConcerns[activeConcernIdx] || healthConcerns[0];
             return (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
-                {/* Left Side: Active Concern Details (Auto-advances every 3s) */}
-                <div className="lg:col-span-5">
+                {/* Left Side: Active Concern Details (Bottom on mobile, Left on desktop) */}
+                <div className="order-2 lg:order-1 lg:col-span-5">
                   <div className="relative p-5 xl:p-6 rounded-3xl bg-white border border-purple-200/90 shadow-xl shadow-purple-500/10 space-y-3.5">
                     <div className="flex items-center justify-between gap-3">
                       <span className="px-3 py-1 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold uppercase tracking-wider">
@@ -1525,8 +2031,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                   </div>
                 </div>
 
-                {/* Right Side: Circular Rotating Concern Wheel (Fits cleanly in One Frame across all laptop/desktop sizes) */}
-                <div className="lg:col-span-7 flex justify-center py-1">
+                {/* Right Side: Circular Rotating Concern Wheel (Top on mobile, Right on desktop) */}
+                <div className="order-1 lg:order-2 lg:col-span-7 flex justify-center py-1">
                   {(() => {
                     const total = healthConcerns.length;
                     const stepDeg = 360 / total;
@@ -1657,8 +2163,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <span className="text-xs font-extrabold uppercase tracking-wider text-purple-600">
               Connected Medical Stores
             </span>
-            <h2 className="text-2xl lg:text-3xl font-black text-slate-900">
-              Trusted Pharmacies Near You
+            <h2 className="text-2xl lg:text-3xl font-bold text-slate-900">
+              Trusted Pharmacies <span className="text-[#9333EA]">Near You</span>
             </h2>
             <div className="pt-1">
               <button
@@ -1704,12 +2210,12 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                 <div
                   key={`${ph.id}-${idx}`}
                   onClick={onGetYourMedicine}
-                  className="w-[300px] sm:w-[320px] shrink-0 p-5 rounded-3xl bg-[#FAF8FF] border border-purple-200/80 hover:border-purple-500 hover:shadow-xl hover:shadow-purple-500/10 transition-all cursor-pointer flex flex-col justify-between space-y-4"
+                  className="w-[265px] sm:w-[320px] shrink-0 p-3 sm:p-5 rounded-2xl sm:rounded-3xl bg-[#FAF8FF] border border-purple-200/80 hover:border-purple-500 hover:shadow-xl hover:shadow-purple-500/10 transition-all cursor-pointer flex flex-col justify-between space-y-2 sm:space-y-4"
                 >
-                  <div className="space-y-2.5">
+                  <div className="space-y-1.5 sm:space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                        <Store className="w-5 h-5" />
+                      <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-purple-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                        <Store className="w-4 h-4 sm:w-5 sm:h-5" />
                       </div>
                       <span className="px-2.5 py-1 rounded-full bg-white border border-purple-100 text-xs font-extrabold text-amber-500 flex items-center space-x-1 shadow-2xs">
                         <span>★</span>
@@ -1724,13 +2230,13 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                     </h3>
 
                     {/* Pharmacy Address */}
-                    <p className="text-xs text-slate-600 leading-relaxed flex items-start space-x-1.5 line-clamp-2">
+                    <p className="text-xs text-slate-600 leading-snug sm:leading-relaxed flex items-start space-x-1.5">
                       <MapPin className="w-3.5 h-3.5 text-purple-500 shrink-0 mt-0.5" />
-                      <span>{ph.branchName ? `${ph.branchName}, ` : ''}{ph.address}</span>
+                      <span className="line-clamp-1 sm:line-clamp-2">{ph.branchName ? `${ph.branchName}, ` : ''}{ph.address}</span>
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-purple-100 flex items-center justify-between text-xs font-bold">
+                  <div className="pt-2 sm:pt-3 border-t border-purple-100 flex items-center justify-between text-xs font-bold whitespace-nowrap">
                     <span className="text-slate-500">{ph.distanceDisplay} away</span>
                     <span className="text-purple-600 flex items-center space-x-1">
                       <span>Visit Store</span>
@@ -1753,8 +2259,16 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <span className="text-xs font-extrabold uppercase tracking-wider text-purple-600">
               Frequently Asked Questions
             </span>
-            <h2 className="text-2xl lg:text-3xl font-black text-slate-900">
-              {audience === 'patient' ? 'For Patients & Caregivers' : 'For Pharmacy Partners'}
+            <h2 className="text-2xl lg:text-3xl font-bold text-slate-900">
+              {audience === 'patient' ? (
+                <>
+                  For Patients <span className="text-[#9333EA]">&amp; Caregivers</span>
+                </>
+              ) : (
+                <>
+                  For Pharmacy <span className="text-[#9333EA]">Partners</span>
+                </>
+              )}
             </h2>
           </div>
 
@@ -1863,9 +2377,9 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       {/* Dark Purple Multi-Column Footer */}
       <footer id="trust" className="bg-gradient-to-b from-[#230E46] via-[#1A0836] to-[#110424] text-white border-t border-purple-800/70 pt-10 sm:pt-12 pb-6">
         <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 text-center sm:text-left">
             {/* Brand Column + Social & Email Icons */}
-            <div className="lg:col-span-4 space-y-4">
+            <div className="lg:col-span-4 space-y-4 flex flex-col items-center sm:items-start">
               <button
                 type="button"
                 onClick={() => {
@@ -1886,7 +2400,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
               </p>
 
               {/* Social & Contact Icon Links (Instagram, LinkedIn, Twitter/X, Email) */}
-              <div className="flex items-center space-x-2.5 pt-1">
+              <div className="flex items-center justify-center sm:justify-start space-x-2.5 pt-1">
                 <a
                   href="#instagram"
                   aria-label="Instagram"
@@ -2011,23 +2525,23 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                 Trust &amp; Contact
               </h4>
               <ul className="space-y-2.5 text-xs font-semibold text-purple-200/85">
-                <li className="flex items-center space-x-2">
+                <li className="flex items-center justify-center sm:justify-start space-x-2">
                   <ShieldCheck className="w-4 h-4 text-purple-300 shrink-0" />
                   <span>CDSCO Compliant Network</span>
                 </li>
-                <li className="flex items-center space-x-2">
+                <li className="flex items-center justify-center sm:justify-start space-x-2">
                   <Lock className="w-4 h-4 text-purple-300 shrink-0" />
                   <span>DPDP Act 2023 Encrypted</span>
                 </li>
-                <li className="flex items-center space-x-2">
+                <li className="flex items-center justify-center sm:justify-start space-x-2">
                   <Clock className="w-4 h-4 text-purple-300 shrink-0" />
                   <span>24x7 Emergency Discovery</span>
                 </li>
-                <li className="flex items-center space-x-2">
+                <li className="flex items-center justify-center sm:justify-start space-x-2">
                   <CheckCircle2 className="w-4 h-4 text-purple-300 shrink-0" />
                   <span>Zero Silent Substitution</span>
                 </li>
-                <li className="pt-1">
+                <li className="pt-1 flex justify-center sm:justify-start">
                   <a
                     href="mailto:info@techteros.com"
                     className="inline-flex items-center space-x-2 text-white hover:text-purple-200 font-extrabold transition"

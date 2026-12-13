@@ -3,74 +3,6 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import fs from 'fs';
 
-function mednivoSharedDbPlugin(): Plugin {
-  const dbFilePath = path.resolve(__dirname, '../../.mednivo-saas-db.json');
-
-  const attachMiddleware = (middlewares: any) => {
-    middlewares.use('/__mednivo_saas_db', (req: any, res: any) => {
-      res.setHeader('Access-Control-Allow-Origin', '*');
-      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-      res.setHeader('Content-Type', 'application/json');
-
-      if (req.method === 'OPTIONS') {
-        res.statusCode = 204;
-        res.end();
-        return;
-      }
-
-      if (req.method === 'GET') {
-        try {
-          if (fs.existsSync(dbFilePath)) {
-            const raw = fs.readFileSync(dbFilePath, 'utf8');
-            res.statusCode = 200;
-            res.end(raw || '{}');
-            return;
-          }
-        } catch {
-          // fallback empty
-        }
-        res.statusCode = 200;
-        res.end('{"empty":true}');
-        return;
-      }
-
-      if (req.method === 'POST') {
-        let body = '';
-        req.on('data', (chunk: Buffer) => {
-          body += chunk.toString('utf8');
-        });
-        req.on('end', () => {
-          try {
-            if (body && body.trim().startsWith('{')) {
-              fs.writeFileSync(dbFilePath, body, 'utf8');
-            }
-            res.statusCode = 200;
-            res.end('{"ok":true}');
-          } catch {
-            res.statusCode = 500;
-            res.end('{"ok":false}');
-          }
-        });
-        return;
-      }
-
-      res.statusCode = 405;
-      res.end('{"error":"Method not allowed"}');
-    });
-  };
-
-  return {
-    name: 'mednivo-shared-saas-db',
-    configureServer(server) {
-      attachMiddleware(server.middlewares);
-    },
-    configurePreviewServer(server) {
-      attachMiddleware(server.middlewares);
-    },
-  };
-}
-
 function mednivoApkDownloadPlugin(): Plugin {
   const apkFilePath = path.resolve(__dirname, '../../MedNivo.apk');
 
@@ -129,7 +61,7 @@ function mednivoApkDownloadPlugin(): Plugin {
   <div class="card">
     <span class="badge">MedNivo Android Release • v1.0.0</span>
     <h1>Download MedNivo App</h1>
-    <p class="sub">Standalone Android APK — search medicines near you, scan prescriptions, lock 60-min Smart Reserve QR, and test in 13 Indian languages.</p>
+    <p class="sub">Standalone Android APK - search medicines near you, scan prescriptions, lock 60-min Smart Reserve QR, and test in 13 Indian languages.</p>
     <a class="btn" href="/MedNivo.apk" download="MedNivo.apk">&#11015; Download MedNivo.apk (${sizeMb} MB)</a>
     <p class="meta">Android 7.0+ &bull; Signed Release APK</p>
     <div class="steps">
@@ -162,7 +94,7 @@ function mednivoApkDownloadPlugin(): Plugin {
 
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
-  plugins: [react(), mednivoSharedDbPlugin(), mednivoApkDownloadPlugin()],
+  plugins: [react(), mednivoApkDownloadPlugin()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 600,

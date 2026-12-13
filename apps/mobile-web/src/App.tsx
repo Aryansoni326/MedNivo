@@ -183,12 +183,20 @@ export function App() {
     const modeParam = params.get('mode');
     const viewParam = params.get('view');
     const port = window.location.port;
+    const hostname = window.location.hostname.toLowerCase();
     const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
     const compactPath = pathname.replace(/-/g, '');
     const isAdminRoute =
       compactPath === '/superadmin' ||
       compactPath === '/superstaffadmin' ||
       compactPath === '/owneradmin';
+    const isPharmacyWebsite =
+      hostname === 'pharmacy.mednivo.com' ||
+      hostname.startsWith('pharmacy.') ||
+      pathname === '/pharmacy';
+    const isPatientWebsite =
+      hostname === 'mednivo.com' ||
+      hostname === 'www.mednivo.com';
 
     const lang = urlLang || savedSession.lang || 'en';
     const regionalLangCode = urlLang || savedSession.regionalLangCode || lang || 'en';
@@ -207,7 +215,13 @@ export function App() {
       };
     }
 
-    if (viewParam === 'desktop' || viewParam === 'website' || port === '3001') {
+    if (
+      viewParam === 'desktop' ||
+      viewParam === 'website' ||
+      port === '3001' ||
+      isPatientWebsite ||
+      isPharmacyWebsite
+    ) {
       const restoredDesktopApp = Boolean(savedSession.isAuthenticated && savedNav.desktopScreen === 'app');
       return {
         view: (restoredDesktopApp && savedNav.activeView && savedNav.activeView !== 'desktop' && savedNav.activeView !== 'auth-landing'
@@ -657,6 +671,7 @@ export function App() {
           <MultiProductListPage
             sourceSurface={isMobileView ? 'MOBILE_APP' : 'WEBSITE'}
             onBack={goBack}
+            onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
             onOrderCompleted={rec => {
               showToast(`Order ${rec.id} sent to ${rec.pharmaciesCount} pharmacy(ies)!`);
             }}
@@ -680,6 +695,7 @@ export function App() {
           onBuyNow={handleBuyNow}
           onViewProduct={openProductPage}
           onOpenRequest={() => navigateTo('request')}
+          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
         />
       )}
 
@@ -777,6 +793,7 @@ export function App() {
           onBack={goBack}
           onChangeLocation={() => setIsLocationPickerOpen(true)}
           onOpenCamera={() => setIsCameraOpen(true)}
+          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
           onSendRequest={({ medicines, attachmentLabel }) => {
             const newReq: MobileMedicineRequest = {
               id: `req_${Date.now()}`,
@@ -1217,7 +1234,10 @@ export function App() {
                 }
                 showToast(`Language set to ${selected.nativeName}`);
               }}
-              onCompleteLanguage={() => setPreAuthStep('location')}
+              onCompleteLanguage={() => {
+                setPreAuthStep('auth');
+                setDesktopScreen('login');
+              }}
               onSelectLocation={loc => {
                 setLocationText(loc);
                 if (!savedLocations.includes(loc)) {
@@ -1244,7 +1264,7 @@ export function App() {
           isDark={isDark}
           onToggleTheme={() => setIsDark(!isDark)}
           onBackToLanding={() => {
-            setPreAuthStep('location');
+            setPreAuthStep('language');
             setDesktopScreen('preauth');
           }}
           onAuthSuccess={user => {
@@ -1717,36 +1737,109 @@ export function App() {
       );
     }
 
+    const openWebsiteSearchResult = async (query: string) => {
+      const trimmed = query.trim();
+      setIsAuthenticated(true);
+      setDesktopScreen('app');
+      if (!trimmed) {
+        navigateTo('search');
+        return;
+      }
+      const match = await findProductAcrossAppAndBackend(trimmed);
+      if (match.medicine) {
+        openProductPage(medicineToWellnessProduct(match.medicine));
+      } else if (match.wellnessProduct) {
+        openProductPage(match.wellnessProduct);
+      } else {
+        setSearchInitialQuery(match.normalizedQuery || trimmed);
+        setVoiceMatchedMedicine(null);
+        navigateTo('search');
+      }
+    };
+
     return (
-      <DesktopLandingPage
-        key={`${regionalLangCode}_landing`}
-        isDark={isDark}
-        onToggleTheme={() => setIsDark(!isDark)}
-        isAuthenticated={isAuthenticated}
-        onGetYourMedicine={() => {
-          if (isAuthenticated) {
-            setActiveView('home');
+      <>
+        <DesktopLandingPage
+          key={`${regionalLangCode}_landing`}
+          isDark={isDark}
+          onToggleTheme={() => setIsDark(!isDark)}
+          isAuthenticated={isAuthenticated}
+          onGetYourMedicine={() => {
+            if (isAuthenticated) {
+              setActiveView('home');
+              setDesktopScreen('app');
+            } else {
+              setPreAuthStep('language');
+              setDesktopScreen('preauth');
+            }
+          }}
+          onOpenPartnerPortal={() => setDesktopScreen('partner')}
+          onOpenLogin={() => {
+            if (isAuthenticated) {
+              setActiveView('home');
+              setDesktopScreen('app');
+            } else {
+              setPreAuthStep('language');
+              setDesktopScreen('preauth');
+            }
+          }}
+          onSwitchToMobile={() => {
+            setIsMobileView(true);
+            if (activeView === 'desktop') setActiveView(isAuthenticated ? 'home' : 'auth-landing');
+          }}
+          onSearchMedicine={q => void openWebsiteSearchResult(q)}
+          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
+        />
+        <VoiceAssistantModal
+          isOpen={isVoiceModalOpen}
+          onClose={() => setIsVoiceModalOpen(false)}
+          defaultLangCode={regionalLangCode}
+          onExecuteIntent={async result => {
+            setIsAuthenticated(true);
             setDesktopScreen('app');
-          } else {
-            setPreAuthStep('language');
-            setDesktopScreen('preauth');
-          }
-        }}
-        onOpenPartnerPortal={() => setDesktopScreen('partner')}
-        onOpenLogin={() => {
-          if (isAuthenticated) {
-            setActiveView('home');
-            setDesktopScreen('app');
-          } else {
-            setPreAuthStep('language');
-            setDesktopScreen('preauth');
-          }
-        }}
-        onSwitchToMobile={() => {
-          setIsMobileView(true);
-          if (activeView === 'desktop') setActiveView(isAuthenticated ? 'home' : 'auth-landing');
-        }}
-      />
+            if (result.action === 'upload-rx') {
+              setIsCameraOpen(true);
+              return;
+            }
+            if (result.action === 'nearby') {
+              navigateTo('all-pharmacies');
+              return;
+            }
+            if (result.action === 'request') {
+              if (result.query?.trim()) {
+                setRequestInitialMedicine(result.query.trim());
+              }
+              navigateTo('request');
+              return;
+            }
+            if (result.matchedMedicine) {
+              const product = medicineToWellnessProduct(result.matchedMedicine);
+              showToast(`Opening "${product.name}"`);
+              openProductPage(product);
+              return;
+            }
+            if (result.matchedWellnessProduct) {
+              showToast(`Opening "${result.matchedWellnessProduct.name}"`);
+              openProductPage(result.matchedWellnessProduct);
+              return;
+            }
+            if (result.action === 'concern-products' && result.concernResult) {
+              setSelectedConcernId(result.concernResult.concernId);
+              navigateTo('all-concerns');
+              return;
+            }
+            if (result.action === 'category' && result.categoryId) {
+              const matchedCat =
+                WELLNESS_CATEGORIES.find(c => c.id === result.categoryId) ||
+                WELLNESS_CATEGORIES[0];
+              setSelectedCategory(matchedCat);
+              navigateTo('category-products');
+              return;
+            }
+            await openWebsiteSearchResult(result.query || result.transcript);
+          }}
+        />
+      </>
     );
   }
 
@@ -1817,7 +1910,7 @@ export function App() {
                 }
                 showToast(`Language set to ${selected.nativeName}`);
               }}
-              onCompleteLanguage={() => setPreAuthStep('location')}
+              onCompleteLanguage={() => setPreAuthStep('auth')}
               onSelectLocation={loc => {
                 setLocationText(loc);
                 if (!savedLocations.includes(loc)) {
@@ -1831,7 +1924,7 @@ export function App() {
           ) : (
             <AuthLandingScreen
               isDark={false}
-              onBack={() => setPreAuthStep('location')}
+              onBack={() => setPreAuthStep('language')}
               onAuthSuccess={user => {
                 setUserName(user.name);
                 setUserContact(user.contact);

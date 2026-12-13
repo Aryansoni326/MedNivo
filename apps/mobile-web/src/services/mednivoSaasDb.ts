@@ -19,24 +19,13 @@ import {
   SalesInvoiceRecord,
   StockReservationRecord,
 } from '../surfaces/pharmacy-partner/pharmaOsTypes';
+import { mednivoApi } from '../api-client/mednivoApi';
 
 export const MEDNIVO_SAAS_DB_KEY = 'mednivo_unified_saas_db_v2';
 const DB_CHANGE_EVENT = 'mednivo-saas-db-changed';
-const DB_BROADCAST_CHANNEL = 'mednivo_saas_db_broadcast_v5';
-const REMOTE_SYNC_PATH = '/__mednivo_saas_db';
 
-let sharedBroadcastChannel: BroadcastChannel | null = null;
-function getBroadcastChannel(): BroadcastChannel | null {
-  if (typeof BroadcastChannel === 'undefined') return null;
-  if (!sharedBroadcastChannel) {
-    try {
-      sharedBroadcastChannel = new BroadcastChannel(DB_BROADCAST_CHANNEL);
-    } catch {
-      return null;
-    }
-  }
-  return sharedBroadcastChannel;
-}
+let memorySaasDb: MedNivoSaasDbState | null = null;
+let lastRemoteUpdatedAt = '';
 
 function mergeById<T extends { id: string }>(primary: T[] = [], secondary: T[] = []): T[] {
   const map = new Map<string, T>();
@@ -80,81 +69,37 @@ function mergeSaasStates(local: MedNivoSaasDbState, remote: MedNivoSaasDbState):
   };
 }
 
-let lastRemoteUpdatedAt = '';
-function getSyncEndpoints(): string[] {
-  if (typeof window === 'undefined') return [];
-  const endpoints = [REMOTE_SYNC_PATH];
-  const host = window.location.hostname;
-  if (host === 'localhost' || host === '127.0.0.1') {
-    for (const port of ['3000', '3001', '3002']) {
-      if (window.location.port !== port) {
-        endpoints.push(`${window.location.protocol}//${host}:${port}${REMOTE_SYNC_PATH}`);
-      }
-    }
-  }
-  return endpoints;
-}
-
 async function pushSaasDbToRemote(state: MedNivoSaasDbState): Promise<void> {
-  if (typeof fetch === 'undefined' || typeof window === 'undefined') return;
-  const payload = JSON.stringify(state);
-  const endpoints = getSyncEndpoints();
-  await Promise.allSettled(
-    endpoints.slice(0, 1).map(url =>
-      fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: payload,
-      })
-    )
-  );
+  if (typeof window === 'undefined') return;
+  try {
+    await mednivoApi.saveSaasState(state);
+  } catch {
+    // Keep memory state; API sync retries on next mutation or reconnect
+  }
 }
 
 async function pullSaasDbFromRemote(onUpdated: (state: MedNivoSaasDbState) => void): Promise<void> {
-  if (typeof fetch === 'undefined' || typeof window === 'undefined') return;
-  const endpoints = getSyncEndpoints();
-  for (const url of endpoints) {
-    try {
-      const res = await fetch(url, { method: 'GET' });
-      if (!res.ok) continue;
-      const data = await res.json();
-      if (!data || data.empty || !data.version || Number(data.version) < 7 || !Array.isArray(data.tenants)) continue;
-      const remoteNormalized: MedNivoSaasDbState = {
-        ...(data as MedNivoSaasDbState),
-        version: 7,
-        tenants: (data.tenants as RegisteredPharmacyTenant[]).map(t =>
-          t.branchId === 'branch_01'
-            ? {
-                ...t,
-                pharmacyName: 'Apollo Pharmacy - Navrangpura',
-                addressLine1: 'Shop 12, Shivalik Arcade, Near Navrangpura Six Roads, CG Road',
-                locality: 'Navrangpura',
-                pincode: '380009',
-                latitude: 23.0365,
-                longitude: 72.5611,
-              }
-            : t
-        ),
-      };
-      const local = loadSaasDb();
-      const merged = mergeSaasStates(local, remoteNormalized);
-      const changed =
-        merged.updatedAt !== local.updatedAt ||
-        (merged.customerOrders?.length || 0) !== (local.customerOrders?.length || 0) ||
-        merged.draftBills.length !== local.draftBills.length ||
-        merged.tenants.length !== local.tenants.length ||
-        merged.customProducts.length !== local.customProducts.length;
-      if (changed && data.updatedAt !== lastRemoteUpdatedAt) {
-        lastRemoteUpdatedAt = merged.updatedAt;
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem(MEDNIVO_SAAS_DB_KEY, JSON.stringify(merged));
-        }
-        onUpdated(merged);
-      }
-      break;
-    } catch {
-      // try next endpoint silently
+  if (typeof window === 'undefined') return;
+  try {
+    const data = await mednivoApi.getSaasState<MedNivoSaasDbState>();
+    if (!data || data.empty || !data.version || Number(data.version) < 7 || !Array.isArray(data.tenants)) {
+      return;
     }
+    const local = loadSaasDb();
+    const merged = mergeSaasStates(local, data);
+    const changed =
+      merged.updatedAt !== local.updatedAt ||
+      (merged.customerOrders?.length || 0) !== (local.customerOrders?.length || 0) ||
+      merged.draftBills.length !== local.draftBills.length ||
+      merged.tenants.length !== local.tenants.length ||
+      merged.customProducts.length !== local.customProducts.length;
+    if (changed && data.updatedAt !== lastRemoteUpdatedAt) {
+      lastRemoteUpdatedAt = merged.updatedAt;
+      memorySaasDb = merged;
+      onUpdated(merged);
+    }
+  } catch {
+    // Offline or API booting
   }
 }
 
@@ -552,72 +497,10 @@ function buildInitialSaasDb(): MedNivoSaasDbState {
 }
 
 export function loadSaasDb(): MedNivoSaasDbState {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const raw = localStorage.getItem(MEDNIVO_SAAS_DB_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as MedNivoSaasDbState;
-        if (parsed && parsed.version === 7 && Array.isArray(parsed.tenants)) {
-          return {
-            ...parsed,
-            customerOrders: Array.isArray(parsed.customerOrders) ? parsed.customerOrders : [],
-            invoicesByBranch: parsed.invoicesByBranch || {},
-          };
-        }
-        // Clean v3..v6 -> v7 upgrade: preserve registered pharmacies & product stocks while clearing all demo billing entries/orders/drafts for clean end-to-end testing
-        if (parsed && parsed.version >= 3 && parsed.version < 7 && Array.isArray(parsed.tenants)) {
-          const seededExtraRe = /^branch_(09|[12]\d|30)$/;
-          const cleanedStocks: Record<string, Record<string, BranchStockEntry>> = {};
-          Object.entries(parsed.branchStocks || {}).forEach(([bId, bMap]) => {
-            if (seededExtraRe.test(bId)) return;
-            const nextB: Record<string, BranchStockEntry> = {};
-            Object.entries(bMap || {}).forEach(([pId, entry]) => {
-              if (entry && (entry.quantity > 0 || entry.reservedQty > 0)) {
-                nextB[pId] = { ...entry, reservedQty: 0 };
-              }
-            });
-            cleanedStocks[bId] = nextB;
-          });
-          const upgradedTenants = parsed.tenants
-            .filter(t => !seededExtraRe.test(t.branchId))
-            .map(t =>
-              t.branchId === 'branch_01'
-                ? {
-                    ...t,
-                    pharmacyName: 'Apollo Pharmacy - Navrangpura',
-                    addressLine1:
-                      'Shop 12, Shivalik Arcade, Near Navrangpura Six Roads, CG Road',
-                    locality: 'Navrangpura',
-                    pincode: '380009',
-                    latitude: 23.0365,
-                    longitude: 72.5611,
-                  }
-                : t
-            );
-          const migrated: MedNivoSaasDbState = {
-            ...parsed,
-            version: 7,
-            tenants: upgradedTenants,
-            branchStocks: cleanedStocks,
-            missions: [],
-            reservations: [],
-            multiOrders: [],
-            draftBills: [],
-            customerOrders: [],
-            invoicesByBranch: {},
-            updatedAt: new Date().toISOString(),
-          };
-          saveSaasDb(migrated, true);
-          return migrated;
-        }
-      }
-    }
-  } catch {
-    // fallback to fresh seed
+  if (!memorySaasDb) {
+    memorySaasDb = buildInitialSaasDb();
   }
-  const seeded = buildInitialSaasDb();
-  saveSaasDb(seeded, false);
-  return seeded;
+  return memorySaasDb;
 }
 
 export function saveSaasDb(next: MedNivoSaasDbState, notify = true): void {
@@ -626,20 +509,9 @@ export function saveSaasDb(next: MedNivoSaasDbState, notify = true): void {
     updatedAt: new Date().toISOString(),
   };
   lastRemoteUpdatedAt = stamped.updatedAt;
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(MEDNIVO_SAAS_DB_KEY, JSON.stringify(stamped));
-    }
-  } catch {
-    // ignore storage quota errors
-  }
+  memorySaasDb = stamped;
   if (notify && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
-    try {
-      getBroadcastChannel()?.postMessage({ updatedAt: stamped.updatedAt });
-    } catch {
-      // ignore broadcast errors
-    }
     void pushSaasDbToRemote(stamped);
   }
 }
@@ -666,25 +538,15 @@ export function useMedNivoSaasDb(): [
     };
 
     window.addEventListener(DB_CHANGE_EVENT, sync);
-    window.addEventListener('storage', sync);
     window.addEventListener('focus', syncRemote);
-
-    const ch = getBroadcastChannel();
-    if (ch) {
-      ch.addEventListener('message', sync);
-    }
+    const unsubscribeSse = mednivoApi.subscribeSaasEvents(syncRemote);
 
     syncRemote();
-    const pollId = window.setInterval(syncRemote, 1800);
 
     return () => {
       window.removeEventListener(DB_CHANGE_EVENT, sync);
-      window.removeEventListener('storage', sync);
       window.removeEventListener('focus', syncRemote);
-      if (ch) {
-        ch.removeEventListener('message', sync);
-      }
-      window.clearInterval(pollId);
+      unsubscribeSse();
     };
   }, []);
 

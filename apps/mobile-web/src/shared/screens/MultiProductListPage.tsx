@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   QrCode,
   FileText,
+  Mic,
 } from 'lucide-react';
 import {
   commitMultiPharmacyOrderToSaasDb,
@@ -30,6 +31,7 @@ interface MultiProductListPageProps {
   onBack?: () => void;
   initialRawList?: string;
   onOrderCompleted?: (record: MultiOrderRecord) => void;
+  onOpenVoiceSearch?: () => void;
 }
 
 const SAMPLE_10_ITEM_LIST = `Augmentin 625 Duo x2
@@ -48,6 +50,7 @@ export const MultiProductListPage: React.FC<MultiProductListPageProps> = ({
   onBack,
   initialRawList = '',
   onOrderCompleted,
+  onOpenVoiceSearch,
 }) => {
   const [db] = useMedNivoSaasDb();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -242,8 +245,19 @@ export const MultiProductListPage: React.FC<MultiProductListPageProps> = ({
               value={addSearch}
               onChange={e => setAddSearch(e.target.value)}
               placeholder="Search DB to add more medicines/products..."
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"
+              className={`w-full pl-9 ${onOpenVoiceSearch ? 'pr-9' : 'pr-3'} py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold`}
             />
+            {onOpenVoiceSearch && (
+              <button
+                type="button"
+                onClick={onOpenVoiceSearch}
+                aria-label="Voice Search Medicine"
+                title="Search medicine using Voice Search"
+                className="absolute right-2 top-1.5 p-1 rounded-lg text-purple-600 hover:bg-purple-100 cursor-pointer"
+              >
+                <Mic className="w-4 h-4" />
+              </button>
+            )}
             {addSearchResults.length > 0 && (
               <div className="absolute left-0 right-0 top-full mt-1 z-30 rounded-2xl bg-white border border-purple-200 shadow-xl overflow-hidden divide-y divide-purple-50">
                 {addSearchResults.map(prod => (

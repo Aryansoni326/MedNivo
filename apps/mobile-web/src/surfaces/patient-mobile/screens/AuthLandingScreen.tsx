@@ -5,7 +5,13 @@ import {
   ArrowRight,
   Sparkles,
   CheckCircle2,
+  Mail,
 } from 'lucide-react';
+import {
+  signInWithGooglePopup,
+  sendEmailFourDigitOtp,
+  verifyEmailFourDigitOtp,
+} from '../../../services/googleEmailAuth';
 
 interface AuthLandingScreenProps {
   isDark?: boolean;
@@ -19,22 +25,77 @@ export const AuthLandingScreen: React.FC<AuthLandingScreenProps> = ({
   onAuthSuccess,
 }) => {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
-  const [step, setStep] = useState<'choice' | 'mobile-otp'>('choice');
+  const [step, setStep] = useState<'choice' | 'mobile-otp' | 'email-otp'>('choice');
   const [fullName, setFullName] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [verifiedGoogleName, setVerifiedGoogleName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('9876543210');
   const [otpCode, setOtpCode] = useState('849201');
+  const [emailOtpCode, setEmailOtpCode] = useState('');
+  const [emailDeliveryMode, setEmailDeliveryMode] = useState<'smtp' | 'preview'>('preview');
+  const [emailPreviewOtp, setEmailPreviewOtp] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
 
-  const handleGoogleAuth = () => {
+  const dispatchEmailOtp = async (targetEmail: string, targetName?: string) => {
+    setAuthError(null);
     setIsLoading(true);
-    setTimeout(() => {
+    try {
+      const resp = await sendEmailFourDigitOtp(targetEmail, targetName);
       setIsLoading(false);
+      if (!resp.ok) {
+        setAuthError(resp.error || 'Could not send 4-digit OTP to your email.');
+        return;
+      }
+      setEmailInput(resp.email || targetEmail);
+      setEmailDeliveryMode(resp.deliveryMode || 'preview');
+      setEmailPreviewOtp(resp.previewOtp || null);
+      setEmailOtpCode('');
+      setStep('email-otp');
+    } catch {
+      setIsLoading(false);
+      setAuthError('Network error while sending 4-digit OTP.');
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setAuthError(null);
+    setIsLoading(true);
+    try {
+      const googleUser = await signInWithGooglePopup();
+      setVerifiedGoogleName(googleUser.name);
+      await dispatchEmailOtp(googleUser.email, fullName.trim() || googleUser.name);
+    } catch (err: any) {
+      setIsLoading(false);
+      setAuthError(err?.message || 'Google Sign-In failed.');
+    }
+  };
+
+  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    const cleaned = emailOtpCode.replace(/\D/g, '').slice(0, 4);
+    if (cleaned.length !== 4) {
+      setAuthError('Please enter the 4-digit OTP sent to your email.');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const resp = await verifyEmailFourDigitOtp(emailInput.trim(), cleaned);
+      setIsLoading(false);
+      if (!resp.ok) {
+        setAuthError(resp.error || 'Invalid 4-digit OTP.');
+        return;
+      }
       onAuthSuccess({
-        name: fullName.trim() || 'Aarav Mehta',
-        contact: 'aarav.mehta@gmail.com',
+        name: resp.name || verifiedGoogleName || fullName.trim() || emailInput.split('@')[0] || 'MedNivo User',
+        contact: resp.email || emailInput.trim(),
         method: 'google',
       });
-    }, 450);
+    } catch {
+      setIsLoading(false);
+      setAuthError('Could not verify OTP. Please try again.');
+    }
   };
 
   const handleSendMobileOtp = (e: React.FormEvent) => {
@@ -135,6 +196,12 @@ export const AuthLandingScreen: React.FC<AuthLandingScreenProps> = ({
           </button>
         </div>
 
+        {authError && (
+          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 text-center">
+            {authError}
+          </div>
+        )}
+
         {step === 'choice' ? (
           <div className="space-y-3.5">
             {/* Google Sign In / Sign Up Button at Top */}
@@ -178,6 +245,38 @@ export const AuthLandingScreen: React.FC<AuthLandingScreenProps> = ({
               </div>
             )}
 
+            {/* Email Login/Create (4-Digit OTP) */}
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                void dispatchEmailOtp(emailInput.trim(), fullName.trim());
+              }}
+              className="space-y-2.5"
+            >
+              <label className="block text-[11px] font-bold text-slate-700">
+                {authMode === 'login' ? 'Or Login with Email (4-Digit OTP)' : 'Or Sign Up with Email (4-Digit OTP)'}
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 text-purple-400 absolute left-3.5 top-3.5" />
+                <input
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={e => setEmailInput(e.target.value)}
+                  placeholder="you@gmail.com"
+                  className="w-full pl-10 pr-4 py-3 rounded-2xl bg-purple-50/50 border border-purple-200 text-sm font-bold text-slate-900 focus:outline-none focus:border-purple-500"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3 rounded-2xl bg-purple-100 hover:bg-purple-200 text-purple-800 font-extrabold text-xs flex items-center justify-center space-x-2 transition"
+              >
+                <span>{isLoading ? 'Sending 4-Digit OTP...' : 'Send 4-Digit Email OTP'}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </form>
+
             {/* Mobile Number Login/Create */}
             <form onSubmit={handleSendMobileOtp} className="space-y-2.5">
               <label className="block text-[11px] font-bold text-slate-700">
@@ -209,6 +308,64 @@ export const AuthLandingScreen: React.FC<AuthLandingScreenProps> = ({
               </button>
             </form>
           </div>
+        ) : step === 'email-otp' ? (
+          /* 4-Digit Email OTP Verification Step */
+          <form onSubmit={handleVerifyEmailOtp} className="space-y-3.5 p-4 rounded-3xl bg-purple-50/70 border border-purple-200">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-purple-700 truncate">
+                4-Digit OTP sent to {emailInput}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('choice');
+                  setAuthError(null);
+                }}
+                className="text-[11px] font-bold text-purple-600 underline shrink-0"
+              >
+                Edit
+              </button>
+            </div>
+
+            {emailDeliveryMode === 'smtp' ? (
+              <p className="text-[11px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 font-semibold">
+                Check your email inbox for the 4-digit verification OTP.
+              </p>
+            ) : (
+              <p className="text-[11px] text-purple-700 bg-white border border-purple-200 rounded-xl px-3 py-2 font-semibold">
+                Email OTP Preview: <span className="font-mono font-black">{emailPreviewOtp}</span>
+              </p>
+            )}
+
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              required
+              placeholder="• • • •"
+              value={emailOtpCode}
+              onChange={e => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              className="w-full text-center tracking-[0.65em] font-mono text-xl font-black py-3 rounded-2xl bg-white border border-purple-300 text-slate-900 focus:outline-none focus:border-purple-500"
+            />
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full py-3.5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-sm flex items-center justify-center space-x-2 shadow-lg shadow-purple-500/25"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{isLoading ? 'Verifying OTP...' : 'Verify 4-Digit OTP & Enter MedNivo'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isLoading}
+              onClick={() => void dispatchEmailOtp(emailInput.trim(), verifiedGoogleName || fullName.trim())}
+              className="w-full text-[11px] font-bold text-purple-700 underline"
+            >
+              Resend 4-Digit OTP
+            </button>
+          </form>
         ) : (
           /* Mobile OTP Verification Step */
           <form onSubmit={handleVerifyOtp} className="space-y-3.5 p-4 rounded-3xl bg-purple-50/70 border border-purple-200">

@@ -4,8 +4,17 @@
   "private": true,
   "scripts": {
     "dev": "pnpm --filter @mednivo/mobile-web dev",
+    "dev:api": "pnpm --filter @mednivo/api dev",
     "build": "pnpm --filter @mednivo/mobile-web build",
-    "test": "pnpm --filter @mednivo/api test"
+    "test": "pnpm --filter @mednivo/api test",
+    "test:db": "pnpm --filter @mednivo/api test:db",
+    "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
+    "db:down": "docker compose -f docker-compose.dev.yml down",
+    "db:migrate": "pnpm --filter @mednivo/api db:migrate",
+    "db:deploy": "pnpm --filter @mednivo/api db:deploy",
+    "db:seed": "pnpm --filter @mednivo/api db:seed",
+    "db:studio": "pnpm --filter @mednivo/api db:studio",
+    "db:reset": "pnpm --filter @mednivo/api db:reset"
   },
   "devDependencies": {
     "typescript": "^5.5.4"

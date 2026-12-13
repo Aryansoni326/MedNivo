@@ -9,7 +9,13 @@ import {
   Sun,
   Moon,
   User,
+  Mail,
 } from 'lucide-react';
+import {
+  signInWithGooglePopup,
+  sendEmailFourDigitOtp,
+  verifyEmailFourDigitOtp,
+} from '../../services/googleEmailAuth';
 
 interface DesktopAuthPageProps {
   initialMode?: 'login' | 'register';
@@ -27,28 +33,88 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
   onAuthSuccess,
 }) => {
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
-  const [step, setStep] = useState<'form' | 'otp'>('form');
+  const [step, setStep] = useState<'form' | 'otp' | 'email-otp'>('form');
+  const [authChannel, setAuthChannel] = useState<'email' | 'mobile'>('email');
   const [fullName, setFullName] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const [verifiedGoogleName, setVerifiedGoogleName] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('9876543210');
   const [otpCode, setOtpCode] = useState('849201');
+  const [emailOtpCode, setEmailOtpCode] = useState('');
+  const [emailDeliveryMode, setEmailDeliveryMode] = useState<'smtp' | 'preview'>('preview');
+  const [emailPreviewOtp, setEmailPreviewOtp] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  const handleGoogleAuth = () => {
+  const dispatchEmailOtp = async (targetEmail: string, targetName?: string) => {
+    setAuthError(null);
     setIsLoading(true);
-    setTimeout(() => {
+    try {
+      const resp = await sendEmailFourDigitOtp(targetEmail, targetName);
       setIsLoading(false);
-      onAuthSuccess({
-        name: fullName.trim() || 'Aarav Mehta',
-        contact: 'aarav.mehta@gmail.com',
-        method: 'google',
-      });
-    }, 350);
+      if (!resp.ok) {
+        setAuthError(resp.error || 'Could not send 4-digit OTP to your email.');
+        return;
+      }
+      setEmailInput(resp.email || targetEmail);
+      setEmailDeliveryMode(resp.deliveryMode || 'preview');
+      setEmailPreviewOtp(resp.previewOtp || null);
+      setEmailOtpCode('');
+      setStep('email-otp');
+    } catch {
+      setIsLoading(false);
+      setAuthError('Network error while sending 4-digit OTP.');
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setAuthError(null);
+    setIsLoading(true);
+    try {
+      const googleUser = await signInWithGooglePopup();
+      setVerifiedGoogleName(googleUser.name);
+      await dispatchEmailOtp(googleUser.email, fullName.trim() || googleUser.name);
+    } catch (err: any) {
+      setIsLoading(false);
+      setAuthError(err?.message || 'Google Sign-In failed.');
+    }
   };
 
   const handleSendOtp = (e: React.FormEvent) => {
     e.preventDefault();
+    if (authChannel === 'email') {
+      void dispatchEmailOtp(emailInput.trim(), fullName.trim());
+      return;
+    }
     if (phoneNumber.replace(/\D/g, '').length < 10) return;
     setStep('otp');
+  };
+
+  const handleVerifyEmailOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    const cleaned = emailOtpCode.replace(/\D/g, '').slice(0, 4);
+    if (cleaned.length !== 4) {
+      setAuthError('Please enter the 4-digit OTP sent to your email.');
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const resp = await verifyEmailFourDigitOtp(emailInput.trim(), cleaned);
+      setIsLoading(false);
+      if (!resp.ok) {
+        setAuthError(resp.error || 'Invalid 4-digit OTP.');
+        return;
+      }
+      onAuthSuccess({
+        name: resp.name || verifiedGoogleName || fullName.trim() || emailInput.split('@')[0] || 'MedNivo User',
+        contact: resp.email || emailInput.trim(),
+        method: 'google',
+      });
+    } catch {
+      setIsLoading(false);
+      setAuthError('Could not verify OTP. Please try again.');
+    }
   };
 
   const handleVerifyOtp = (e: React.FormEvent) => {
@@ -112,8 +178,46 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
             </p>
           </div>
 
+          {authError && (
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700 text-center">
+              {authError}
+            </div>
+          )}
+
           {step === 'form' ? (
             <div className="space-y-4">
+              {/* Email / Mobile Toggle */}
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-purple-50 dark:bg-[#1A1528] border border-purple-100 dark:border-[#2E254B]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthChannel('email');
+                    setAuthError(null);
+                  }}
+                  className={`py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    authChannel === 'email'
+                      ? 'bg-purple-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-purple-200 hover:text-purple-700'
+                  }`}
+                >
+                  Email (4-Digit OTP)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthChannel('mobile');
+                    setAuthError(null);
+                  }}
+                  className={`py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                    authChannel === 'mobile'
+                      ? 'bg-purple-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-purple-200 hover:text-purple-700'
+                  }`}
+                >
+                  Mobile Number
+                </button>
+              </div>
+
               <form onSubmit={handleSendOtp} className="space-y-3.5">
                 {mode === 'register' && (
                   <div>
@@ -134,34 +238,64 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
                   </div>
                 )}
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-purple-200 mb-1">
-                    Mobile Number
-                  </label>
-                  <div className="flex items-center space-x-2">
-                    <div className="px-3.5 py-3 rounded-2xl bg-purple-50 dark:bg-[#1A1528] border border-purple-200 dark:border-[#2E254B] text-xs font-extrabold text-purple-700 dark:text-purple-300">
-                      +91
-                    </div>
-                    <div className="relative flex-1">
-                      <Phone className="w-4 h-4 text-purple-400 absolute left-3.5 top-3.5" />
+                {authChannel === 'email' ? (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-purple-200 mb-1">
+                      Registered Email Address
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-purple-400 absolute left-3.5 top-3.5" />
                       <input
-                        type="tel"
-                        maxLength={10}
+                        type="email"
                         required
-                        value={phoneNumber}
-                        onChange={e => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
-                        placeholder="10-digit mobile number"
+                        value={emailInput}
+                        onChange={e => setEmailInput(e.target.value)}
+                        placeholder="you@gmail.com"
                         className="w-full pl-10 pr-4 py-3 rounded-2xl bg-purple-50/50 dark:bg-[#0B0913] border border-purple-200 dark:border-[#2E254B] text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
                       />
                     </div>
                   </div>
-                </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-purple-200 mb-1">
+                      Mobile Number
+                    </label>
+                    <div className="flex items-center space-x-2">
+                      <div className="px-3.5 py-3 rounded-2xl bg-purple-50 dark:bg-[#1A1528] border border-purple-200 dark:border-[#2E254B] text-xs font-extrabold text-purple-700 dark:text-purple-300">
+                        +91
+                      </div>
+                      <div className="relative flex-1">
+                        <Phone className="w-4 h-4 text-purple-400 absolute left-3.5 top-3.5" />
+                        <input
+                          type="tel"
+                          maxLength={10}
+                          required
+                          value={phoneNumber}
+                          onChange={e => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
+                          placeholder="10-digit mobile number"
+                          className="w-full pl-10 pr-4 py-3 rounded-2xl bg-purple-50/50 dark:bg-[#0B0913] border border-purple-200 dark:border-[#2E254B] text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <button
                   type="submit"
-                  className="w-full py-3.5 rounded-2xl bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-400 text-white dark:text-slate-950 font-extrabold text-sm flex items-center justify-center space-x-2 shadow-lg shadow-purple-500/25 transition"
+                  disabled={isLoading}
+                  className="w-full py-3.5 rounded-2xl bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-400 text-white dark:text-slate-950 font-extrabold text-sm flex items-center justify-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
                 >
-                  <span>{mode === 'login' ? 'Login with Mobile OTP' : 'Register with Mobile OTP'}</span>
+                  <span>
+                    {authChannel === 'email'
+                      ? isLoading
+                        ? 'Sending 4-Digit OTP...'
+                        : mode === 'login'
+                          ? 'Send 4-Digit Email OTP'
+                          : 'Sign Up with Email OTP'
+                      : mode === 'login'
+                        ? 'Login with Mobile OTP'
+                        : 'Register with Mobile OTP'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </form>
@@ -178,7 +312,7 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
                 type="button"
                 onClick={handleGoogleAuth}
                 disabled={isLoading}
-                className="w-full py-3.5 px-4 rounded-2xl bg-white dark:bg-[#1A1528] border-2 border-purple-200 dark:border-[#2E254B] hover:border-purple-400 text-slate-900 dark:text-white font-bold text-sm flex items-center justify-center space-x-3 transition"
+                className="w-full py-3.5 px-4 rounded-2xl bg-white dark:bg-[#1A1528] border-2 border-purple-200 dark:border-[#2E254B] hover:border-purple-400 text-slate-900 dark:text-white font-bold text-sm flex items-center justify-center space-x-3 transition cursor-pointer"
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24">
                   <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.4 1 3.5 3.6 1.6 7.4l3.7 2.8C6.2 7.2 8.9 5 12 5z" />
@@ -189,6 +323,63 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
                 <span>{mode === 'login' ? 'Sign in with Google' : 'Sign up with Google'}</span>
               </button>
             </div>
+          ) : step === 'email-otp' ? (
+            <form onSubmit={handleVerifyEmailOtp} className="space-y-4">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-purple-700 dark:text-purple-300 truncate max-w-[240px]">
+                  4-Digit OTP sent to {emailInput}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('form');
+                    setAuthError(null);
+                  }}
+                  className="font-bold text-purple-600 dark:text-purple-400 underline shrink-0 cursor-pointer"
+                >
+                  Change Email
+                </button>
+              </div>
+
+              {emailDeliveryMode === 'smtp' ? (
+                <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 font-semibold">
+                  Check your email inbox for the 4-digit MedNivo verification OTP.
+                </p>
+              ) : (
+                <p className="text-xs text-purple-700 bg-purple-50 border border-purple-200 rounded-xl px-3 py-2 font-semibold">
+                  Email OTP Preview: <span className="font-mono font-black">{emailPreviewOtp}</span> (Add SMTP_USER &amp; SMTP_PASS in .env for live inbox email)
+                </p>
+              )}
+
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={4}
+                required
+                placeholder="• • • •"
+                value={emailOtpCode}
+                onChange={e => setEmailOtpCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                className="w-full text-center tracking-[0.65em] font-mono text-2xl font-black py-3.5 rounded-2xl bg-purple-50/50 dark:bg-[#0B0913] border border-purple-300 dark:border-purple-500/40 text-slate-900 dark:text-white focus:outline-none focus:border-purple-500"
+              />
+
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="w-full py-3.5 rounded-2xl bg-purple-600 hover:bg-purple-700 dark:bg-purple-500 dark:hover:bg-purple-400 text-white dark:text-slate-950 font-extrabold text-sm flex items-center justify-center space-x-2 shadow-lg shadow-purple-500/25 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{isLoading ? 'Verifying OTP...' : 'Verify 4-Digit OTP & Continue'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => void dispatchEmailOtp(emailInput.trim(), verifiedGoogleName || fullName.trim())}
+                className="w-full text-xs font-bold text-purple-600 hover:underline cursor-pointer"
+              >
+                Resend 4-Digit OTP
+              </button>
+            </form>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
               <div className="flex items-center justify-between text-xs">

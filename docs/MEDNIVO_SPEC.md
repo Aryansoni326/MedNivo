@@ -1,4 +1,4 @@
-MedNivo — India's Connected Pharmaceutical Intelligence Network
+MedNivo - India's Connected Pharmaceutical Intelligence Network
 
 **Tagline:** Find Medicine. Connect Pharmacies. Power Healthcare.
 
@@ -25,7 +25,7 @@ MedNivo addresses two major challenges in India's pharmaceutical ecosystem:
 1. Patients struggle to discover the availability of prescribed medicines at nearby pharmacies.
 2. Pharmacies, distributors and manufacturers operate through fragmented systems, making inventory management, procurement, distribution and supply-chain coordination inefficient.
 
-Unlike a conventional medicine discovery or online medicine delivery application, MedNivo aims to connect the complete pharmaceutical journey — from medicine demand to inventory visibility, procurement, replenishment and fulfilment.
+Unlike a conventional medicine discovery or online medicine delivery application, MedNivo aims to connect the complete pharmaceutical journey - from medicine demand to inventory visibility, procurement, replenishment and fulfilment.
 
 The platform will consist of six major product modules:
 
@@ -42,7 +42,7 @@ It aims to connect the businesses responsible for making those medicines availab
 
 # 2. Core Problem Statement
 
-## 2.1 Patient Problem — Difficulty Finding Medicines
+## 2.1 Patient Problem - Difficulty Finding Medicines
 
 Patients and caregivers frequently face difficulties when searching for prescribed medicines.
 
@@ -59,7 +59,7 @@ Common challenges include:
 - Difficulty finding all prescribed medicines at one pharmacy.
 - Limited availability of digital medicine discovery services across independent pharmacies.
 
-## 2.2 Pharmacy Problem — Fragmented Business Operations
+## 2.2 Pharmacy Problem - Fragmented Business Operations
 
 Independent pharmacies face multiple operational challenges.
 
@@ -75,7 +75,7 @@ Independent pharmacies face multiple operational challenges.
 - Limited access to demand forecasting.
 - Difficulty connecting existing billing systems with digital platforms.
 
-## 2.3 Distributor Problem — Inefficient Distribution Management
+## 2.3 Distributor Problem - Inefficient Distribution Management
 
 Distributors frequently manage relationships with multiple pharmacies through disconnected communication channels.
 
@@ -90,7 +90,7 @@ Common challenges include:
 - Limited demand forecasting.
 - Manual quotation and pricing communication.
 
-## 2.4 Manufacturer Problem — Limited Downstream Visibility
+## 2.4 Manufacturer Problem - Limited Downstream Visibility
 
 Manufacturers may have limited visibility into actual downstream market demand and inventory conditions.
 
@@ -112,7 +112,7 @@ MedNivo aims to bridge this gap through one connected pharmaceutical technology 
 
 ---
 
-# 3. Proposed Solution — MedNivo
+# 3. Proposed Solution - MedNivo
 
 MedNivo will provide specialized digital platforms for every major stakeholder in the pharmaceutical ecosystem.
 
@@ -136,7 +136,7 @@ The primary objectives are:
 
 ---
 
-# 4. MedNivo Discover — Consumer Medicine Application
+# 4. MedNivo Discover - Consumer Medicine Application
 
 MedNivo Discover is the consumer-facing mobile application that enables patients and caregivers to search for medicines and discover participating nearby pharmacies.
 
@@ -359,7 +359,7 @@ The objective is to make medicine discovery accessible to a broader population.
 
 ---
 
-# 5. MedNivo PharmaOS — Complete Pharmacy Management System
+# 5. MedNivo PharmaOS - Complete Pharmacy Management System
 
 MedNivo PharmaOS is a pharmacy operating system designed to digitize the daily operations of independent pharmacies and pharmacy chains.
 
@@ -542,7 +542,7 @@ All medicine transfers must follow applicable licensing, invoicing, storage, tra
 
 ---
 
-# 7. MedNivo DistributorOS — Distributor Management Platform
+# 7. MedNivo DistributorOS - Distributor Management Platform
 
 DistributorOS will provide dedicated software for licensed pharmaceutical distributors, wholesalers and stockists.
 
@@ -619,7 +619,7 @@ Distributors managing multiple warehouses can:
 
 ---
 
-# 8. MedNivo ManufacturerOS — Manufacturer Platform
+# 8. MedNivo ManufacturerOS - Manufacturer Platform
 
 ManufacturerOS will provide manufacturers with a digital platform to manage authorized distribution relationships and understand downstream market conditions.
 
@@ -678,7 +678,7 @@ This feature will require accurate batch traceability, verified records and inte
 
 ---
 
-# 9. MedNivo Supply Rescue — Intelligent Demand-to-Supply Network
+# 9. MedNivo Supply Rescue - Intelligent Demand-to-Supply Network
 
 **One of MedNivo's primary proposed innovations and signature differentiators.**
 
@@ -814,7 +814,7 @@ The pharmacy makes the final selection.
 
 ---
 
-# 11. MedNivo PharmaPulse — Pharmaceutical Intelligence Platform
+# 11. MedNivo PharmaPulse - Pharmaceutical Intelligence Platform
 
 **New proposed long-term competitive advantage.**
 
@@ -1062,7 +1062,7 @@ The software owner must not have unrestricted access to confidential pharmacy or
 
 ---
 
-# 16. Competitive Analysis — MedNivo vs LocalPill
+# 16. Competitive Analysis - MedNivo vs LocalPill
 
 **Direct Competitor:** LocalPill
 
@@ -1131,7 +1131,7 @@ The competitive advantage should be the complete ecosystem, not an individual AI
 
 MedNivo will use a B2B2C business model.
 
-## Revenue Stream 1 — Pharmacy SaaS
+## Revenue Stream 1 - Pharmacy SaaS
 
 Freemium pharmacy management platform.
 
@@ -1144,7 +1144,7 @@ Illustrative pricing hypotheses:
 
 Pricing will be validated with pharmacy owners.
 
-## Revenue Stream 2 — DistributorOS Subscription
+## Revenue Stream 2 - DistributorOS Subscription
 
 Subscription plans for distributors based on:
 
@@ -1155,7 +1155,7 @@ Subscription plans for distributors based on:
 - Analytics.
 - Integrations.
 
-## Revenue Stream 3 — Manufacturer Enterprise Software
+## Revenue Stream 3 - Manufacturer Enterprise Software
 
 Enterprise subscriptions for:
 
@@ -1165,13 +1165,13 @@ Enterprise subscriptions for:
 - Authorized network management.
 - Enterprise integrations.
 
-## Revenue Stream 4 — B2B Procurement Services
+## Revenue Stream 4 - B2B Procurement Services
 
 Potential permitted software or service fees for digital procurement and supplier integrations.
 
 Commercial models must be reviewed for applicable regulatory requirements.
 
-## Revenue Stream 5 — Logistics and Fulfilment Services
+## Revenue Stream 5 - Logistics and Fulfilment Services
 
 Potential revenue from:
 
@@ -1181,7 +1181,7 @@ Potential revenue from:
 - Logistics technology.
 - Authorized warehousing partnerships.
 
-## Revenue Stream 6 — Pharmaceutical Intelligence
+## Revenue Stream 6 - Pharmaceutical Intelligence
 
 Enterprise analytics and forecasting services based on aggregated, permissioned data.
 
@@ -1271,7 +1271,7 @@ Advanced infrastructure will be introduced according to actual product requireme
 
 ---
 
-# 19. Minimum Viable Product — MVP
+# 19. Minimum Viable Product - MVP
 
 MedNivo should not attempt to launch every module simultaneously.
 
@@ -1333,7 +1333,7 @@ The following will be introduced after initial validation:
 
 # 20. Product Development Roadmap
 
-## Phase 0 — Research and Validation
+## Phase 0 - Research and Validation
 
 - Interview patients and caregivers.
 - Interview pharmacy owners.
@@ -1345,7 +1345,7 @@ The following will be introduced after initial validation:
 - Validate willingness to adopt and pay.
 - Identify regulatory and compliance requirements.
 
-## Phase 1 — Local Medicine Discovery Network
+## Phase 1 - Local Medicine Discovery Network
 
 **Goal:** Launch the consumer application and lightweight pharmacy platform.
 
@@ -1361,7 +1361,7 @@ Build:
 
 Pilot target: Approximately 20–30 pharmacies in one locality.
 
-## Phase 2 — Pharmacy Operating System
+## Phase 2 - Pharmacy Operating System
 
 **Goal:** Make MedNivo useful for daily pharmacy operations.
 
@@ -1376,7 +1376,7 @@ Build:
 - Smart Procurement foundations.
 - Supplier management.
 
-## Phase 3 — Distributor Connectivity
+## Phase 3 - Distributor Connectivity
 
 **Goal:** Connect pharmacies to authorized suppliers.
 
@@ -1390,7 +1390,7 @@ Build:
 - Smart Demand Pooling.
 - Delivery tracking.
 
-## Phase 4 — Advanced Inventory and Procurement Intelligence
+## Phase 4 - Advanced Inventory and Procurement Intelligence
 
 Build:
 
@@ -1400,7 +1400,7 @@ Build:
 - Distributor demand intelligence.
 - Pharmacy inventory optimization.
 
-## Phase 5 — Manufacturer Connectivity
+## Phase 5 - Manufacturer Connectivity
 
 Build:
 
@@ -1410,7 +1410,7 @@ Build:
 - Batch recall notification network.
 - Distribution performance reports.
 
-## Phase 6 — PharmaPulse
+## Phase 6 - PharmaPulse
 
 Build:
 
@@ -1420,7 +1420,7 @@ Build:
 - Supply-chain optimization.
 - Aggregated pharmaceutical analytics.
 
-## Phase 7 — Geographic Expansion
+## Phase 7 - Geographic Expansion
 
 Expand from:
 
@@ -1436,7 +1436,7 @@ Expansion will depend on demonstrated demand, regulatory readiness, operational 
 
 # 21. Initial Go-to-Market Strategy
 
-## Stage 1 — Pharmacy Acquisition
+## Stage 1 - Pharmacy Acquisition
 
 Target independent pharmacies in a concentrated locality.
 
@@ -1448,7 +1448,7 @@ Offer:
 - Basic inventory management.
 - Customer enquiry management.
 
-## Stage 2 — Customer Acquisition
+## Stage 2 - Customer Acquisition
 
 Promote MedNivo through:
 
@@ -1459,7 +1459,7 @@ Promote MedNivo through:
 - Referral programmes.
 - Local partnerships.
 
-## Stage 3 — Distributor Acquisition
+## Stage 3 - Distributor Acquisition
 
 Approach licensed distributors already serving the pilot pharmacies.
 
@@ -1470,7 +1470,7 @@ Demonstrate:
 - Inventory visibility.
 - Supplier quotation workflows.
 
-## Stage 4 — Manufacturer Partnerships
+## Stage 4 - Manufacturer Partnerships
 
 Approach selected manufacturers after establishing reliable pharmacy and distributor participation.
 
@@ -1563,21 +1563,21 @@ Any activity involving regulated medicine sales, distribution, warehousing, fulf
 
 ---
 
-# 24. Long-Term Expansion — MedNivo Regional Fulfilment Network
+# 24. Long-Term Expansion - MedNivo Regional Fulfilment Network
 
 MedNivo may eventually establish partnerships with licensed pharmaceutical warehouses and fulfilment operators.
 
 This is a future opportunity, not part of the initial MVP.
 
-## Stage 1 — Asset-Light Supply Network
+## Stage 1 - Asset-Light Supply Network
 
 Connect existing authorized distributors with pharmacies.
 
-## Stage 2 — Partner-Operated Fulfilment
+## Stage 2 - Partner-Operated Fulfilment
 
 Work with licensed warehousing and logistics partners.
 
-## Stage 3 — Selective MedNivo-Controlled Hubs
+## Stage 3 - Selective MedNivo-Controlled Hubs
 
 Evaluate appropriately licensed regional fulfilment facilities where demand and unit economics justify investment.
 
@@ -1673,21 +1673,21 @@ MedNivo will prioritize customer trust, data portability and continuing business
 - People searching for prescribed medicines.
 - Customers requiring pharmacy pickup or permitted delivery.
 
-## B2B — Pharmacies
+## B2B - Pharmacies
 
 - Independent medical stores.
 - Neighborhood pharmacies.
 - Pharmacy chains.
 - Hospital pharmacies.
 
-## B2B — Distributors
+## B2B - Distributors
 
 - Licensed distributors.
 - Wholesalers.
 - Stockists.
 - Pharmaceutical suppliers.
 
-## B2B — Manufacturers
+## B2B - Manufacturers
 
 - Pharmaceutical companies.
 - Medicine manufacturers.

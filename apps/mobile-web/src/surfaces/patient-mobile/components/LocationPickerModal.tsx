@@ -133,24 +133,46 @@ export async function getBestCoordinates(): Promise<{ latitude: number; longitud
             }
           }
         },
-        { enableHighAccuracy: true, maximumAge: 10000, timeout: 8000 }
+        { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }
       );
     });
   } catch (highAccErr: any) {
     // 3. Fallback to coarse/network location if GPS lock timed out or was unavailable indoors
     if (highAccErr?.code === 1) throw highAccErr;
-    return new Promise((resolve, reject) => {
-      navigator.geolocation.getCurrentPosition(
-        pos =>
-          resolve({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracy: pos.coords.accuracy,
-          }),
-        err => reject(err),
-        { enableHighAccuracy: false, maximumAge: 60000, timeout: 6000 }
-      );
-    });
+    try {
+      return await new Promise((resolve, reject) => {
+        navigator.geolocation.getCurrentPosition(
+          pos =>
+            resolve({
+              latitude: pos.coords.latitude,
+              longitude: pos.coords.longitude,
+              accuracy: pos.coords.accuracy,
+            }),
+          err => reject(err),
+          { enableHighAccuracy: false, maximumAge: 0, timeout: 6000 }
+        );
+      });
+    } catch (coarseErr: any) {
+      if (coarseErr?.code === 1) throw coarseErr;
+
+      // 4. Network/IP geolocation fallback for desktop browsers where hardware GPS is unavailable
+      const ipEndpoints = ['https://ipwho.is/', 'https://ipapi.co/json/'];
+      for (const url of ipEndpoints) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const data = await res.json();
+          const lat = Number(data?.latitude ?? data?.lat);
+          const lng = Number(data?.longitude ?? data?.lon);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            return { latitude: lat, longitude: lng, accuracy: 1500 };
+          }
+        } catch {
+          // Try next endpoint
+        }
+      }
+      throw coarseErr;
+    }
   }
 }
 
@@ -197,21 +219,19 @@ export async function resolveExactAddress(latitude: number, longitude: number, a
   const addr = nomData?.address || {};
   const photonProps = photonData?.features?.[0]?.properties || {};
 
-  const exactPoi =
-    nomData?.name ||
-    photonProps.name ||
-    addr.amenity ||
-    addr.building ||
-    addr.house_name ||
-    addr.residential ||
-    '';
-  const streetPart = [addr.house_number || photonProps.housenumber, addr.road || photonProps.street]
-    .filter(Boolean)
-    .join(' ');
+  // Only include street/residential name when GPS lock is genuinely high-precision (<= 60m);
+  // never prepend random nearby business/clinic POIs (nomData.name / addr.amenity)
+  const streetPart =
+    accuracy <= 120
+      ? [addr.house_number || photonProps.housenumber, addr.road || photonProps.street]
+          .filter(Boolean)
+          .join(' ')
+      : '';
   const localityPart =
     addr.neighbourhood ||
     addr.suburb ||
     addr.quarter ||
+    addr.city_district ||
     photonProps.district ||
     bdcData?.locality ||
     '';
@@ -221,7 +241,7 @@ export async function resolveExactAddress(latitude: number, longitude: number, a
   const pinSuffix = postcode ? ` - ${postcode}` : '';
 
   const orderedParts: string[] = [];
-  for (const part of [exactPoi, streetPart, localityPart, detectedCity]) {
+  for (const part of [localityPart, streetPart, detectedCity]) {
     const clean = (part || '').trim();
     if (clean && !orderedParts.some(p => p.toLowerCase() === clean.toLowerCase())) {
       orderedParts.push(clean);

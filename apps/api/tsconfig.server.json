@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "src/server.ts",
+    "src/lib/**/*.ts",
+    "src/routes/**/*.ts",
+    "src/health.check.ts",
+    "prisma/**/*.ts"
+  ]
+}

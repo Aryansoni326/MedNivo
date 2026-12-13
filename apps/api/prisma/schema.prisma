@@ -1,0 +1,512 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  patient
+  pharmacy_staff
+  owner
+  super_staff
+  super_admin
+}
+
+enum ReservationStatus {
+  CONFIRMED
+  READY
+  DISPENSED
+  CANCELLED
+  EXPIRED
+}
+
+enum PrescriptionStatus {
+  UPLOADED
+  EXTRACTED
+  NEEDS_USER_REVIEW
+  VERIFIED
+  PLANNING
+  CONFIRMED
+  PARTIAL
+  UNAVAILABLE
+}
+
+enum FulfilmentPlanStatus {
+  ACTIVE
+  SUPERSEDED
+  CONFIRMED
+  PARTIAL
+  FAILED
+}
+
+enum PlanItemStatus {
+  PLANNED
+  CONFIRMED
+  REJECTED
+  UNAVAILABLE
+}
+
+enum PharmacyDecision {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum OrderSource {
+  POS_WALKIN
+  DISCOVER_PICKUP
+  DISCOVER_DELIVERY
+}
+
+enum OtpChannel {
+  EMAIL
+  SMS
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String?  @unique
+  phone        String?  @unique
+  passwordHash String?  @map("password_hash")
+  fullName     String   @map("full_name")
+  role         UserRole @default(patient)
+  languageCode String   @default("en") @map("language_code")
+  locationText String?  @map("location_text")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  staffMemberships PharmacyStaff[]
+  prescriptions    Prescription[]
+  reservations     Reservation[]
+  orders           Order[]
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+  itemResponses    PharmacyItemResponse[]
+
+  @@index([role])
+  @@map("users")
+}
+
+model Pharmacy {
+  id                 String   @id
+  legalName          String   @map("legal_name")
+  name               String
+  branchName         String   @map("branch_name")
+  city               String
+  address            String
+  lat                Float
+  lng                Float
+  googleRating       Float    @default(4.7) @map("google_rating")
+  googleReviewsCount Int      @default(120) @map("google_reviews_count")
+  gstin              String?
+  licenseNumber      String?  @map("license_number")
+  phone              String?
+  openingHours       String   @default("08:00 AM - 11:00 PM") @map("opening_hours")
+  isVerified         Boolean  @default(true) @map("is_verified")
+  isOpen             Boolean  @default(true) @map("is_open")
+  pickupEnabled      Boolean  @default(true) @map("pickup_enabled")
+  deliveryEnabled    Boolean  @default(true) @map("delivery_enabled")
+  deliveryRadiusKm   Float    @default(5.0) @map("delivery_radius_km")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  staff         PharmacyStaff[]
+  customProducts Product[]             @relation("PharmacyCustomProducts")
+  batches       InventoryBatch[]
+  reservations  Reservation[]
+  orders        Order[]
+  planItems     FulfilmentPlanItem[]
+  itemResponses PharmacyItemResponse[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@index([city])
+  @@index([isVerified, isOpen])
+  @@map("pharmacies")
+}
+
+model PharmacyStaff {
+  id         String   @id @default(cuid())
+  pharmacyId String   @map("pharmacy_id")
+  userId     String   @map("user_id")
+  staffRole  UserRole @default(pharmacy_staff) @map("staff_role")
+  isActive   Boolean  @default(true) @map("is_active")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  pharmacy Pharmacy @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([pharmacyId, userId])
+  @@index([pharmacyId])
+  @@index([userId])
+  @@map("pharmacy_staff")
+}
+
+model Product {
+  id              String   @id
+  name            String
+  brandName       String   @map("brand_name")
+  genericName     String   @map("generic_name")
+  saltComposition String   @map("salt_composition")
+  strength        String
+  dosageForm      String   @map("dosage_form")
+  packSize        String   @map("pack_size")
+  manufacturer    String
+  category        String
+  hsnCode         String?  @map("hsn_code")
+  gstRate         Float    @default(12) @map("gst_rate")
+  barcode         String?
+  rxRequired      Boolean  @default(false) @map("rx_required")
+  mrpInr          Float    @map("mrp_inr")
+  sellingPriceInr Float    @map("selling_price_inr")
+  ownerPharmacyId String?  @map("owner_pharmacy_id")
+  isArchived      Boolean  @default(false) @map("is_archived")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  ownerPharmacy    Pharmacy?              @relation("PharmacyCustomProducts", fields: [ownerPharmacyId], references: [id], onDelete: SetNull)
+  batches          InventoryBatch[]
+  reservationItems ReservationItem[]
+  orderItems       OrderItem[]
+  rxItems          PrescriptionItem[]
+  planItems        FulfilmentPlanItem[]
+  itemResponses    PharmacyItemResponse[]
+
+  @@index([name])
+  @@index([genericName])
+  @@index([saltComposition, strength, dosageForm])
+  @@index([ownerPharmacyId])
+  @@map("products")
+}
+
+model InventoryBatch {
+  id               String   @id @default(cuid())
+  pharmacyId       String   @map("pharmacy_id")
+  productId        String   @map("product_id")
+  batchNumber      String   @map("batch_number")
+  qty              Int
+  reservedQty      Int      @default(0) @map("reserved_qty")
+  damagedQty       Int      @default(0) @map("damaged_qty")
+  expiryDate       DateTime @map("expiry_date")
+  purchasePriceInr Float    @map("purchase_price_inr")
+  sellingPriceInr  Float    @map("selling_price_inr")
+  supplierName     String?  @map("supplier_name")
+  lowStockThreshold Int     @default(10) @map("low_stock_threshold")
+  updatedAt        DateTime @default(now()) @map("updated_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  pharmacy         Pharmacy          @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  product          Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reservationItems ReservationItem[]
+  orderItems       OrderItem[]
+
+  @@unique([pharmacyId, productId, batchNumber])
+  @@index([pharmacyId])
+  @@index([productId])
+  @@index([expiryDate])
+  @@index([pharmacyId, productId, expiryDate])
+  @@map("inventory_batches")
+}
+
+model Prescription {
+  id           String             @id @default(cuid())
+  requestId    String             @unique @map("request_id")
+  userId       String             @map("user_id")
+  patientAlias String             @map("patient_alias")
+  imageUrl     String?            @map("image_url")
+  status       PrescriptionStatus @default(NEEDS_USER_REVIEW)
+  notes        String?
+  patientLat   Float              @default(23.0225) @map("patient_lat")
+  patientLng   Float              @default(72.5714) @map("patient_lng")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+
+  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items           PrescriptionItem[]
+  fulfilmentPlans FulfilmentPlan[]
+
+  @@index([userId])
+  @@index([requestId])
+  @@map("prescriptions")
+}
+
+model PrescriptionItem {
+  id               String   @id @default(cuid())
+  prescriptionId   String   @map("prescription_id")
+  rawText          String   @map("raw_text")
+  matchedProductId String?  @map("matched_product_id")
+  medicineName     String   @map("medicine_name")
+  saltComposition  String?  @map("salt_composition")
+  strength         String
+  dosageForm       String   @map("dosage_form")
+  quantity         Int      @default(1)
+  dosageNote       String?  @map("dosage_note")
+  confidence       Float    @default(0.95)
+  requiresReview   Boolean  @default(false) @map("requires_review")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  prescription  Prescription           @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  matchedProduct Product?              @relation(fields: [matchedProductId], references: [id], onDelete: SetNull)
+  planItems     FulfilmentPlanItem[]
+  itemResponses PharmacyItemResponse[]
+
+  @@index([prescriptionId])
+  @@index([matchedProductId])
+  @@map("prescription_items")
+}
+
+model FulfilmentPlan {
+  id              String               @id @default(cuid())
+  requestId       String               @map("request_id")
+  prescriptionId  String               @map("prescription_id")
+  version         Int                  @default(1)
+  status          FulfilmentPlanStatus @default(ACTIVE)
+  coveredCount    Int                  @default(0) @map("covered_count")
+  totalItems      Int                  @default(0) @map("total_items")
+  pharmacyCount   Int                  @default(0) @map("pharmacy_count")
+  totalPriceInr   Float                @default(0) @map("total_price_inr")
+  totalDistanceKm Float                @default(0) @map("total_distance_km")
+  summary         String?
+  changeReason    String?              @map("change_reason")
+  createdAt       DateTime             @default(now()) @map("created_at")
+
+  prescription Prescription         @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  items        FulfilmentPlanItem[]
+  reservations Reservation[]
+
+  @@unique([requestId, version])
+  @@index([requestId])
+  @@index([prescriptionId])
+  @@map("fulfilment_plans")
+}
+
+model FulfilmentPlanItem {
+  id                 String         @id @default(cuid())
+  planId             String         @map("plan_id")
+  prescriptionItemId String         @map("prescription_item_id")
+  pharmacyId         String?        @map("pharmacy_id")
+  productId          String?        @map("product_id")
+  quantity           Int            @default(1)
+  unitPriceInr       Float          @default(0) @map("unit_price_inr")
+  distanceKm         Float          @default(0) @map("distance_km")
+  status             PlanItemStatus @default(PLANNED)
+  note               String?
+
+  plan             FulfilmentPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  prescriptionItem PrescriptionItem @relation(fields: [prescriptionItemId], references: [id], onDelete: Cascade)
+  pharmacy         Pharmacy?        @relation(fields: [pharmacyId], references: [id], onDelete: SetNull)
+  product          Product?         @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([planId])
+  @@index([pharmacyId])
+  @@index([productId])
+  @@map("fulfilment_plan_items")
+}
+
+model PharmacyItemResponse {
+  id                 String           @id @default(cuid())
+  requestId          String           @map("request_id")
+  planId             String           @map("plan_id")
+  prescriptionItemId String           @map("prescription_item_id")
+  pharmacyId         String           @map("pharmacy_id")
+  productId          String           @map("product_id")
+  decision           PharmacyDecision @default(PENDING)
+  reason             String?
+  respondedByUserId  String?          @map("responded_by_user_id")
+  respondedAt        DateTime?        @map("responded_at")
+  createdAt          DateTime         @default(now()) @map("created_at")
+
+  prescriptionItem PrescriptionItem @relation(fields: [prescriptionItemId], references: [id], onDelete: Cascade)
+  pharmacy         Pharmacy         @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  product          Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+  respondedByUser  User?            @relation(fields: [respondedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([requestId])
+  @@index([pharmacyId])
+  @@index([productId])
+  @@map("pharmacy_item_responses")
+}
+
+model Reservation {
+  id              String            @id @default(cuid())
+  reservationCode String            @unique @map("reservation_code")
+  idempotencyKey  String?           @unique @map("idempotency_key")
+  requestId       String?           @map("request_id")
+  userId          String            @map("user_id")
+  pharmacyId      String            @map("pharmacy_id")
+  planId          String?           @map("plan_id")
+  status          ReservationStatus @default(CONFIRMED)
+  qrToken         String            @map("qr_token")
+  qrJti           String            @unique @map("qr_jti")
+  qrRedeemedAt    DateTime?         @map("qr_redeemed_at")
+  expiresAt       DateTime          @map("expires_at")
+  totalPriceInr   Float             @map("total_price_inr")
+  rejectionReason String?           @map("rejection_reason")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pharmacy Pharmacy          @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  plan     FulfilmentPlan?   @relation(fields: [planId], references: [id], onDelete: SetNull)
+  items    ReservationItem[]
+  orders   Order[]
+
+  @@index([userId])
+  @@index([pharmacyId])
+  @@index([requestId])
+  @@index([expiresAt])
+  @@map("reservations")
+}
+
+model ReservationItem {
+  id            String @id @default(cuid())
+  reservationId String @map("reservation_id")
+  productId     String @map("product_id")
+  batchId       String @map("batch_id")
+  quantity      Int
+  unitPriceInr  Float  @map("unit_price_inr")
+
+  reservation Reservation    @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  product     Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batch       InventoryBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@index([reservationId])
+  @@index([productId])
+  @@index([batchId])
+  @@map("reservation_items")
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  orderNumber   String      @unique @map("order_number")
+  idempotencyKey String?    @unique @map("idempotency_key")
+  userId        String?     @map("user_id")
+  pharmacyId    String      @map("pharmacy_id")
+  reservationId String?     @map("reservation_id")
+  source        OrderSource @default(POS_WALKIN)
+  paymentMethod String      @default("UPI") @map("payment_method")
+  customerName  String?     @map("customer_name")
+  subtotalInr   Float       @map("subtotal_inr")
+  taxInr        Float       @default(0) @map("tax_inr")
+  discountInr   Float       @default(0) @map("discount_inr")
+  totalInr      Float       @map("total_inr")
+  status        String      @default("COMPLETED")
+  deliveryOtp   String?     @map("delivery_otp")
+  createdAt     DateTime    @default(now()) @map("created_at")
+
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  pharmacy    Pharmacy     @relation(fields: [pharmacyId], references: [id], onDelete: Cascade)
+  reservation Reservation? @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  items       OrderItem[]
+
+  @@index([pharmacyId])
+  @@index([userId])
+  @@index([reservationId])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String @id @default(cuid())
+  orderId      String @map("order_id")
+  productId    String @map("product_id")
+  batchId      String @map("batch_id")
+  productName  String @map("product_name")
+  quantity     Int
+  unitPriceInr Float  @map("unit_price_inr")
+  gstRate      Float  @default(12) @map("gst_rate")
+  lineTotalInr Float  @map("line_total_inr")
+
+  order   Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product        @relation(fields: [productId], references: [id], onDelete: Restrict)
+  batch   InventoryBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model AgentExecution {
+  id         String   @id @default(cuid())
+  requestId  String   @map("request_id")
+  agentName  String   @map("agent_name")
+  stepOrder  Int      @map("step_order")
+  input      Json
+  output     Json
+  startedAt  DateTime @map("started_at")
+  durationMs Int      @map("duration_ms")
+  status     String
+  retryCount Int      @default(0) @map("retry_count")
+  dbChanges  Json     @map("db_changes")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@index([requestId])
+  @@index([requestId, stepOrder])
+  @@map("agent_executions")
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?  @map("actor_user_id")
+  pharmacyId  String?  @map("pharmacy_id")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String   @map("entity_id")
+  requestId   String?  @map("request_id")
+  metadata    Json
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  actorUser User?     @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  pharmacy  Pharmacy? @relation(fields: [pharmacyId], references: [id], onDelete: SetNull)
+
+  @@index([pharmacyId])
+  @@index([actorUserId])
+  @@index([requestId])
+  @@map("audit_logs")
+}
+
+model OtpCode {
+  id          String     @id @default(cuid())
+  channel     OtpChannel
+  target      String
+  codeHash    String     @map("code_hash")
+  attempts    Int        @default(0)
+  maxAttempts Int        @default(5) @map("max_attempts")
+  expiresAt   DateTime   @map("expires_at")
+  consumedAt  DateTime?  @map("consumed_at")
+  createdAt   DateTime   @default(now()) @map("created_at")
+
+  @@index([channel, target])
+  @@index([expiresAt])
+  @@map("otp_codes")
+}
+
+model Notification {
+  id         String   @id @default(cuid())
+  userId     String?  @map("user_id")
+  pharmacyId String?  @map("pharmacy_id")
+  type       String
+  title      String
+  message    String
+  isRead     Boolean  @default(false) @map("is_read")
+  payload    Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  pharmacy Pharmacy? @relation(fields: [pharmacyId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([pharmacyId])
+  @@map("notifications")
+}
+
+model PlatformState {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_state")
+}

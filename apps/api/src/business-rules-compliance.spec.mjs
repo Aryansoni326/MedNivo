@@ -109,7 +109,7 @@ test('PROOF 2: Reservations NEVER show confirmed prematurely before pharmacist a
     userId: 'user_audit_01',
     patientAlias: 'Bauji & Family',
     branchId: 'branch_01',
-    pharmacyName: 'Apollo Pharmacy — Bodakdev',
+    pharmacyName: 'Apollo Pharmacy - Bodakdev',
     pharmacyAddress: 'Titanium Square, SG Highway',
     pharmacyPhoneMasked: '+91 98795 XXXXX',
     items: [{
@@ -152,7 +152,7 @@ test('PROOF 3: Cryptographic QR Tokens cannot be replayed, forged, or redeemed a
     userId: 'user_audit_02',
     patientAlias: 'Bauji',
     branchId: 'branch_01',
-    pharmacyName: 'Apollo Pharmacy — Bodakdev',
+    pharmacyName: 'Apollo Pharmacy - Bodakdev',
     pharmacyAddress: 'Titanium Square, SG Highway',
     pharmacyPhoneMasked: '+91 98795 XXXXX',
     items: [{
@@ -196,7 +196,7 @@ test('PROOF 3: Cryptographic QR Tokens cannot be replayed, forged, or redeemed a
     userId: 'user_audit_03',
     patientAlias: 'Bauji',
     branchId: 'branch_01',
-    pharmacyName: 'Apollo Pharmacy — Bodakdev',
+    pharmacyName: 'Apollo Pharmacy - Bodakdev',
     pharmacyAddress: 'Titanium Square, SG Highway',
     pharmacyPhoneMasked: '+91 98795 XXXXX',
     items: [{

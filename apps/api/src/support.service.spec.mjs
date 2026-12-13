@@ -48,12 +48,12 @@ test('SupportService - Support ticket creation and retrieval', () => {
     subject: 'Price mismatch at counter',
     description: 'Billed ₹220 instead of MRP ₹204.50',
     pharmacyId: 'apollo-navrangpura',
-    pharmacyName: 'Apollo Pharmacy — Navrangpura'
+    pharmacyName: 'Apollo Pharmacy - Navrangpura'
   });
 
   assert.ok(ticket.id.startsWith('TKT-'));
   assert.equal(ticket.status, 'OPEN');
-  assert.equal(ticket.pharmacyName, 'Apollo Pharmacy — Navrangpura');
+  assert.equal(ticket.pharmacyName, 'Apollo Pharmacy - Navrangpura');
 
   const tickets = supportService.getSupportTickets('default');
   const found = tickets.find(t => t.id === ticket.id);
@@ -63,7 +63,7 @@ test('SupportService - Support ticket creation and retrieval', () => {
 test('SupportService - Incorrect information reporting', () => {
   const report = supportService.reportIssue({
     pharmacyId: 'apollo-navrangpura',
-    pharmacyName: 'Apollo Pharmacy — Navrangpura',
+    pharmacyName: 'Apollo Pharmacy - Navrangpura',
     medicineName: 'Augmentin 625 Duo',
     reportedPrice: 220,
     expectedPrice: 204.5,

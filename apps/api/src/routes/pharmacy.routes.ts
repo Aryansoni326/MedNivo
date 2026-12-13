@@ -1,0 +1,630 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { requireAuth, requirePharmacyTenantAccess } from '../lib/auth.ts';
+import { prisma } from '../lib/prisma.ts';
+import { sseHub } from '../lib/sseHub.ts';
+
+function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLng = ((lng2 - lng1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((lat1 * Math.PI) / 180) * Math.cos((lat2 * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return Number((2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(2));
+}
+
+const createProductSchema = z.object({
+  id: z.string().min(2).max(64).optional(),
+  name: z.string().min(2).max(160),
+  brandName: z.string().min(2).max(160),
+  genericName: z.string().min(2).max(200),
+  saltComposition: z.string().min(2).max(240),
+  strength: z.string().min(1).max(60),
+  dosageForm: z.string().min(1).max(60),
+  packSize: z.string().min(1).max(80),
+  manufacturer: z.string().min(2).max(160),
+  category: z.string().min(2).max(80),
+  hsnCode: z.string().max(20).optional(),
+  gstRate: z.number().min(0).max(28).optional(),
+  barcode: z.string().max(64).optional(),
+  rxRequired: z.boolean().optional(),
+  mrpInr: z.number().positive(),
+  sellingPriceInr: z.number().positive(),
+});
+
+const createBatchSchema = z.object({
+  productId: z.string().min(2),
+  batchNumber: z.string().min(1).max(64),
+  qty: z.number().int().min(1),
+  expiryDate: z.string().min(8),
+  purchasePriceInr: z.number().positive(),
+  sellingPriceInr: z.number().positive(),
+  supplierName: z.string().max(160).optional(),
+  lowStockThreshold: z.number().int().min(0).optional(),
+});
+
+const adjustBatchSchema = z.object({
+  qtyDelta: z.number().int().optional(),
+  newQty: z.number().int().min(0).optional(),
+  reason: z.string().min(2).max(240),
+});
+
+const posCheckoutSchema = z.object({
+  idempotencyKey: z.string().min(4).max(128).optional(),
+  customerName: z.string().max(120).optional(),
+  paymentMethod: z.string().min(2).max(40).default('UPI'),
+  discountInr: z.number().min(0).default(0),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(2),
+        quantity: z.number().int().positive(),
+        unitPriceInr: z.number().positive().optional(),
+      })
+    )
+    .min(1),
+});
+
+export async function registerPharmacyRoutes(app: FastifyInstance) {
+  // Public / Patient Discovery
+  app.get('/pharmacies', async (request, reply) => {
+    const q = request.query as { lat?: string; lng?: string; city?: string };
+    const lat = q.lat ? Number(q.lat) : 23.0225;
+    const lng = q.lng ? Number(q.lng) : 72.5714;
+
+    const rows = await prisma.pharmacy.findMany({
+      where: q.city ? { city: { contains: q.city, mode: 'insensitive' } } : undefined,
+      orderBy: { id: 'asc' },
+    });
+
+    const enriched = rows
+      .map(p => ({
+        ...p,
+        distanceKm: haversineKm(lat, lng, p.lat, p.lng),
+      }))
+      .sort((a, b) => a.distanceKm - b.distanceKm);
+
+    return reply.status(200).send({ pharmacies: enriched });
+  });
+
+  app.get('/products', async (request, reply) => {
+    const q = request.query as { search?: string; category?: string; limit?: string };
+    const take = Math.min(Number(q.limit || 100), 250);
+    const search = q.search?.trim();
+
+    const products = await prisma.product.findMany({
+      where: {
+        isArchived: false,
+        ...(q.category ? { category: { contains: q.category, mode: 'insensitive' } } : {}),
+        ...(search
+          ? {
+              OR: [
+                { name: { contains: search, mode: 'insensitive' } },
+                { brandName: { contains: search, mode: 'insensitive' } },
+                { genericName: { contains: search, mode: 'insensitive' } },
+                { saltComposition: { contains: search, mode: 'insensitive' } },
+                { barcode: { equals: search } },
+              ],
+            }
+          : {}),
+      },
+      take,
+      orderBy: { name: 'asc' },
+    });
+
+    return reply.status(200).send({ products });
+  });
+
+  // Live availability engine: computes Physical Usable (non-expired) - Reserved Stock,
+  // excluding stale inventory older than STALE_INVENTORY_MINUTES from live confirmed availability.
+  app.get('/availability', async (request, reply) => {
+    const q = request.query as { productId?: string; pharmacyId?: string; lat?: string; lng?: string };
+    const staleMinutes = Number(process.env.STALE_INVENTORY_MINUTES || 30);
+    const staleCutoff = new Date(Date.now() - staleMinutes * 60 * 1000);
+    const now = new Date();
+    const lat = q.lat ? Number(q.lat) : 23.0225;
+    const lng = q.lng ? Number(q.lng) : 72.5714;
+
+    const batches = await prisma.inventoryBatch.findMany({
+      where: {
+        ...(q.productId ? { productId: q.productId } : {}),
+        ...(q.pharmacyId ? { pharmacyId: q.pharmacyId } : {}),
+        expiryDate: { gt: now },
+      },
+      include: {
+        pharmacy: true,
+        product: true,
+      },
+      orderBy: [{ expiryDate: 'asc' }, { id: 'asc' }],
+    });
+
+    const grouped = new Map<string, any>();
+    for (const b of batches) {
+      const usable = Math.max(0, b.qty - b.reservedQty);
+      if (usable <= 0) continue;
+      const isFresh = b.updatedAt >= staleCutoff;
+      const key = `${b.pharmacyId}:${b.productId}`;
+      const existing = grouped.get(key);
+      if (!existing) {
+        grouped.set(key, {
+          pharmacyId: b.pharmacyId,
+          pharmacyName: b.pharmacy.name,
+          address: b.pharmacy.address,
+          distanceKm: haversineKm(lat, lng, b.pharmacy.lat, b.pharmacy.lng),
+          pickupEnabled: b.pharmacy.pickupEnabled,
+          deliveryEnabled: b.pharmacy.deliveryEnabled,
+          productId: b.productId,
+          productName: b.product.brandName,
+          strength: b.product.strength,
+          dosageForm: b.product.dosageForm,
+          sellingPriceInr: b.sellingPriceInr,
+          reservableQty: isFresh ? usable : 0,
+          staleQty: isFresh ? 0 : usable,
+          freshnessStatus: isFresh ? 'RECENTLY_SYNCHRONIZED' : 'STALE_INFORMATION',
+          lastUpdatedAt: b.updatedAt.toISOString(),
+        });
+      } else {
+        if (isFresh) {
+          existing.reservableQty += usable;
+          existing.freshnessStatus = 'RECENTLY_SYNCHRONIZED';
+        } else {
+          existing.staleQty += usable;
+        }
+        if (b.updatedAt.toISOString() > existing.lastUpdatedAt) {
+          existing.lastUpdatedAt = b.updatedAt.toISOString();
+        }
+      }
+    }
+
+    return reply.status(200).send({
+      staleThresholdMinutes: staleMinutes,
+      results: Array.from(grouped.values()).sort((a, b) => a.distanceKm - b.distanceKm),
+    });
+  });
+
+  // ============================================================================
+  // Tenant-Isolated PharmaOS Routes
+  // ============================================================================
+
+  app.get(
+    '/pharmacies/:pharmacyId/dashboard',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId } = request.params as { pharmacyId: string };
+      const now = new Date();
+      const startOfDay = new Date(now);
+      startOfDay.setHours(0, 0, 0, 0);
+      const nearExpiryCutoff = new Date(now.getTime() + 60 * 24 * 60 * 60 * 1000);
+
+      const [batches, todayOrdersAgg, totalOrders, pendingReservations, recentOrders] = await Promise.all([
+        prisma.inventoryBatch.findMany({ where: { pharmacyId }, include: { product: true } }),
+        prisma.order.aggregate({
+          where: { pharmacyId, createdAt: { gte: startOfDay } },
+          _sum: { totalInr: true },
+          _count: true,
+        }),
+        prisma.order.count({ where: { pharmacyId } }),
+        prisma.reservation.count({ where: { pharmacyId, status: { in: ['CONFIRMED', 'READY'] } } }),
+        prisma.order.findMany({
+          where: { pharmacyId },
+          take: 10,
+          orderBy: { createdAt: 'desc' },
+          include: { items: true },
+        }),
+      ]);
+
+      const usableBatches = batches.filter(b => b.expiryDate > now && b.qty - b.reservedQty > 0);
+      const lowStockBatches = usableBatches.filter(b => b.qty - b.reservedQty <= b.lowStockThreshold);
+      const nearExpiryBatches = batches.filter(b => b.expiryDate > now && b.expiryDate <= nearExpiryCutoff && b.qty > 0);
+      const expiredBatches = batches.filter(b => b.expiryDate <= now && b.qty > 0);
+      const uniqueAvailableProducts = new Set(usableBatches.map(b => b.productId)).size;
+
+      return reply.status(200).send({
+        pharmacyId,
+        metrics: {
+          todaySalesInr: Number((todayOrdersAgg._sum.totalInr || 0).toFixed(2)),
+          todayOrdersCount: todayOrdersAgg._count,
+          totalOrders,
+          pendingReservations,
+          availableProducts: uniqueAvailableProducts,
+          lowStockCount: lowStockBatches.length,
+          nearExpiryCount: nearExpiryBatches.length,
+          expiredCount: expiredBatches.length,
+        },
+        recentOrders,
+        alerts: [
+          ...expiredBatches.slice(0, 5).map(b => ({
+            type: 'EXPIRED_BATCH',
+            batchId: b.id,
+            productName: b.product.brandName,
+            batchNumber: b.batchNumber,
+            expiryDate: b.expiryDate,
+          })),
+          ...nearExpiryBatches.slice(0, 5).map(b => ({
+            type: 'NEAR_EXPIRY',
+            batchId: b.id,
+            productName: b.product.brandName,
+            batchNumber: b.batchNumber,
+            expiryDate: b.expiryDate,
+          })),
+        ],
+      });
+    }
+  );
+
+  app.get(
+    '/pharmacies/:pharmacyId/inventory',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId } = request.params as { pharmacyId: string };
+      const batches = await prisma.inventoryBatch.findMany({
+        where: { pharmacyId },
+        include: { product: true },
+        orderBy: [{ expiryDate: 'asc' }, { id: 'asc' }],
+      });
+      const now = new Date();
+      return reply.status(200).send({
+        pharmacyId,
+        batches: batches.map(b => ({
+          ...b,
+          availableQty: b.expiryDate > now ? Math.max(0, b.qty - b.reservedQty) : 0,
+          isExpired: b.expiryDate <= now,
+        })),
+      });
+    }
+  );
+
+  app.post(
+    '/pharmacies/:pharmacyId/products',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId } = request.params as { pharmacyId: string };
+      const parsed = createProductSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      }
+      const id = parsed.data.id || `prod_${pharmacyId}_${Date.now().toString(36)}`;
+      const created = await prisma.product.create({
+        data: {
+          ...parsed.data,
+          id,
+          ownerPharmacyId: pharmacyId,
+        },
+      });
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: request.authUser!.sub,
+          pharmacyId,
+          action: 'PRODUCT_CREATED',
+          entityType: 'product',
+          entityId: created.id,
+          metadata: { brandName: created.brandName, strength: created.strength },
+        },
+      });
+      return reply.status(201).send({ product: created });
+    }
+  );
+
+  app.post(
+    '/pharmacies/:pharmacyId/inventory/batches',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId } = request.params as { pharmacyId: string };
+      const parsed = createBatchSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      }
+      const d = parsed.data;
+      const batch = await prisma.inventoryBatch.upsert({
+        where: {
+          pharmacyId_productId_batchNumber: {
+            pharmacyId,
+            productId: d.productId,
+            batchNumber: d.batchNumber,
+          },
+        },
+        update: {
+          qty: { increment: d.qty },
+          expiryDate: new Date(d.expiryDate),
+          purchasePriceInr: d.purchasePriceInr,
+          sellingPriceInr: d.sellingPriceInr,
+          supplierName: d.supplierName || null,
+          lowStockThreshold: d.lowStockThreshold ?? 10,
+        },
+        create: {
+          pharmacyId,
+          productId: d.productId,
+          batchNumber: d.batchNumber,
+          qty: d.qty,
+          reservedQty: 0,
+          expiryDate: new Date(d.expiryDate),
+          purchasePriceInr: d.purchasePriceInr,
+          sellingPriceInr: d.sellingPriceInr,
+          supplierName: d.supplierName || null,
+          lowStockThreshold: d.lowStockThreshold ?? 10,
+        },
+      });
+
+      await prisma.auditLog.create({
+        data: {
+          actorUserId: request.authUser!.sub,
+          pharmacyId,
+          action: 'BATCH_STOCK_IN',
+          entityType: 'inventory_batch',
+          entityId: batch.id,
+          metadata: { productId: d.productId, batchNumber: d.batchNumber, addedQty: d.qty },
+        },
+      });
+      sseHub.publish(`pharmacy:${pharmacyId}`, 'inventory_updated', { pharmacyId, batchId: batch.id });
+      return reply.status(201).send({ batch });
+    }
+  );
+
+  app.patch(
+    '/pharmacies/:pharmacyId/inventory/batches/:batchId',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId, batchId } = request.params as { pharmacyId: string; batchId: string };
+      const parsed = adjustBatchSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      }
+
+      try {
+        const updated = await prisma.$transaction(async tx => {
+          const rows = await tx.$queryRaw<Array<{ id: string; qty: number; reserved_qty: number }>>`
+            SELECT "id", "qty", "reserved_qty"
+            FROM "inventory_batches"
+            WHERE "id" = ${batchId} AND "pharmacy_id" = ${pharmacyId}
+            FOR UPDATE
+          `;
+          const current = rows[0];
+          if (!current) {
+            throw Object.assign(new Error('Batch not found for pharmacy'), { statusCode: 404 });
+          }
+
+          const nextQty =
+            parsed.data.newQty !== undefined
+              ? parsed.data.newQty
+              : current.qty + (parsed.data.qtyDelta || 0);
+
+          if (nextQty < current.reserved_qty || nextQty < 0) {
+            throw Object.assign(
+              new Error(`Cannot reduce quantity below reserved units (${current.reserved_qty})`),
+              { statusCode: 409 }
+            );
+          }
+
+          const batch = await tx.inventoryBatch.update({
+            where: { id: batchId },
+            data: { qty: nextQty },
+          });
+
+          await tx.auditLog.create({
+            data: {
+              actorUserId: request.authUser!.sub,
+              pharmacyId,
+              action: 'BATCH_STOCK_ADJUSTED',
+              entityType: 'inventory_batch',
+              entityId: batchId,
+              metadata: { previousQty: current.qty, nextQty, reason: parsed.data.reason },
+            },
+          });
+
+          return batch;
+        });
+
+        sseHub.publish(`pharmacy:${pharmacyId}`, 'inventory_updated', { pharmacyId, batchId: updated.id });
+        return reply.status(200).send({ batch: updated });
+      } catch (err: any) {
+        if (err?.statusCode === 404) {
+          return reply.status(404).send({ error: 'NOT_FOUND', message: err.message });
+        }
+        if (err?.statusCode === 409) {
+          return reply.status(409).send({ error: 'CONFLICT', message: err.message });
+        }
+        throw err;
+      }
+    }
+  );
+
+  app.get(
+    '/pharmacies/:pharmacyId/reservations',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId } = request.params as { pharmacyId: string };
+      const reservations = await prisma.reservation.findMany({
+        where: { pharmacyId },
+        include: { items: { include: { product: true } }, user: { select: { id: true, fullName: true, phone: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+      return reply.status(200).send({ reservations });
+    }
+  );
+
+  app.post(
+    '/pharmacies/:pharmacyId/pos/checkout',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId } = request.params as { pharmacyId: string };
+      const parsed = posCheckoutSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return reply.status(400).send({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+      }
+      const d = parsed.data;
+      const idempotencyKey =
+        (request.headers['idempotency-key'] as string | undefined) || d.idempotencyKey;
+
+      try {
+        const order = await prisma.$transaction(async tx => {
+          if (idempotencyKey) {
+            const existing = await tx.order.findUnique({
+              where: { idempotencyKey },
+              include: { items: true },
+            });
+            if (existing) return existing;
+          }
+
+          const productIds = Array.from(new Set(d.items.map(i => i.productId))).sort();
+          // Lock batches ordered by id to avoid deadlocks across concurrent checkouts/reservations
+          const lockedBatches = await tx.$queryRaw<
+            Array<{
+              id: string;
+              product_id: string;
+              qty: number;
+              reserved_qty: number;
+              expiry_date: Date;
+              selling_price_inr: number;
+            }>
+          >`
+            SELECT "id", "product_id", "qty", "reserved_qty", "expiry_date", "selling_price_inr"
+            FROM "inventory_batches"
+            WHERE "pharmacy_id" = ${pharmacyId}
+              AND "product_id" = ANY(${productIds}::text[])
+              AND "expiry_date" > NOW()
+            ORDER BY "id"
+            FOR UPDATE
+          `;
+
+          const products = await tx.product.findMany({ where: { id: { in: productIds } } });
+          const prodMap = new Map(products.map(p => [p.id, p]));
+
+          const orderItemsData: Array<{
+            productId: string;
+            batchId: string;
+            productName: string;
+            quantity: number;
+            unitPriceInr: number;
+            gstRate: number;
+            lineTotalInr: number;
+          }> = [];
+
+          let subtotalInr = 0;
+          let taxInr = 0;
+
+          for (const reqItem of d.items) {
+            const prod = prodMap.get(reqItem.productId);
+            if (!prod) {
+              throw Object.assign(new Error(`Unknown product ${reqItem.productId}`), { statusCode: 400 });
+            }
+
+            // FEFO sort among locked batches for this product
+            const candidates = lockedBatches
+              .filter(b => b.product_id === reqItem.productId && b.qty - b.reserved_qty > 0)
+              .sort((a, b) => new Date(a.expiry_date).getTime() - new Date(b.expiry_date).getTime());
+
+            let remaining = reqItem.quantity;
+            for (const b of candidates) {
+              if (remaining <= 0) break;
+              const freeQty = b.qty - b.reserved_qty;
+              const take = Math.min(freeQty, remaining);
+              if (take <= 0) continue;
+
+              b.qty -= take;
+              remaining -= take;
+              await tx.inventoryBatch.update({
+                where: { id: b.id },
+                data: { qty: b.qty },
+              });
+
+              const unitPrice = reqItem.unitPriceInr ?? b.selling_price_inr;
+              const lineSub = unitPrice * take;
+              const gstRate = prod.gstRate || 12;
+              const lineTax = (lineSub * gstRate) / (100 + gstRate);
+              subtotalInr += lineSub - lineTax;
+              taxInr += lineTax;
+
+              orderItemsData.push({
+                productId: prod.id,
+                batchId: b.id,
+                productName: prod.brandName,
+                quantity: take,
+                unitPriceInr: unitPrice,
+                gstRate,
+                lineTotalInr: Number(lineSub.toFixed(2)),
+              });
+            }
+
+            if (remaining > 0) {
+              throw Object.assign(new Error(`Insufficient usable stock for ${prod.brandName}`), {
+                statusCode: 409,
+              });
+            }
+          }
+
+          const totalInr = Math.max(0, Number((subtotalInr + taxInr - d.discountInr).toFixed(2)));
+          const createdOrder = await tx.order.create({
+            data: {
+              orderNumber: `INV-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`,
+              idempotencyKey: idempotencyKey || null,
+              pharmacyId,
+              source: 'POS_WALKIN',
+              paymentMethod: d.paymentMethod,
+              customerName: d.customerName || 'Walk-in Customer',
+              subtotalInr: Number(subtotalInr.toFixed(2)),
+              taxInr: Number(taxInr.toFixed(2)),
+              discountInr: d.discountInr,
+              totalInr,
+              items: { create: orderItemsData },
+            },
+            include: { items: true },
+          });
+
+          await tx.auditLog.create({
+            data: {
+              actorUserId: request.authUser!.sub,
+              pharmacyId,
+              action: 'POS_ORDER_COMPLETED',
+              entityType: 'order',
+              entityId: createdOrder.id,
+              metadata: { totalInr, itemCount: orderItemsData.length },
+            },
+          });
+
+          return createdOrder;
+        });
+
+        sseHub.publish(`pharmacy:${pharmacyId}`, 'order_completed', { pharmacyId, orderId: order.id });
+        sseHub.publish('saas:global', 'inventory_changed', { pharmacyId, source: 'POS_WALKIN' });
+        return reply.status(201).send({ order });
+      } catch (err: any) {
+        if (err?.statusCode === 400) {
+          return reply.status(400).send({ error: 'BAD_REQUEST', message: err.message });
+        }
+        if (err?.statusCode === 409) {
+          return reply.status(409).send({ error: 'INSUFFICIENT_STOCK', message: err.message });
+        }
+        throw err;
+      }
+    }
+  );
+
+  app.get(
+    '/pharmacies/:pharmacyId/orders',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId } = request.params as { pharmacyId: string };
+      const orders = await prisma.order.findMany({
+        where: { pharmacyId },
+        include: { items: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      return reply.status(200).send({ orders });
+    }
+  );
+
+  app.get(
+    '/pharmacies/:pharmacyId/audit-logs',
+    { preHandler: [requireAuth, requirePharmacyTenantAccess] },
+    async (request, reply) => {
+      const { pharmacyId } = request.params as { pharmacyId: string };
+      const logs = await prisma.auditLog.findMany({
+        where: { pharmacyId },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      return reply.status(200).send({ logs });
+    }
+  );
+}

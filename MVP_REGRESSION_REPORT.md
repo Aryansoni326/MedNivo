@@ -1,4 +1,4 @@
-# MedNivo Consumer MVP — Comprehensive Regression Report & 25-Screen Verification Checklist
+# MedNivo Consumer MVP - Comprehensive Regression Report & 25-Screen Verification Checklist
 
 **Application:** MedNivo Consumer Web & Mobile (Product 1 of 4)  
 **Regulatory Standards:** DPDP Act 2023 (Sections 6, 11, 12) • Drugs and Cosmetics Rules (Form 20/21 & Schedule H1)  

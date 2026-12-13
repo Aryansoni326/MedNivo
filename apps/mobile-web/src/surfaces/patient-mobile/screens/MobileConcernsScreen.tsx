@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Search, Plus, Heart } from 'lucide-react';
+import { ArrowLeft, Search, Plus, Heart, Mic } from 'lucide-react';
 import { ALL_CATALOG_PRODUCTS, WellnessProduct, getLocalizedProduct } from '../../../data/wellnessCatalog';
 import { getBackendProductsForConcern } from '../../../utils/productMatcher';
 
@@ -217,6 +217,7 @@ interface MobileConcernsScreenProps {
   onBuyNow: (product: WellnessProduct) => void;
   onViewProduct?: (product: WellnessProduct) => void;
   onOpenRequest: () => void;
+  onOpenVoiceSearch?: () => void;
 }
 
 export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
@@ -231,6 +232,7 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
   onBuyNow,
   onViewProduct,
   onOpenRequest,
+  onOpenVoiceSearch,
 }) => {
   const [search, setSearch] = useState('');
 
@@ -266,8 +268,8 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center bg-white border border-purple-200 focus-within:border-purple-500 rounded-2xl px-3.5 py-2.5">
-          <Search className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+        <div className="flex items-center bg-white border border-purple-200 focus-within:border-purple-500 rounded-2xl px-3.5 py-2.5 gap-2">
+          <Search className="w-4 h-4 text-slate-400 shrink-0" />
           <input
             type="text"
             value={search}
@@ -275,6 +277,17 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
             placeholder="Search concern (e.g. Diabetes, Heart, Liver, ENT...)"
             className="w-full bg-transparent text-xs font-semibold text-slate-900 focus:outline-none"
           />
+          {onOpenVoiceSearch && (
+            <button
+              type="button"
+              onClick={onOpenVoiceSearch}
+              aria-label="Voice Search Medicine"
+              title="Search medicine using Voice Search"
+              className="p-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-600 shrink-0 cursor-pointer transition"
+            >
+              <Mic className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         <div
@@ -361,8 +374,8 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
         </div>
       </div>
 
-      <div className="flex items-center bg-white border border-purple-200 rounded-2xl px-3.5 py-2.5">
-        <Search className="w-4 h-4 text-slate-400 mr-2.5 shrink-0" />
+      <div className="flex items-center bg-white border border-purple-200 rounded-2xl px-3.5 py-2.5 gap-2">
+        <Search className="w-4 h-4 text-slate-400 shrink-0" />
         <input
           type="text"
           value={search}
@@ -370,6 +383,17 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
           placeholder={`Search inside ${activeConcern.label}...`}
           className="w-full bg-transparent text-xs font-semibold text-slate-900 focus:outline-none"
         />
+        {onOpenVoiceSearch && (
+          <button
+            type="button"
+            onClick={onOpenVoiceSearch}
+            aria-label="Voice Search Medicine"
+            title="Search medicine using Voice Search"
+            className="p-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-600 shrink-0 cursor-pointer transition"
+          >
+            <Mic className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       <div

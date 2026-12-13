@@ -87,7 +87,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
     try {
       const saved = localStorage.getItem('mednivo_active_tenant_branch');
       if (saved) return saved;
-    } catch {
+    } catch { 
       // ignore
     }
     return saasDb.tenants[0]?.branchId || 'branch_01';
