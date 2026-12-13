@@ -1399,7 +1399,8 @@ export function App() {
 
           const engineRes = desktopSearchEngine.search(q, {}, 'RELEVANCE');
           for (const m of engineRes.results) {
-            pushUnique(medicineToWellnessProduct(m.medicine));
+            if (!m) continue;
+            pushUnique(medicineToWellnessProduct(m));
             if (results.length >= 12) return results;
           }
 
