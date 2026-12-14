@@ -1593,6 +1593,14 @@ export function App() {
                         </div>
                         {desktopSuggestions.map((prod, idx) => {
                           const loc = getLocalizedProduct(prod, regionalLangCode);
+                          const apolloStock = saasDb.branchStocks?.['branch_01']?.[prod.id];
+                          const hasApolloStock = Boolean(apolloStock && apolloStock.quantity - apolloStock.reservedQty > 0);
+                          const preferredBranchId = hasApolloStock ? 'branch_01' : (prod.providerPharmacyId || 'branch_01');
+                          const preferredTenant = saasDb.tenants.find(t => t.branchId === preferredBranchId) || saasDb.tenants[0];
+                          const enrichedProd: WellnessProduct = {
+                            ...prod,
+                            providerPharmacyId: preferredBranchId,
+                          };
                           return (
                             <div
                               key={`${prod.id}-${idx}`}
@@ -1600,7 +1608,7 @@ export function App() {
                                 e.preventDefault();
                                 setDesktopSearchQuery('');
                                 setIsDesktopSearchFocused(false);
-                                openProductPage(prod);
+                                openProductPage(enrichedProd);
                               }}
                               className="px-4 py-2.5 hover:bg-purple-50/70 flex items-center justify-between gap-3 cursor-pointer transition"
                             >
@@ -1623,6 +1631,11 @@ export function App() {
                                   </div>
                                   <div className="text-[11px] text-slate-500 truncate">
                                     {prod.brand} • {loc.packSize} • <span className="font-bold text-slate-900">₹{prod.price}</span>
+                                    {preferredTenant && (
+                                      <span className="ml-1.5 font-extrabold text-emerald-700">
+                                        • {preferredTenant.pharmacyName}
+                                      </span>
+                                    )}
                                   </div>
                                 </div>
                               </div>
@@ -1632,7 +1645,7 @@ export function App() {
                                 onMouseDown={e => {
                                   e.preventDefault();
                                   e.stopPropagation();
-                                  handleAddToCart(prod);
+                                  handleAddToCart(enrichedProd);
                                 }}
                                 className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-extrabold shrink-0 cursor-pointer transition"
                               >
