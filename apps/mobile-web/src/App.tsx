@@ -1448,7 +1448,7 @@ export function App() {
       return (
         <div
           key={`${regionalLangCode}_desktop_patient_web`}
-          className="min-h-screen bg-[#FAF8FF] text-slate-900 flex flex-col font-sans overflow-x-clip"
+          className="h-screen overflow-hidden bg-[#FAF8FF] text-slate-900 flex flex-col font-sans"
         >
           {/* Toast Feedback */}
           {toastMessage && (
@@ -1705,10 +1705,10 @@ export function App() {
             </div>
           </header>
 
-          {/* 2-Pane Desktop Body: Persistent Left Sidebar (Home, Nearby, Orders, Voice, Request) + Main Workspace */}
-          <div className="flex-1 flex w-full max-w-7xl 2xl:max-w-[1440px] mx-auto">
-            {/* Left Sidebar (Slim) */}
-            <aside className="hidden md:flex w-36 lg:w-40 shrink-0 bg-white border-r border-purple-100 flex-col justify-between py-5 px-2 sticky top-20 sm:top-24 h-[calc(100vh-5rem)] sm:h-[calc(100vh-6rem)]">
+          {/* 2-Pane Desktop Body: Persistent Static Left Sidebar (Home, Nearby, Orders, Voice, Request) + Scrollable Main Workspace */}
+          <div className="flex-1 min-h-0 flex w-full max-w-7xl 2xl:max-w-[1440px] mx-auto overflow-hidden">
+            {/* Left Sidebar (Static, Never Scrolls) */}
+            <aside className="hidden md:flex w-36 lg:w-40 shrink-0 bg-white border-r border-purple-100 flex-col justify-between py-5 px-2 h-full overflow-y-auto">
               <div className="space-y-1.5">
                 <span className="px-2.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 block pb-1">
                   Navigation
@@ -1743,7 +1743,7 @@ export function App() {
             </aside>
 
             {/* Right Main Content Workspace */}
-            <main className="flex-1 min-w-0 px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 md:pb-6 flex flex-col">
+            <main className="flex-1 min-w-0 h-full overflow-y-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 md:pb-6 flex flex-col">
               {(currentPatientView === 'home' || currentPatientView === 'orders') && (
                 <div className="mb-4">
                   <LiveFulfilmentReplanCard />

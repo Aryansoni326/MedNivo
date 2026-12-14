@@ -1,0 +1,3 @@
+undefined
+C:\Users\LENOVO\Desktop\MedNivo\apps\api:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: node -e import('./src/lib/prisma.ts').then(async ({prisma}) = const r = await prisma.platformState.deleteMany({ where: { key: 'mednivo_unified_saas_db_v2' } }); console.log('Cleared PlatformState:', r); await prisma.\(); })
