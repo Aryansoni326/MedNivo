@@ -1606,15 +1606,58 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                           </p>
                         </div>
                         <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black">
-                          {pendingHitlCount} Pending
+                          {pendingHitlCount + branchCustomerOrders.filter(o => o.status === 'PENDING_CONFIRMATION').length} Pending
                         </span>
                       </div>
-                      {evaluatedRequests.length === 0 ? (
+                      {evaluatedRequests.length === 0 && branchCustomerOrders.filter(o => o.status === 'PENDING_CONFIRMATION').length === 0 ? (
                         <div className="p-6 rounded-2xl bg-[#FAF8FF] text-center text-xs font-semibold text-slate-500">
                           No medicine requests right now.
                         </div>
                       ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {branchCustomerOrders
+                            .filter(o => o.status === 'PENDING_CONFIRMATION')
+                            .map(ord => (
+                              <div key={`hitl_ord_${ord.id}`} className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-purple-200 space-y-2 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-mono font-black text-purple-700">
+                                    {ord.orderNumber} • {ord.customerName}
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-extrabold">
+                                    PENDING CONFIRMATION
+                                  </span>
+                                </div>
+                                <div className="text-[11px] font-bold text-slate-800">
+                                  {ord.items.map(it => `${it.medicineName} (Qty ${it.quantity})`).join(', ')}
+                                </div>
+                                <div className="flex items-center justify-end gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const res = rejectAndReplanCustomerOrderInSaasDb(ord.id, 'Out of stock at counter');
+                                      if (res.replannedTo) {
+                                        onShowToast(`Rejected ${ord.orderNumber} — replanned & sent to ${res.replannedTo}!`);
+                                      } else {
+                                        onShowToast(`Rejected ${ord.orderNumber}.`);
+                                      }
+                                    }}
+                                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-extrabold cursor-pointer"
+                                  >
+                                    Reject &amp; Replan
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      confirmCustomerOrderInSaasDb(ord.id);
+                                      onShowToast(`Approved ${ord.orderNumber}! Moved to Customer Orders.`);
+                                    }}
+                                    className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-extrabold cursor-pointer"
+                                  >
+                                    Approve Order
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
                           {evaluatedRequests.map(({ req, evalData }) => {
                             const customEdits = hitlQtyEdits[req.id] || {};
                             const linesWithEdits: RequestEvaluatedLine[] = evalData.items.map(line => ({

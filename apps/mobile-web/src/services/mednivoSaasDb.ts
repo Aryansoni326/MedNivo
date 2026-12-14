@@ -66,7 +66,9 @@ function mergeSaasStates(local: MedNivoSaasDbState, remote: MedNivoSaasDbState):
     missions: mergeById(primary.missions, secondary.missions),
     reservations: mergeById(primary.reservations, secondary.reservations),
     multiOrders: mergeById(primary.multiOrders, secondary.multiOrders),
-    customerRequests: mergeById(primary.customerRequests, secondary.customerRequests),
+    customerRequests: mergeById(primary.customerRequests, secondary.customerRequests).filter(
+      r => r.id !== 'CREQ-501' && r.id !== 'CREQ-502'
+    ),
     draftBills: mergeById(primary.draftBills, secondary.draftBills),
     customerOrders: mergeById(primary.customerOrders || [], secondary.customerOrders || []),
     invoicesByBranch: mergedInvoicesByBranch,
@@ -474,34 +476,7 @@ function buildInitialSaasDb(): MedNivoSaasDbState {
     branchStocks[tenant.branchId] = map;
   });
 
-  const seededRequests: CustomerMedicineRequestRecord[] = [
-    {
-      id: 'CREQ-501',
-      createdAt: new Date(Date.now() - 4 * 60 * 1000).toISOString(),
-      sourceSurface: 'MOBILE_APP',
-      patientAlias: 'Aarav M.',
-      locationText: 'Navrangpura, Ahmedabad',
-      attachmentLabel: 'Dr_Patel_Rx_29Nov.jpg',
-      requestedItems: [
-        { queryName: 'Augmentin 625 Duo', requestedQty: 2 },
-        { queryName: 'Dolo 650', requestedQty: 3 },
-        { queryName: 'Pan 40', requestedQty: 1 },
-      ],
-      branchApprovals: {},
-    },
-    {
-      id: 'CREQ-502',
-      createdAt: new Date(Date.now() - 9 * 60 * 1000).toISOString(),
-      sourceSurface: 'WEBSITE',
-      patientAlias: 'Priya S.',
-      locationText: 'Bodakdev, Ahmedabad',
-      requestedItems: [
-        { queryName: 'Telma 40', requestedQty: 2 },
-        { queryName: 'Shelcal 500', requestedQty: 1 },
-      ],
-      branchApprovals: {},
-    },
-  ];
+  const seededRequests: CustomerMedicineRequestRecord[] = [];
 
   return {
     version: 7,
