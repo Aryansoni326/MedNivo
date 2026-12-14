@@ -73,7 +73,9 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   t: _t,
 }) => {
   const [saasDb] = useMedNivoSaasDb();
-  const liveOrders = saasDb.customerOrders || [];
+  const liveOrders = (saasDb.customerOrders || []).filter(
+    lo => lo.status !== 'PENDING_CONFIRMATION' && lo.status !== 'CANCELLED'
+  );
   const [activeSubTab, setActiveSubTab] = useState<'orders' | 'history' | 'wishlist' | 'cart'>(initialTab);
   const [orders] = useState<OrderHistoryItem[]>(() => supportService.getOrderHistory('default'));
   const totalOrdersCount = liveOrders.length + orders.length;
@@ -289,7 +291,7 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
                       {lo.otpVerified
                         ? `Completed (${lo.finalInvoiceNumber})`
                         : lo.status === 'CONFIRMED_RESERVED'
-                          ? 'Confirmed by Pharmacy'
+                          ? `Order Confirmed • Arriving in ~${lo.estimatedMinutes || 25} mins`
                           : 'Awaiting Confirmation'}
                     </span>
                   </div>

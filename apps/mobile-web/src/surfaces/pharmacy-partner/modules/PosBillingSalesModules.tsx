@@ -48,6 +48,7 @@ import {
   evaluateRequestStockForBranch,
   finalizeDraftBillInSaasDb,
   getConsumerProductsForBranch,
+  rejectAndReplanCustomerOrderInSaasDb,
   RequestEvaluatedLine,
   useMedNivoSaasDb,
   verifyOtpAndFinalizeCustomerOrderInSaasDb,
@@ -951,16 +952,37 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {ord.status === 'PENDING_CONFIRMATION' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          confirmCustomerOrderInSaasDb(ord.id);
-                          onShowToast(`Confirmed ${ord.orderNumber}!`);
-                        }}
-                        className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
-                      >
-                        Confirm Order
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            confirmCustomerOrderInSaasDb(ord.id);
+                            onShowToast(`Confirmed ${ord.orderNumber}! Customer notified.`);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          Confirm Order
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = rejectAndReplanCustomerOrderInSaasDb(
+                              ord.id,
+                              'Out of stock at counter'
+                            );
+                            if (res.replannedTo) {
+                              onShowToast(
+                                `Rejected ${ord.orderNumber} — replanned & sent to ${res.replannedTo}!`
+                              );
+                            } else {
+                              onShowToast(`Rejected ${ord.orderNumber}.`);
+                            }
+                          }}
+                          className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold cursor-pointer"
+                        >
+                          Reject &amp; Replan
+                        </button>
+                      </>
                     )}
                     {!ord.otpVerified && (
                       <>

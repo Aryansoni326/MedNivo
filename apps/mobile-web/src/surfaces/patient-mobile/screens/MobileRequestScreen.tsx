@@ -62,6 +62,10 @@ export const MobileRequestScreen: React.FC<MobileRequestScreenProps> = ({
       .map(ap => ({ request: creq, approval: ap }))
   );
 
+  const pendingOrReplannedOrders = (saasDb.customerOrders || []).filter(
+    o => o.status === 'PENDING_CONFIRMATION' || o.status === 'CANCELLED'
+  );
+
   useEffect(() => {
     const clean = initialMedicineName?.trim();
     if (!clean) return;
@@ -189,6 +193,54 @@ export const MobileRequestScreen: React.FC<MobileRequestScreenProps> = ({
             </div>
           )}
         </div>
+
+        {/* Live Requested & Auto-Replanned Pharmacy Orders */}
+        {pendingOrReplannedOrders.length > 0 && (
+          <div className="space-y-2.5">
+            <h2 className="text-sm font-black text-slate-900">
+              Requested Orders ({pendingOrReplannedOrders.length})
+            </h2>
+            {pendingOrReplannedOrders.map(ord => (
+              <div
+                key={ord.id}
+                className="p-4 rounded-3xl bg-white border border-purple-200 shadow-xs space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-black text-slate-900">
+                      {ord.items.map(it => `${it.medicineName} × ${it.quantity}`).join(', ')}
+                    </div>
+                    <div className="text-[11px] font-semibold text-purple-700">
+                      {ord.status === 'CANCELLED'
+                        ? `Rejected by ${ord.pharmacyName}`
+                        : `Requested from ${ord.pharmacyName}`}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
+                      ord.status === 'CANCELLED'
+                        ? 'bg-rose-100 text-rose-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {ord.status === 'CANCELLED' ? 'Unavailable' : 'Awaiting Pharmacy Confirmation'}
+                  </span>
+                </div>
+
+                {ord.replannedMessage && (
+                  <div className="p-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-950">
+                    {ord.replannedMessage}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>{ord.orderNumber} • Draft {ord.draftNumber}</span>
+                  <span className="font-black text-slate-900">₹{ord.grandTotal}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Live Pharmacy HITL Approvals & 1-Tap Batch Reserve */}
         {approvedResponses.length > 0 && (
@@ -439,6 +491,54 @@ export const MobileRequestScreen: React.FC<MobileRequestScreenProps> = ({
             </div>
           )}
         </div>
+
+        {/* Live Requested & Auto-Replanned Pharmacy Orders */}
+        {pendingOrReplannedOrders.length > 0 && (
+          <div className="space-y-2.5">
+            <h2 className="text-sm font-black text-slate-900">
+              Requested Orders ({pendingOrReplannedOrders.length})
+            </h2>
+            {pendingOrReplannedOrders.map(ord => (
+              <div
+                key={ord.id}
+                className="p-4 rounded-3xl bg-white border border-purple-200 shadow-xs space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-black text-slate-900">
+                      {ord.items.map(it => `${it.medicineName} × ${it.quantity}`).join(', ')}
+                    </div>
+                    <div className="text-[11px] font-semibold text-purple-700">
+                      {ord.status === 'CANCELLED'
+                        ? `Rejected by ${ord.pharmacyName}`
+                        : `Requested from ${ord.pharmacyName}`}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
+                      ord.status === 'CANCELLED'
+                        ? 'bg-rose-100 text-rose-800'
+                        : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {ord.status === 'CANCELLED' ? 'Unavailable' : 'Awaiting Pharmacy Confirmation'}
+                  </span>
+                </div>
+
+                {ord.replannedMessage && (
+                  <div className="p-2.5 rounded-2xl bg-amber-50 border border-amber-300 text-[11px] font-bold text-amber-950">
+                    {ord.replannedMessage}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>{ord.orderNumber} • Draft {ord.draftNumber}</span>
+                  <span className="font-black text-slate-900">₹{ord.grandTotal}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Live Pharmacy HITL Approvals & 1-Tap Batch Reserve */}
         {approvedResponses.length > 0 && (

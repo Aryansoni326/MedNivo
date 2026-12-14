@@ -46,6 +46,10 @@ function mergeSaasStates(local: MedNivoSaasDbState, remote: MedNivoSaasDbState):
   secondary.tenants.forEach(t => {
     if (!tenantMap.has(t.branchId)) tenantMap.set(t.branchId, t);
   });
+  const b02 = tenantMap.get('branch_02');
+  if (b02) {
+    tenantMap.set('branch_02', { ...b02, pharmacyName: 'Micro Labs Ltd - Satellite' });
+  }
 
   const mergedInvoicesByBranch: Record<string, any[]> = {
     ...(secondary.invoicesByBranch || {}),
@@ -87,16 +91,20 @@ async function pullSaasDbFromRemote(onUpdated: (state: MedNivoSaasDbState) => vo
     }
     const local = loadSaasDb();
     const merged = mergeSaasStates(local, data);
-    const changed =
-      merged.updatedAt !== local.updatedAt ||
+    const countsChanged =
       (merged.customerOrders?.length || 0) !== (local.customerOrders?.length || 0) ||
       merged.draftBills.length !== local.draftBills.length ||
+      merged.reservations.length !== local.reservations.length ||
+      merged.customerRequests.length !== local.customerRequests.length ||
       merged.tenants.length !== local.tenants.length ||
       merged.customProducts.length !== local.customProducts.length;
-    if (changed && data.updatedAt !== lastRemoteUpdatedAt) {
-      lastRemoteUpdatedAt = merged.updatedAt;
+    const remoteHasNewerStamp = Boolean(data.updatedAt && data.updatedAt !== lastRemoteUpdatedAt);
+
+    if (countsChanged || remoteHasNewerStamp) {
+      lastRemoteUpdatedAt = data.updatedAt || merged.updatedAt;
       memorySaasDb = merged;
       onUpdated(merged);
+      window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
     }
   } catch {
     // Offline or API booting
@@ -267,7 +275,16 @@ export interface CustomerOrderRecord {
     | 'PENDING_CONFIRMATION'
     | 'CONFIRMED_RESERVED'
     | 'COMPLETED_DELIVERED'
-    | 'COMPLETED_PICKED_UP';
+    | 'COMPLETED_PICKED_UP'
+    | 'CANCELLED';
+  estimatedMinutes?: number;
+  replannedMessage?: string;
+  rejectedHistory?: Array<{
+    branchId: string;
+    pharmacyName: string;
+    reason: string;
+    rejectedAt: string;
+  }>;
   items: PosCartItem[];
   subtotal: number;
   gstTotal: number;
@@ -366,12 +383,15 @@ function buildInitialSaasDb(): MedNivoSaasDbState {
     const distances = [450, 850, 1200, 1600, 1900, 2400, 2900, 3400];
     const distM = distances[idx] || 1000 + idx * 350;
     const isBranch01 = branch.id === 'branch_01';
+    const isBranch02 = branch.id === 'branch_02';
     return {
       branchId: branch.id,
       pharmacyId: branch.pharmacyId,
       pharmacyName: isBranch01
         ? 'Apollo Pharmacy - Navrangpura'
-        : parent?.tradeName || branch.branchName,
+        : isBranch02
+          ? 'Micro Labs Ltd - Satellite'
+          : parent?.tradeName || branch.branchName,
       legalName: parent?.legalName || branch.branchName,
       addressLine1: isBranch01
         ? 'Shop 12, Shivalik Arcade, Near Navrangpura Six Roads, CG Road'
@@ -415,19 +435,23 @@ function buildInitialSaasDb(): MedNivoSaasDbState {
       const bHash = tenant.branchId.split('').reduce((s, ch) => s + ch.charCodeAt(0), 0);
       // Realistic partial stock across branches so greedy minimum-pharmacy solver shines,
       // while branch_01 & branch_02 carry broader core stock
+      const isCoreDemoDolo = prod.id === 'med_009' && (tenant.branchId === 'branch_01' || tenant.branchId === 'branch_02');
       const sigAvail = sig ? Math.max(0, sig.totalStockQuantity - sig.allocatedQuantity) : 0;
-      const stocked =
-        sig !== undefined
+      const stocked = isCoreDemoDolo
+        ? true
+        : sig !== undefined
           ? sigAvail > 0
           : bIdx === 0
             ? pIdx % 5 !== 4
             : (pHash + bHash) % 2 === 0;
 
-      const qty = sig
-        ? sigAvail
-        : stocked
-          ? 12 + ((pHash + bHash) % 38)
-          : 0;
+      const qty = isCoreDemoDolo
+        ? Math.max(45, sigAvail)
+        : sig
+          ? sigAvail
+          : stocked
+            ? 12 + ((pHash + bHash) % 38)
+            : 0;
 
       if (qty > 0) {
         map[prod.id] = {
@@ -540,12 +564,14 @@ export function useMedNivoSaasDb(): [
     window.addEventListener(DB_CHANGE_EVENT, sync);
     window.addEventListener('focus', syncRemote);
     const unsubscribeSse = mednivoApi.subscribeSaasEvents(syncRemote);
+    const pollTimer = window.setInterval(syncRemote, 4000);
 
     syncRemote();
 
     return () => {
       window.removeEventListener(DB_CHANGE_EVENT, sync);
       window.removeEventListener('focus', syncRemote);
+      window.clearInterval(pollTimer);
       unsubscribeSse();
     };
   }, []);
@@ -1743,12 +1769,186 @@ export function placeCustomerOrderInSaasDb(params: {
 export function confirmCustomerOrderInSaasDb(orderId: string): void {
   updateSaasDb(prev => ({
     ...prev,
-    customerOrders: (prev.customerOrders || []).map(o =>
-      o.id === orderId && o.status === 'PENDING_CONFIRMATION'
-        ? { ...o, status: 'CONFIRMED_RESERVED' }
-        : o
-    ),
+    customerOrders: (prev.customerOrders || []).map(o => {
+      if (o.id !== orderId || o.status !== 'PENDING_CONFIRMATION') return o;
+      const tenant = prev.tenants.find(t => t.branchId === o.branchId);
+      return {
+        ...o,
+        status: 'CONFIRMED_RESERVED',
+        estimatedMinutes: tenant?.deliveryMinMinutes || 25,
+      };
+    }),
   }));
+}
+
+export function rejectAndReplanCustomerOrderInSaasDb(
+  orderId: string,
+  reason = 'Out of stock at counter'
+): { replannedTo?: string; cancelled?: boolean } {
+  let outcome: { replannedTo?: string; cancelled?: boolean } = {};
+
+  updateSaasDb(prev => {
+    const target = (prev.customerOrders || []).find(o => o.id === orderId);
+    if (!target) return prev;
+
+    const nowIso = new Date().toISOString();
+    const nextStocks = { ...prev.branchStocks };
+
+    // 1. Release reserved stock on rejecting branch
+    const oldMap = { ...(nextStocks[target.branchId] || {}) };
+    target.items.forEach(it => {
+      const entry = oldMap[it.medicineId];
+      if (entry) {
+        oldMap[it.medicineId] = {
+          ...entry,
+          reservedQty: Math.max(0, entry.reservedQty - it.quantity),
+          updatedAt: nowIso,
+        };
+      }
+    });
+    nextStocks[target.branchId] = oldMap;
+
+    const rejectedSet = new Set<string>([
+      target.branchId,
+      ...(target.rejectedHistory || []).map(h => h.branchId),
+    ]);
+
+    // 2. Find alternate branch (prefer branch_02 Micro Labs Ltd if stocked, else nearest stocked)
+    const candidateTenants = [...prev.tenants]
+      .filter(t => !rejectedSet.has(t.branchId) && t.isActive)
+      .sort((a, b) => {
+        if (a.branchId === 'branch_02') return -1;
+        if (b.branchId === 'branch_02') return 1;
+        return (a.distanceMeters || 9999) - (b.distanceMeters || 9999);
+      });
+
+    const altTenant = candidateTenants.find(t => {
+      const bMap = nextStocks[t.branchId] || {};
+      return target.items.every(it => {
+        const entry = bMap[it.medicineId];
+        return entry && entry.quantity - entry.reservedQty >= it.quantity;
+      });
+    });
+
+    const updatedHistory = [
+      ...(target.rejectedHistory || []),
+      {
+        branchId: target.branchId,
+        pharmacyName: target.pharmacyName,
+        reason,
+        rejectedAt: nowIso,
+      },
+    ];
+
+    // Mark old draft & reservation as CANCELLED
+    const nextDrafts = prev.draftBills.map(d =>
+      d.id === target.draftBillId ? { ...d, status: 'CANCELLED' as const } : d
+    );
+    const nextReservations = prev.reservations.map(r =>
+      r.reservationId === target.reservationId ? { ...r, status: 'CANCELLED' as const } : r
+    );
+
+    if (!altTenant) {
+      outcome = { cancelled: true };
+      return {
+        ...prev,
+        branchStocks: nextStocks,
+        draftBills: nextDrafts,
+        reservations: nextReservations,
+        customerOrders: (prev.customerOrders || []).map(o =>
+          o.id === orderId
+            ? {
+                ...o,
+                status: 'CANCELLED',
+                rejectedHistory: updatedHistory,
+                replannedMessage: `${target.pharmacyName} rejected this order (${reason}). No alternate pharmacy currently has live stock.`,
+              }
+            : o
+        ),
+      };
+    }
+
+    // 3. Reserve stock & create new draft bill + reservation on alternate branch (e.g. Micro Labs Ltd)
+    const newDraftId = `draft_replan_${Date.now()}`;
+    const newDraftNumber = `DRAFT-${Math.floor(3000 + Math.random() * 6900)}`;
+    const newReservationId = `RES-${Math.floor(6000 + Math.random() * 3900)}`;
+    const altMap = { ...(nextStocks[altTenant.branchId] || {}) };
+
+    const newPosItems = target.items.map((it, idx) => {
+      const entry = altMap[it.medicineId];
+      if (entry) {
+        altMap[it.medicineId] = {
+          ...entry,
+          reservedQty: entry.reservedQty + it.quantity,
+          updatedAt: nowIso,
+        };
+      }
+      return {
+        ...it,
+        batchId: `${altTenant.branchId}_${it.medicineId}`,
+        batchNumber: entry?.batchNumber || it.batchNumber || `MN-${2610 + idx}`,
+      };
+    });
+    nextStocks[altTenant.branchId] = altMap;
+
+    const replannedDraft: DraftReservationBillRecord = {
+      id: newDraftId,
+      draftNumber: newDraftNumber,
+      branchId: altTenant.branchId,
+      reservationId: newReservationId,
+      missionId: target.orderNumber,
+      customerName: target.customerName,
+      customerPhone: target.customerPhone,
+      items: newPosItems,
+      subtotal: target.subtotal,
+      gstTotal: target.gstTotal,
+      grandTotal: target.grandTotal,
+      status: 'DRAFT_RESERVED',
+      createdAt: nowIso,
+    };
+
+    const replannedReservations: StockReservationRecord[] = newPosItems.map((it, idx) => ({
+      id: `res_replan_${Date.now()}_${idx}`,
+      reservationId: newReservationId,
+      missionId: target.orderNumber,
+      medicineId: it.medicineId,
+      medicineName: it.medicineName,
+      batchId: it.batchId,
+      batchNumber: it.batchNumber,
+      quantity: it.quantity,
+      expiresInMins: 90,
+      qrToken: `MN-OTP-${target.otpCode}`,
+      status: 'ACTIVE',
+    }));
+
+    const replanMsg = `${target.pharmacyName} rejected your order (${reason}) — automatically replanned & requested to ${altTenant.pharmacyName} (in stock).`;
+    outcome = { replannedTo: altTenant.pharmacyName };
+
+    return {
+      ...prev,
+      branchStocks: nextStocks,
+      reservations: [...replannedReservations, ...nextReservations],
+      draftBills: [replannedDraft, ...nextDrafts],
+      customerOrders: (prev.customerOrders || []).map(o =>
+        o.id === orderId
+          ? {
+              ...o,
+              branchId: altTenant.branchId,
+              pharmacyName: altTenant.pharmacyName,
+              draftBillId: newDraftId,
+              draftNumber: newDraftNumber,
+              reservationId: newReservationId,
+              items: newPosItems,
+              status: 'PENDING_CONFIRMATION',
+              rejectedHistory: updatedHistory,
+              replannedMessage: replanMsg,
+            }
+          : o
+      ),
+    };
+  });
+
+  return outcome;
 }
 
 export function verifyOtpAndFinalizeCustomerOrderInSaasDb(
