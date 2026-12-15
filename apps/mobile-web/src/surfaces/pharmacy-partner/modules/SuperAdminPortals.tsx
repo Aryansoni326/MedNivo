@@ -811,55 +811,7 @@ interface UnifiedHelpRequestItem {
   staffReply?: string;
 }
 
-const INITIAL_UNIFIED_HELP_REQUESTS: UnifiedHelpRequestItem[] = [
-  {
-    id: 'HLP-APP-401',
-    source: 'MOBILE_APP',
-    requesterCode: 'USR-ENC-9012',
-    category: 'Reservation & QR',
-    subject: '60-minute hold QR code expired while in traffic',
-    message: 'User requested a 15-minute hold extension on reservation token.',
-    priority: 'HIGH',
-    status: 'OPEN',
-    createdAt: '6m ago',
-  },
-  {
-    id: 'HLP-WEB-402',
-    source: 'WEBSITE',
-    requesterCode: 'USR-ENC-9044',
-    category: 'Prescription Upload',
-    subject: 'Unable to preview second page of uploaded PDF Rx',
-    message: 'Browser viewer froze on page 2 of multi-page prescription PDF.',
-    priority: 'MEDIUM',
-    status: 'IN_PROGRESS',
-    createdAt: '18m ago',
-    assignedStaffId: 'MN-STF-1042',
-  },
-  {
-    id: 'HLP-POS-403',
-    source: 'PHARMACY_SOFTWARE',
-    requesterCode: 'PHM-ENC-001',
-    category: 'POS & Printer',
-    subject: '80mm thermal bill margin alignment & barcode scan delay',
-    message: 'Pharmacy desk requested calibration guidance for USB barcode scanner.',
-    priority: 'MEDIUM',
-    status: 'OPEN',
-    createdAt: '32m ago',
-  },
-  {
-    id: 'HLP-APP-404',
-    source: 'MOBILE_APP',
-    requesterCode: 'USR-ENC-9088',
-    category: 'Language / Gujarati UI',
-    subject: 'Voice assistant Gujarati accent recognition feedback',
-    message: 'User asked for quicker concern matching for regional terms.',
-    priority: 'LOW',
-    status: 'RESOLVED',
-    createdAt: '2h ago',
-    assignedStaffId: 'MN-STF-1042',
-    staffReply: 'Forwarded keyword synonyms to multilingual voice matcher; verified working.',
-  },
-];
+const INITIAL_UNIFIED_HELP_REQUESTS: UnifiedHelpRequestItem[] = [];
 
 interface SuperStaffAdminPortalProps {
   pharmacies: ManagedPharmacyDirectoryItem[];

@@ -348,7 +348,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
   const [expenses, setExpenses] = useState<FinancialExpenseRecord[]>(INITIAL_EXPENSES);
   const [notifications, setNotifications] = useState<PharmaNotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
-  const [tickets, setTickets] = useState<SupportTicketItem[]>(INITIAL_SUPPORT_TICKETS);
+  const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [activities, setActivities] = useState<RecentActivityItem[]>(INITIAL_ACTIVITIES);
   const [settings, setSettings] = useState<PharmaSettingsState>({
     ...INITIAL_SETTINGS,
