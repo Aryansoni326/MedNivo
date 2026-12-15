@@ -433,35 +433,18 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
 
       {/* Main Content Area (Offset by fixed sidebar width on desktop) */}
       <div className="flex-1 min-w-0 lg:pl-[17.5rem] space-y-5">
-        {/* Minimal Top Navbar: Only Pharmacy Name Owner Admin + Pharmacy Profile */}
-        <header className="px-4 sm:px-6 py-3.5 rounded-3xl bg-white border border-purple-200 shadow-2xs flex items-center justify-between gap-3">
-          <div className="flex items-center space-x-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl bg-purple-50 text-purple-700 cursor-pointer shrink-0"
-              aria-label="Open menu"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-            <h1 className="text-sm sm:text-base font-black text-slate-900 truncate">
-              {profile.pharmacyName} <span className="text-purple-700">Owner Admin</span>
-            </h1>
-          </div>
-
+        {/* Mobile-only sidebar toggle */}
+        <div className="lg:hidden flex items-center justify-between">
           <button
             type="button"
-            onClick={() => setTab('pharmacy-profile')}
-            className={`flex items-center space-x-2 px-3.5 py-2 rounded-2xl border text-xs font-extrabold transition cursor-pointer shrink-0 ${
-              tab === 'pharmacy-profile'
-                ? 'bg-purple-600 border-purple-600 text-white shadow-sm'
-                : 'bg-[#FAF8FF] border-purple-200 hover:border-purple-400 text-slate-900'
-            }`}
+            onClick={() => setMobileSidebarOpen(true)}
+            className="px-3.5 py-2 rounded-2xl bg-white border border-purple-200 text-purple-700 text-xs font-extrabold inline-flex items-center space-x-2 cursor-pointer shadow-2xs"
+            aria-label="Open menu"
           >
-            <UserCheck className={`w-4 h-4 ${tab === 'pharmacy-profile' ? 'text-white' : 'text-purple-600'}`} />
-            <span>Pharmacy Profile</span>
+            <Menu className="w-4 h-4" />
+            <span>Menu</span>
           </button>
-        </header>
+        </div>
 
       {/* Pharmacy Profile Page (Includes Logout Button) */}
       {tab === 'pharmacy-profile' && (
