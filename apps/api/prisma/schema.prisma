@@ -512,26 +512,38 @@ model PlatformState {
 }
 
 model RegisteredPharmacy {
-  id                  String   @id @default(cuid())
-  pharmacyName        String   @map("pharmacy_name")
-  ownerName           String   @map("owner_name")
-  mobileNumber        String   @map("mobile_number")
-  email               String?
-  location            String
-  city                String
-  state               String
-  pincode             String
-  drugLicenseNumber   String   @map("drug_license_number")
-  gstNumber           String   @map("gst_number")
-  licenseDocumentName String?  @map("license_document_name")
-  licenseDocumentData String?  @map("license_document_data")
-  openingHours        String?  @map("opening_hours")
-  deliverySupported   Boolean  @default(true) @map("delivery_supported")
-  status              String   @default("PENDING_VERIFICATION")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
+  id                       String    @id @default(cuid())
+  pharmacyName             String    @map("pharmacy_name")
+  ownerName                String    @map("owner_name")
+  mobileNumber             String    @map("mobile_number")
+  email                    String?
+  location                 String
+  district                 String    @default("")
+  city                     String
+  state                    String
+  pincode                  String
+  drugLicenseNumber        String    @map("drug_license_number")
+  gstNumber                String    @map("gst_number")
+  licenseDocumentName      String?   @map("license_document_name")
+  licenseDocumentData      String?   @map("license_document_data")
+  openingHours             String?   @map("opening_hours")
+  deliverySupported        Boolean   @default(true) @map("delivery_supported")
+  planTier                 String    @default("Starter (₹499/mo)") @map("plan_tier")
+  validationScore          Int       @default(0) @map("validation_score")
+  validationChecklist      Json?     @map("validation_checklist")
+  status                   String    @default("PENDING_VERIFICATION")
+  rejectionReason          String?   @map("rejection_reason")
+  requestedDocument        String?   @map("requested_document")
+  requestedDocumentMessage String?   @map("requested_document_message")
+  requestedByStaffName     String?   @map("requested_by_staff_name")
+  reviewedByStaffName      String?   @map("reviewed_by_staff_name")
+  approvedAt               DateTime? @map("approved_at")
+  pharmacyId               String?   @map("pharmacy_id")
+  createdAt                DateTime  @default(now()) @map("created_at")
+  updatedAt                DateTime  @updatedAt @map("updated_at")
 
   @@index([mobileNumber])
   @@index([status])
+  @@index([state, district])
   @@map("registered_pharmacies")
 }

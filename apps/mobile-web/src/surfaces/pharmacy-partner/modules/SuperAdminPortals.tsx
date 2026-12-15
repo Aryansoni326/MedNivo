@@ -29,6 +29,10 @@ import {
   getAllActiveSaasProducts,
   useMedNivoSaasDb,
 } from '../../../services/mednivoSaasDb';
+import {
+  SuperStaffPharmacyOps,
+  StaffSectionTab,
+} from './SuperStaffPharmacyOps';
 
 // -------------------- SHARED LIVE PRODUCT CATALOG SYNC SECTION --------------------
 const LiveSaasProductCatalogSection: React.FC<{ titlePrefix?: string }> = ({
@@ -899,6 +903,7 @@ export const SuperStaffAdminPortal: React.FC<SuperStaffAdminPortalProps> = ({
   ]);
 
   const [helpSourceFilter, setHelpSourceFilter] = useState<'ALL' | HelpRequestSource>('ALL');
+  const [activeStaffTab, setActiveStaffTab] = useState<StaffSectionTab>('REGISTERED');
   const [helpRequests, setHelpRequests] = useState<UnifiedHelpRequestItem[]>(() => {
     const syncedFromPharmaTickets: UnifiedHelpRequestItem[] = tickets.map(t => ({
       id: t.id,
@@ -1135,6 +1140,27 @@ export const SuperStaffAdminPortal: React.FC<SuperStaffAdminPortalProps> = ({
           </button>
         </div>
       </div>
+
+      {/* 4 Major Staff Admin Dashboard Cards + State -> District -> Pharmacy Drill-Down */}
+      <SuperStaffPharmacyOps
+        staffName={staffProfile.fullName}
+        customerIssuesCount={
+          helpRequests.filter(r => r.source === 'MOBILE_APP' || r.source === 'WEBSITE').length
+        }
+        pharmacyIssuesCount={
+          helpRequests.filter(r => r.source === 'PHARMACY_SOFTWARE').length
+        }
+        activeTab={activeStaffTab}
+        onSelectTab={(tab) => {
+          setActiveStaffTab(tab);
+          if (tab === 'CUSTOMER_ISSUES') {
+            setHelpSourceFilter('MOBILE_APP');
+          } else if (tab === 'PHARMACY_ISSUES') {
+            setHelpSourceFilter('PHARMACY_SOFTWARE');
+          }
+        }}
+        onShowToast={onShowToast}
+      />
 
       {/* Unified Help Requests Center (Mobile App + Website + Pharmacy Software) */}
       <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">

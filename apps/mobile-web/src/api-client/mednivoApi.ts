@@ -375,6 +375,7 @@ class MedNivoApiClient {
     mobileNumber: string;
     email?: string;
     location: string;
+    district?: string;
     city: string;
     state: string;
     pincode: string;
@@ -384,15 +385,18 @@ class MedNivoApiClient {
     licenseDocumentData?: string;
     openingHours?: string;
     deliverySupported?: boolean;
+    planTier?: string;
   }): Promise<{
     registration: {
       id: string;
       pharmacyName: string;
       ownerName: string;
       mobileNumber: string;
+      district: string;
       city: string;
       state: string;
       status: string;
+      validationScore: number;
       createdAt: string;
     };
     message: string;
@@ -402,6 +406,135 @@ class MedNivoApiClient {
       body: JSON.stringify(payload),
     });
   }
+
+  async getPharmacyRegistrationStatus(params: { id?: string; mobile?: string }): Promise<{
+    registration: RegisteredPharmacyRecord;
+  }> {
+    const qs = new URLSearchParams();
+    if (params.id) qs.set('id', params.id);
+    if (params.mobile) qs.set('mobile', params.mobile);
+    return this.request(`/pharmacies/registration-status?${qs.toString()}`);
+  }
+
+  async resubmitPharmacyDocument(
+    id: string,
+    payload: {
+      licenseDocumentName: string;
+      licenseDocumentData: string;
+      drugLicenseNumber?: string;
+      gstNumber?: string;
+    }
+  ): Promise<{ registration: { id: string; pharmacyName: string; status: string; validationScore: number } }> {
+    return this.request(`/pharmacies/registrations/${encodeURIComponent(id)}/resubmit-document`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async listPharmacyRegistrations(status?: string): Promise<{
+    registrations: RegisteredPharmacyRecord[];
+  }> {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    return this.request(`/pharmacies/registrations${qs}`);
+  }
+
+  async approvePharmacyRegistration(
+    id: string,
+    payload: { staffName?: string; planTier?: string } = {}
+  ): Promise<{ registration: RegisteredPharmacyRecord; pharmacy: { id: string; name: string } }> {
+    return this.request(`/pharmacies/registrations/${encodeURIComponent(id)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async rejectPharmacyRegistration(
+    id: string,
+    payload: { reason: string; staffName?: string }
+  ): Promise<{ registration: RegisteredPharmacyRecord }> {
+    return this.request(`/pharmacies/registrations/${encodeURIComponent(id)}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async requestPharmacyDocument(
+    id: string,
+    payload: { documentName: string; note?: string; staffName?: string }
+  ): Promise<{ registration: RegisteredPharmacyRecord }> {
+    return this.request(`/pharmacies/registrations/${encodeURIComponent(id)}/request-document`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getApprovedPharmaciesDirectory(): Promise<{
+    pharmacies: Array<{
+      id: string;
+      pharmacyId: string | null;
+      pharmacyName: string;
+      ownerName: string;
+      mobileNumber: string;
+      location: string;
+      district: string;
+      city: string;
+      state: string;
+      pincode: string;
+      drugLicenseNumber: string;
+      gstNumber: string;
+      openingHours: string | null;
+      deliverySupported: boolean;
+      planTier: string;
+      approvedAt: string | null;
+      lat: number;
+      lng: number;
+    }>;
+  }> {
+    return this.request('/pharmacies/approved-directory');
+  }
+}
+
+export interface ValidationChecklistItem {
+  key: string;
+  label: string;
+  passed: boolean;
+  points: number;
+  maxPoints: number;
+  detail: string;
+}
+
+export interface RegisteredPharmacyRecord {
+  id: string;
+  pharmacyName: string;
+  ownerName: string;
+  mobileNumber: string;
+  email: string | null;
+  location: string;
+  district: string;
+  city: string;
+  state: string;
+  pincode: string;
+  drugLicenseNumber: string;
+  gstNumber: string;
+  licenseDocumentName: string | null;
+  licenseDocumentData?: string | null;
+  openingHours: string | null;
+  deliverySupported: boolean;
+  planTier: string;
+  validationScore: number;
+  validationChecklist: ValidationChecklistItem[] | null;
+  status: 'PENDING_VERIFICATION' | 'DOCUMENT_REQUESTED' | 'APPROVED' | 'REJECTED' | string;
+  rejectionReason: string | null;
+  requestedDocument: string | null;
+  requestedDocumentMessage: string | null;
+  requestedByStaffName: string | null;
+  reviewedByStaffName: string | null;
+  approvedAt: string | null;
+  pharmacyId: string | null;
+  createdAt: string;
+  ordersCount?: number;
+  deliveriesCount?: number;
+  activeProductsCount?: number;
 }
 
 export const mednivoApi = new MedNivoApiClient();

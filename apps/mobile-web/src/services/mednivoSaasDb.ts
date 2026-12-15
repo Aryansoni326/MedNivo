@@ -379,120 +379,95 @@ export function getBaseSaasCatalog(): SaasProductRecord[] {
 }
 
 function buildInitialSaasDb(): MedNivoSaasDbState {
-  // Exact 8 seeded pharmacies unified across Mobile App, Website, Owner Admin, Super Staff Admin & Super Admin
-  const tenants: RegisteredPharmacyTenant[] = SEEDED_BRANCHES.slice(0, 8).map((branch, idx) => {
-    const parent = SEEDED_PHARMACIES.find(p => p.id === branch.pharmacyId);
-    const distances = [450, 850, 1200, 1600, 1900, 2400, 2900, 3400];
-    const distM = distances[idx] || 1000 + idx * 350;
-    const isBranch01 = branch.id === 'branch_01';
-    const isBranch02 = branch.id === 'branch_02';
-    return {
-      branchId: branch.id,
-      pharmacyId: branch.pharmacyId,
-      pharmacyName: isBranch01
-        ? 'Apollo Pharmacy - Navrangpura'
-        : isBranch02
-          ? 'Micro Labs Ltd - Satellite'
-          : parent?.tradeName || branch.branchName,
-      legalName: parent?.legalName || branch.branchName,
-      addressLine1: isBranch01
-        ? 'Shop 12, Shivalik Arcade, Near Navrangpura Six Roads, CG Road'
-        : branch.addressLine1,
-      locality: isBranch01 ? 'Navrangpura' : branch.locality,
-      city: branch.city,
-      pincode: isBranch01 ? '380009' : branch.pincode,
-      latitude: isBranch01 ? 23.0365 : branch.latitude,
-      longitude: isBranch01 ? 72.5611 : branch.longitude,
-      phone: branch.contactPhoneMasked,
-      gstin: parent?.gstin || '24AAACA1234F1Z8',
-      drugLicenseForm20: parent?.drugLicenseNoForm20 || 'GJ-AH1-20-449102',
-      drugLicenseForm21: parent?.drugLicenseNoForm21 || 'GJ-AH1-21-449103',
-      registeredPharmacistName: parent?.registeredPharmacistName || 'Registered Pharmacist',
-      openingTime: branch.openingTime,
-      closingTime: branch.closingTime,
-      is24x7: branch.is24x7,
-      hasDelivery: branch.hasDelivery,
-      hasPickup: branch.hasPickup,
-      deliveryMinMinutes: branch.deliveryMinMinutes || 25,
-      deliveryFeeInr: branch.deliveryFeeInr || 0,
-      isVerified: parent?.isVerified ?? true,
-      isActive: branch.isActive,
-      rating: parent?.rating ?? 4.7,
-      reviewCount: parent?.reviewCount ?? 180,
-      distanceMeters: distM,
-    };
-  });
-
-  const baseCatalog = getBaseSaasCatalog();
-  const initialSignals = generateInitialInventorySignals();
-  const branchStocks: Record<string, Record<string, BranchStockEntry>> = {};
-
-  tenants.forEach((tenant, bIdx) => {
-    const map: Record<string, BranchStockEntry> = {};
-    baseCatalog.forEach((prod, pIdx) => {
-      const sig = initialSignals.find(
-        s => s.branchId === tenant.branchId && s.productId === prod.id
-      );
-      const pHash = prod.id.split('').reduce((s, ch) => s + ch.charCodeAt(0), 0);
-      const bHash = tenant.branchId.split('').reduce((s, ch) => s + ch.charCodeAt(0), 0);
-      // Realistic partial stock across branches so greedy minimum-pharmacy solver shines,
-      // while branch_01 & branch_02 carry broader core stock
-      const isCoreDemoDolo = prod.id === 'med_009' && (tenant.branchId === 'branch_01' || tenant.branchId === 'branch_02');
-      const sigAvail = sig ? Math.max(0, sig.totalStockQuantity - sig.allocatedQuantity) : 0;
-      const stocked = isCoreDemoDolo
-        ? true
-        : sig !== undefined
-          ? sigAvail > 0
-          : bIdx === 0
-            ? pIdx % 5 !== 4
-            : (pHash + bHash) % 2 === 0;
-
-      const qty = isCoreDemoDolo
-        ? Math.max(45, sigAvail)
-        : sig
-          ? sigAvail
-          : stocked
-            ? 12 + ((pHash + bHash) % 38)
-            : 0;
-
-      if (qty > 0) {
-        map[prod.id] = {
-          branchId: tenant.branchId,
-          productId: prod.id,
-          quantity: qty,
-          reservedQty: 0,
-          sellingPrice: prod.sellingPrice,
-          mrp: prod.mrp,
-          batchNumber: sig?.batchNumber || `MN-${2500 + ((pIdx + bIdx) % 90)}`,
-          mfgDate: '2025-06-01',
-          expiryDate: sig?.expiryDate || (pIdx % 4 === 1 ? '2026-12-28' : '2027-09-30'),
-          rack: `${String.fromCharCode(65 + (pIdx % 5))}-0${(pIdx % 9) + 1}`,
-          minStockLevel: 10,
-          maxStockLevel: 120,
-          updatedAt: new Date().toISOString(),
-        };
-      }
-    });
-    branchStocks[tenant.branchId] = map;
-  });
-
-  const seededRequests: CustomerMedicineRequestRecord[] = [];
-
+  // Cleared seeded pharmacies & medicines: only approved MedNivo-registered pharmacies appear
   return {
-    version: 7,
-    tenants,
+    version: 8,
+    tenants: [],
     customProducts: [],
     archivedProductIds: [],
-    branchStocks,
+    branchStocks: {},
     missions: [],
     reservations: [],
     multiOrders: [],
-    customerRequests: seededRequests,
+    customerRequests: [],
     draftBills: [],
     customerOrders: [],
     invoicesByBranch: {},
     updatedAt: new Date().toISOString(),
   };
+}
+
+export function syncApprovedPharmaciesIntoSaasDb(
+  approved: Array<{
+    id: string;
+    pharmacyId?: string | null;
+    pharmacyName: string;
+    ownerName: string;
+    mobileNumber: string;
+    location: string;
+    district: string;
+    city: string;
+    state: string;
+    pincode: string;
+    drugLicenseNumber: string;
+    gstNumber: string;
+    openingHours?: string | null;
+    deliverySupported: boolean;
+    lat: number;
+    lng: number;
+  }>
+): void {
+  const current = loadSaasDb();
+  const existingByBranch = new Map(current.tenants.map((t) => [t.branchId, t]));
+  const nextTenants: RegisteredPharmacyTenant[] = approved.map((reg, idx) => {
+    const branchId = reg.pharmacyId || `phm_${reg.id.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}`;
+    const prev = existingByBranch.get(branchId);
+    return {
+      branchId,
+      pharmacyId: branchId,
+      pharmacyName: reg.pharmacyName,
+      legalName: reg.pharmacyName,
+      addressLine1: reg.location,
+      locality: reg.district || reg.city,
+      city: reg.city,
+      pincode: reg.pincode,
+      latitude: reg.lat,
+      longitude: reg.lng,
+      phone: reg.mobileNumber,
+      gstin: reg.gstNumber,
+      drugLicenseForm20: reg.drugLicenseNumber,
+      drugLicenseForm21: reg.drugLicenseNumber,
+      registeredPharmacistName: reg.ownerName,
+      openingTime: (reg.openingHours || '08:00 AM - 10:00 PM').split('-')[0]?.trim() || '08:00 AM',
+      closingTime: (reg.openingHours || '08:00 AM - 10:00 PM').split('-')[1]?.trim() || '10:00 PM',
+      is24x7: false,
+      hasDelivery: reg.deliverySupported,
+      hasPickup: true,
+      deliveryMinMinutes: 25,
+      deliveryFeeInr: 0,
+      isVerified: true,
+      isActive: true,
+      rating: prev?.rating ?? 4.9,
+      reviewCount: prev?.reviewCount ?? 1,
+      distanceMeters: prev?.distanceMeters ?? 550 + idx * 400,
+    };
+  });
+
+  const nextStocks = { ...current.branchStocks };
+  nextTenants.forEach((t) => {
+    if (!nextStocks[t.branchId]) {
+      nextStocks[t.branchId] = {};
+    }
+  });
+
+  saveSaasDb(
+    {
+      ...current,
+      tenants: nextTenants,
+      branchStocks: nextStocks,
+    },
+    true
+  );
 }
 
 export function loadSaasDb(): MedNivoSaasDbState {

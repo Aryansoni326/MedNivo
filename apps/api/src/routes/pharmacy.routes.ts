@@ -635,6 +635,7 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       mobileNumber: z.string().trim().min(7).max(20),
       email: z.string().trim().email().optional().or(z.literal('')),
       location: z.string().trim().min(4).max(300),
+      district: z.string().trim().max(80).optional(),
       city: z.string().trim().min(2).max(80),
       state: z.string().trim().min(2).max(80),
       pincode: z.string().trim().min(4).max(12),
@@ -644,9 +645,24 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       licenseDocumentData: z.string().max(8_000_000).optional(),
       openingHours: z.string().trim().max(120).optional(),
       deliverySupported: z.boolean().optional(),
+      planTier: z.string().trim().max(80).optional(),
     });
 
     const body = schema.parse(request.body);
+    const districtValue = (body.district || body.city).trim();
+    const validation = evaluatePharmacyRegistration({
+      gstNumber: body.gstNumber.toUpperCase(),
+      drugLicenseNumber: body.drugLicenseNumber,
+      licenseDocumentData: body.licenseDocumentData,
+      mobileNumber: body.mobileNumber,
+      pincode: body.pincode,
+      location: body.location,
+      district: districtValue,
+      city: body.city,
+      state: body.state,
+      email: body.email,
+    });
+
     const now = new Date();
     const year = now.getFullYear();
     const yearShort = String(year).slice(-2);
@@ -669,9 +685,12 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
           pharmacyName: string;
           ownerName: string;
           mobileNumber: string;
+          district: string;
           city: string;
           state: string;
           status: string;
+          validationScore: number;
+          validationChecklist: unknown;
           createdAt: Date;
         }
       | undefined;
@@ -687,6 +706,7 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
             mobileNumber: body.mobileNumber,
             email: body.email || null,
             location: body.location,
+            district: districtValue,
             city: body.city,
             state: body.state,
             pincode: body.pincode,
@@ -696,15 +716,21 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
             licenseDocumentData: body.licenseDocumentData || null,
             openingHours: body.openingHours || '08:00 AM - 10:00 PM',
             deliverySupported: body.deliverySupported ?? true,
+            planTier: body.planTier || 'Starter (₹499/mo)',
+            validationScore: validation.score,
+            validationChecklist: validation.checklist,
           },
           select: {
             id: true,
             pharmacyName: true,
             ownerName: true,
             mobileNumber: true,
+            district: true,
             city: true,
             state: true,
             status: true,
+            validationScore: true,
+            validationChecklist: true,
             createdAt: true,
           },
         });
@@ -724,4 +750,404 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       message: 'Pharmacy registration submitted successfully.',
     });
   });
+
+  app.get('/pharmacies/registration-status', async (request, reply) => {
+    const query = request.query as { id?: string; mobile?: string };
+    const id = query.id?.trim();
+    const mobile = query.mobile?.trim();
+    if (!id && !mobile) {
+      return reply.status(400).send({ error: 'BAD_REQUEST', message: 'Provide registration id or mobile number' });
+    }
+    const reg = await prisma.registeredPharmacy.findFirst({
+      where: id ? { id } : { mobileNumber: mobile },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        pharmacyName: true,
+        ownerName: true,
+        mobileNumber: true,
+        email: true,
+        location: true,
+        district: true,
+        city: true,
+        state: true,
+        pincode: true,
+        drugLicenseNumber: true,
+        gstNumber: true,
+        licenseDocumentName: true,
+        planTier: true,
+        validationScore: true,
+        validationChecklist: true,
+        status: true,
+        rejectionReason: true,
+        requestedDocument: true,
+        requestedDocumentMessage: true,
+        requestedByStaffName: true,
+        reviewedByStaffName: true,
+        approvedAt: true,
+        pharmacyId: true,
+        createdAt: true,
+      },
+    });
+    if (!reg) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'No pharmacy registration found' });
+    }
+    return reply.status(200).send({ registration: reg });
+  });
+
+  app.post('/pharmacies/registrations/:id/resubmit-document', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const schema = z.object({
+      licenseDocumentName: z.string().trim().min(1).max(200),
+      licenseDocumentData: z.string().min(10).max(8_000_000),
+      drugLicenseNumber: z.string().trim().min(3).max(80).optional(),
+      gstNumber: z.string().trim().min(5).max(30).optional(),
+    });
+    const body = schema.parse(request.body);
+    const existing = await prisma.registeredPharmacy.findUnique({ where: { id } });
+    if (!existing) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'Registration not found' });
+    }
+    const nextGst = (body.gstNumber || existing.gstNumber).toUpperCase();
+    const nextLicense = body.drugLicenseNumber || existing.drugLicenseNumber;
+    const validation = evaluatePharmacyRegistration({
+      gstNumber: nextGst,
+      drugLicenseNumber: nextLicense,
+      licenseDocumentData: body.licenseDocumentData,
+      mobileNumber: existing.mobileNumber,
+      pincode: existing.pincode,
+      location: existing.location,
+      district: existing.district || existing.city,
+      city: existing.city,
+      state: existing.state,
+      email: existing.email || undefined,
+    });
+
+    const updated = await prisma.registeredPharmacy.update({
+      where: { id },
+      data: {
+        licenseDocumentName: body.licenseDocumentName,
+        licenseDocumentData: body.licenseDocumentData,
+        drugLicenseNumber: nextLicense,
+        gstNumber: nextGst,
+        validationScore: validation.score,
+        validationChecklist: validation.checklist,
+        status: 'PENDING_VERIFICATION',
+        requestedDocument: null,
+        requestedDocumentMessage: null,
+      },
+      select: {
+        id: true,
+        pharmacyName: true,
+        status: true,
+        validationScore: true,
+        validationChecklist: true,
+      },
+    });
+    return reply.status(200).send({ registration: updated });
+  });
+
+  app.get('/pharmacies/registrations', async (request, reply) => {
+    const query = request.query as { status?: string };
+    const where = query.status ? { status: query.status } : {};
+    const registrations = await prisma.registeredPharmacy.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const approvedPharmacyIds = registrations
+      .map((r) => r.pharmacyId)
+      .filter((pid): pid is string => Boolean(pid));
+
+    const [ordersAgg, deliveriesAgg, stockAgg] = approvedPharmacyIds.length
+      ? await Promise.all([
+          prisma.order.groupBy({
+            by: ['pharmacyId'],
+            where: { pharmacyId: { in: approvedPharmacyIds } },
+            _count: { _all: true },
+          }),
+          prisma.order.groupBy({
+            by: ['pharmacyId'],
+            where: { pharmacyId: { in: approvedPharmacyIds }, status: 'COMPLETED' },
+            _count: { _all: true },
+          }),
+          prisma.inventoryBatch.groupBy({
+            by: ['pharmacyId'],
+            where: { pharmacyId: { in: approvedPharmacyIds }, qty: { gt: 0 } },
+            _count: { _all: true },
+          }),
+        ])
+      : [[], [], []];
+
+    const ordersMap = new Map(ordersAgg.map((o) => [o.pharmacyId, o._count._all]));
+    const deliveriesMap = new Map(deliveriesAgg.map((d) => [d.pharmacyId, d._count._all]));
+    const stockMap = new Map(stockAgg.map((s) => [s.pharmacyId, s._count._all]));
+
+    const enriched = registrations.map((r) => ({
+      ...r,
+      ordersCount: r.pharmacyId ? ordersMap.get(r.pharmacyId) || 0 : 0,
+      deliveriesCount: r.pharmacyId ? deliveriesMap.get(r.pharmacyId) || 0 : 0,
+      activeProductsCount: r.pharmacyId ? stockMap.get(r.pharmacyId) || 0 : 0,
+    }));
+
+    return reply.status(200).send({ registrations: enriched });
+  });
+
+  app.post('/pharmacies/registrations/:id/approve', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const schema = z.object({
+      staffName: z.string().trim().min(2).max(120).optional(),
+      planTier: z.string().trim().max(80).optional(),
+    });
+    const body = schema.parse(request.body || {});
+    const existing = await prisma.registeredPharmacy.findUnique({ where: { id } });
+    if (!existing) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'Registration not found' });
+    }
+
+    const pharmacyId = existing.pharmacyId || `phm_${existing.id.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase()}`;
+    const coords = cityCoordinatesFor(existing.city);
+
+    const result = await prisma.$transaction(async (tx) => {
+      const pharmacy = await tx.pharmacy.upsert({
+        where: { id: pharmacyId },
+        create: {
+          id: pharmacyId,
+          legalName: existing.pharmacyName,
+          name: existing.pharmacyName,
+          branchName: existing.district || existing.city,
+          city: existing.city,
+          address: `${existing.location}, ${existing.district || existing.city}, ${existing.state} - ${existing.pincode}`,
+          pincode: existing.pincode,
+          lat: coords.lat,
+          lng: coords.lng,
+          phone: existing.mobileNumber,
+          gstin: existing.gstNumber,
+          drugLicenseForm20: existing.drugLicenseNumber,
+          drugLicenseForm21: existing.drugLicenseNumber,
+          openingHours: existing.openingHours || '08:00 AM - 10:00 PM',
+          deliverySupported: existing.deliverySupported,
+          pickupSupported: true,
+          isVerified: true,
+          isActive: true,
+        },
+        update: {
+          name: existing.pharmacyName,
+          branchName: existing.district || existing.city,
+          city: existing.city,
+          address: `${existing.location}, ${existing.district || existing.city}, ${existing.state} - ${existing.pincode}`,
+          pincode: existing.pincode,
+          phone: existing.mobileNumber,
+          gstin: existing.gstNumber,
+          drugLicenseForm20: existing.drugLicenseNumber,
+          openingHours: existing.openingHours || '08:00 AM - 10:00 PM',
+          deliverySupported: existing.deliverySupported,
+          isVerified: true,
+          isActive: true,
+        },
+      });
+
+      const registration = await tx.registeredPharmacy.update({
+        where: { id },
+        data: {
+          status: 'APPROVED',
+          approvedAt: new Date(),
+          pharmacyId: pharmacy.id,
+          planTier: body.planTier || existing.planTier,
+          reviewedByStaffName: body.staffName || 'MedNivo Super Staff',
+          rejectionReason: null,
+          requestedDocument: null,
+          requestedDocumentMessage: null,
+        },
+      });
+
+      return { pharmacy, registration };
+    });
+
+    return reply.status(200).send(result);
+  });
+
+  app.post('/pharmacies/registrations/:id/reject', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const schema = z.object({
+      reason: z.string().trim().min(4).max(500),
+      staffName: z.string().trim().min(2).max(120).optional(),
+    });
+    const body = schema.parse(request.body);
+    const existing = await prisma.registeredPharmacy.findUnique({ where: { id } });
+    if (!existing) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'Registration not found' });
+    }
+    const updated = await prisma.registeredPharmacy.update({
+      where: { id },
+      data: {
+        status: 'REJECTED',
+        rejectionReason: body.reason,
+        reviewedByStaffName: body.staffName || 'MedNivo Super Staff',
+      },
+    });
+    return reply.status(200).send({ registration: updated });
+  });
+
+  app.post('/pharmacies/registrations/:id/request-document', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const schema = z.object({
+      documentName: z.string().trim().min(2).max(160),
+      note: z.string().trim().max(400).optional(),
+      staffName: z.string().trim().min(2).max(120).optional(),
+    });
+    const body = schema.parse(request.body);
+    const existing = await prisma.registeredPharmacy.findUnique({ where: { id } });
+    if (!existing) {
+      return reply.status(404).send({ error: 'NOT_FOUND', message: 'Registration not found' });
+    }
+    const staff = body.staffName || 'Krina Patel (MedNivo Onboarding Team)';
+    const professionalMessage = `Dear ${existing.ownerName}, our verification specialist ${staff} has reviewed your application (${existing.id}) for ${existing.pharmacyName}. To complete your pharmacy approval, please upload a clear copy of your "${body.documentName}".${body.note ? ` Note: ${body.note}` : ''}`;
+
+    const updated = await prisma.registeredPharmacy.update({
+      where: { id },
+      data: {
+        status: 'DOCUMENT_REQUESTED',
+        requestedDocument: body.documentName,
+        requestedDocumentMessage: professionalMessage,
+        requestedByStaffName: staff,
+      },
+    });
+    return reply.status(200).send({ registration: updated });
+  });
+
+  app.get('/pharmacies/approved-directory', async (_request, reply) => {
+    const approved = await prisma.registeredPharmacy.findMany({
+      where: { status: 'APPROVED' },
+      orderBy: { approvedAt: 'desc' },
+      select: {
+        id: true,
+        pharmacyId: true,
+        pharmacyName: true,
+        ownerName: true,
+        mobileNumber: true,
+        location: true,
+        district: true,
+        city: true,
+        state: true,
+        pincode: true,
+        drugLicenseNumber: true,
+        gstNumber: true,
+        openingHours: true,
+        deliverySupported: true,
+        planTier: true,
+        approvedAt: true,
+      },
+    });
+    const coordsMap = approved.map((p) => {
+      const coords = cityCoordinatesFor(p.city);
+      return {
+        ...p,
+        lat: coords.lat,
+        lng: coords.lng,
+      };
+    });
+    return reply.status(200).send({ pharmacies: coordsMap });
+  });
+}
+
+function cityCoordinatesFor(city: string): { lat: number; lng: number } {
+  const c = city.trim().toLowerCase();
+  if (c.includes('surat')) return { lat: 21.1702, lng: 72.8311 };
+  if (c.includes('vadodara') || c.includes('baroda')) return { lat: 22.3072, lng: 73.1812 };
+  if (c.includes('rajkot')) return { lat: 22.3039, lng: 70.8022 };
+  if (c.includes('mumbai')) return { lat: 19.076, lng: 72.8777 };
+  if (c.includes('pune')) return { lat: 18.5204, lng: 73.8567 };
+  if (c.includes('delhi')) return { lat: 28.6139, lng: 77.209 };
+  if (c.includes('bengaluru') || c.includes('bangalore')) return { lat: 12.9716, lng: 77.5946 };
+  if (c.includes('goa') || c.includes('panaji')) return { lat: 15.4909, lng: 73.8278 };
+  return { lat: 23.0365, lng: 72.5611 };
+}
+
+function evaluatePharmacyRegistration(input: {
+  gstNumber: string;
+  drugLicenseNumber: string;
+  licenseDocumentData?: string;
+  mobileNumber: string;
+  pincode: string;
+  location: string;
+  district: string;
+  city: string;
+  state: string;
+  email?: string;
+}) {
+  const gstRegex = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+  const gstValid = gstRegex.test(input.gstNumber.trim().toUpperCase());
+
+  const lic = input.drugLicenseNumber.trim();
+  const licValid = lic.length >= 6 && /[A-Za-z]/.test(lic) && /[0-9]/.test(lic);
+
+  const docUploaded = Boolean(input.licenseDocumentData && input.licenseDocumentData.length > 20);
+
+  const digits = input.mobileNumber.replace(/\D/g, '');
+  const pinDigits = input.pincode.replace(/\D/g, '');
+  const contactValid = digits.length >= 10 && pinDigits.length === 6;
+
+  const addressComplete =
+    input.location.trim().length >= 5 &&
+    input.district.trim().length >= 2 &&
+    input.city.trim().length >= 2 &&
+    input.state.trim().length >= 2 &&
+    Boolean(input.email && input.email.includes('@'));
+
+  const checklist = [
+    {
+      key: 'gst',
+      label: 'GSTIN Format Validation (15-char)',
+      passed: gstValid,
+      points: gstValid ? 25 : 0,
+      maxPoints: 25,
+      detail: gstValid
+        ? `Valid GSTIN (${input.gstNumber})`
+        : `Invalid or incomplete GSTIN format (${input.gstNumber || 'missing'})`,
+    },
+    {
+      key: 'license_number',
+      label: 'Drug / Medical License Number',
+      passed: licValid,
+      points: licValid ? 25 : 0,
+      maxPoints: 25,
+      detail: licValid
+        ? `Valid license format (${lic})`
+        : 'License number appears incomplete (must include letters & digits, min 6 chars)',
+    },
+    {
+      key: 'license_document',
+      label: 'Pharmacy / Medical License Document',
+      passed: docUploaded,
+      points: docUploaded ? 25 : 0,
+      maxPoints: 25,
+      detail: docUploaded
+        ? 'License document uploaded for staff review'
+        : 'Missing uploaded pharmacy/medical license document',
+    },
+    {
+      key: 'contact_pincode',
+      label: 'Mobile Number & 6-Digit Pincode',
+      passed: contactValid,
+      points: contactValid ? 15 : 0,
+      maxPoints: 15,
+      detail: contactValid
+        ? 'Valid 10+ digit mobile & 6-digit pincode'
+        : 'Mobile number or 6-digit pincode is invalid',
+    },
+    {
+      key: 'address_email',
+      label: 'Complete Store Location, District & Email',
+      passed: addressComplete,
+      points: addressComplete ? 10 : 0,
+      maxPoints: 10,
+      detail: addressComplete
+        ? 'Full address, district, state, and email provided'
+        : 'Missing email or full address/district details',
+    },
+  ];
+
+  const score = checklist.reduce((sum, item) => sum + item.points, 0);
+  return { score, checklist };
 }

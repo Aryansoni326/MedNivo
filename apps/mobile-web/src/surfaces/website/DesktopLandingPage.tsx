@@ -26,7 +26,7 @@ import {
 } from 'lucide-react';
 import { WELLNESS_CATEGORIES } from '../../data/wellnessCatalog';
 import { partitionPharmaciesByProximity, useMedNivoSaasDb } from '../../services/mednivoSaasDb';
-import { mednivoApi } from '../../api-client/mednivoApi';
+import { mednivoApi, RegisteredPharmacyRecord } from '../../api-client/mednivoApi';
 
 interface DesktopLandingPageProps {
   isDark: boolean;
@@ -106,6 +106,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
     mobileNumber: '',
     email: '',
     location: '',
+    district: '',
     city: '',
     state: '',
     pincode: '',
@@ -113,9 +114,48 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
     gstNumber: '',
     openingHours: '08:00 AM - 10:00 PM',
     deliverySupported: true,
+    planTier: 'Starter (₹499/mo)',
     licenseDocumentName: '',
     licenseDocumentData: '',
   });
+  const [savedRegistration, setSavedRegistration] = useState<RegisteredPharmacyRecord | null>(null);
+  const [statusLookupQuery, setStatusLookupQuery] = useState('');
+  const [statusLookupError, setStatusLookupError] = useState('');
+  const [resubmitDocName, setResubmitDocName] = useState('');
+  const [resubmitDocData, setResubmitDocData] = useState('');
+  const [resubmitBusy, setResubmitBusy] = useState(false);
+
+  const refreshPharmacyRegistrationStatus = async (idOrMobile: string) => {
+    const q = idOrMobile.trim();
+    if (!q) return;
+    setStatusLookupError('');
+    try {
+      const isRegId = q.toLowerCase().startsWith('med');
+      const res = await mednivoApi.getPharmacyRegistrationStatus(
+        isRegId ? { id: q } : { mobile: q }
+      );
+      setSavedRegistration(res.registration);
+      try {
+        localStorage.setItem('mednivo_pharmacy_registration_id', res.registration.id);
+      } catch {
+        // ignore
+      }
+    } catch (err: any) {
+      setStatusLookupError(err?.message || 'Registration not found.');
+    }
+  };
+
+  useEffect(() => {
+    if (audience !== 'pharmacy') return;
+    try {
+      const savedId = localStorage.getItem('mednivo_pharmacy_registration_id');
+      if (savedId) {
+        void refreshPharmacyRegistrationStatus(savedId);
+      }
+    } catch {
+      // ignore
+    }
+  }, [audience]);
 
   const navigateToPharmacyWebsite = () => {
     setRegisterModalOpen(false);
@@ -192,6 +232,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         mobileNumber: registerForm.mobileNumber.trim(),
         email: registerForm.email.trim() || undefined,
         location: registerForm.location.trim(),
+        district: (registerForm.district || registerForm.city).trim(),
         city: registerForm.city.trim(),
         state: registerForm.state.trim(),
         pincode: registerForm.pincode.trim(),
@@ -199,9 +240,16 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         gstNumber: registerForm.gstNumber.trim(),
         openingHours: registerForm.openingHours.trim() || '08:00 AM - 10:00 PM',
         deliverySupported: registerForm.deliverySupported,
+        planTier: registerForm.planTier,
         licenseDocumentName: registerForm.licenseDocumentName || undefined,
         licenseDocumentData: registerForm.licenseDocumentData || undefined,
       });
+      try {
+        localStorage.setItem('mednivo_pharmacy_registration_id', res.registration.id);
+      } catch {
+        // ignore
+      }
+      void refreshPharmacyRegistrationStatus(res.registration.id);
       setRegisterSuccess({
         id: res.registration.id,
         pharmacyName: res.registration.pharmacyName,
@@ -213,6 +261,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         mobileNumber: '',
         email: '',
         location: '',
+        district: '',
         city: '',
         state: '',
         pincode: '',
@@ -220,6 +269,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         gstNumber: '',
         openingHours: '08:00 AM - 10:00 PM',
         deliverySupported: true,
+        planTier: 'Starter (₹499/mo)',
         licenseDocumentName: '',
         licenseDocumentData: '',
       });
@@ -802,11 +852,19 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
               onClick={
                 audience === 'patient'
                   ? onGetYourMedicine
-                  : openRegisterPharmacyPage
+                  : savedRegistration?.status === 'APPROVED'
+                    ? onOpenPartnerPortal
+                    : openRegisterPharmacyPage
               }
               className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
             >
-              <span>{audience === 'patient' ? 'Get Your Medicine' : 'Register Pharmacy'}</span>
+              <span>
+                {audience === 'patient'
+                  ? 'Get Your Medicine'
+                  : savedRegistration?.status === 'APPROVED'
+                    ? 'Login with Pharmacy'
+                    : 'Register Pharmacy'}
+              </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -842,6 +900,138 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
               </div>
 
               <div className="p-6 sm:p-8">
+                {/* Check Application Status / Staff Document Request Banner */}
+                {!registerSuccess && (
+                  <div className="mb-6 p-4 rounded-2xl bg-[#FAF8FF] border border-purple-200 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="text-xs font-bold text-purple-900">
+                        Already submitted? Check your Pharmacy Application Status
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={statusLookupQuery}
+                          onChange={(e) => setStatusLookupQuery(e.target.value)}
+                          placeholder="Registration ID (e.g. Med26@1) or Mobile"
+                          className="px-3 py-1.5 rounded-xl border border-purple-200 bg-white text-xs text-slate-900 w-56"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void refreshPharmacyRegistrationStatus(statusLookupQuery)}
+                          className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Check Status
+                        </button>
+                      </div>
+                    </div>
+                    {statusLookupError && (
+                      <div className="text-xs font-semibold text-rose-600">{statusLookupError}</div>
+                    )}
+                    {savedRegistration && (
+                      <div className="p-3.5 rounded-xl bg-white border border-purple-200 space-y-2.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-mono font-bold text-purple-700 mr-2">
+                              {savedRegistration.id}
+                            </span>
+                            <strong className="text-slate-900">{savedRegistration.pharmacyName}</strong>
+                          </div>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              savedRegistration.status === 'APPROVED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : savedRegistration.status === 'REJECTED'
+                                  ? 'bg-rose-100 text-rose-800'
+                                  : savedRegistration.status === 'DOCUMENT_REQUESTED'
+                                    ? 'bg-cyan-100 text-cyan-800'
+                                    : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {savedRegistration.status}
+                          </span>
+                        </div>
+
+                        {savedRegistration.status === 'APPROVED' && (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                            <span className="text-emerald-700 font-semibold">
+                              Congratulations! Your pharmacy is approved and live on MedNivo.
+                            </span>
+                            <button
+                              type="button"
+                              onClick={onOpenPartnerPortal}
+                              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center space-x-1.5 cursor-pointer self-start"
+                            >
+                              <span>Login with Pharmacy</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+
+                        {savedRegistration.status === 'DOCUMENT_REQUESTED' && (
+                          <div className="p-3 rounded-xl bg-cyan-50 border border-cyan-200 space-y-2.5 text-cyan-950">
+                            <div className="font-bold">
+                              Action Required: {savedRegistration.requestedDocument}
+                            </div>
+                            <p className="text-xs leading-relaxed">
+                              {savedRegistration.requestedDocumentMessage}
+                            </p>
+                            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2">
+                              <input
+                                type="file"
+                                onChange={(e) => {
+                                  const f = e.target.files?.[0];
+                                  if (!f) return;
+                                  if (f.size > 5 * 1024 * 1024) {
+                                    setStatusLookupError('Document must be under 5 MB.');
+                                    return;
+                                  }
+                                  const reader = new FileReader();
+                                  reader.onload = () => {
+                                    setResubmitDocName(f.name);
+                                    setResubmitDocData(
+                                      typeof reader.result === 'string' ? reader.result : ''
+                                    );
+                                  };
+                                  reader.readAsDataURL(f);
+                                }}
+                                className="text-xs"
+                              />
+                              <button
+                                type="button"
+                                disabled={resubmitBusy || !resubmitDocData}
+                                onClick={async () => {
+                                  if (!resubmitDocData) return;
+                                  setResubmitBusy(true);
+                                  try {
+                                    await mednivoApi.resubmitPharmacyDocument(savedRegistration.id, {
+                                      licenseDocumentName: resubmitDocName || 'requested-document',
+                                      licenseDocumentData: resubmitDocData,
+                                    });
+                                    setResubmitDocName('');
+                                    setResubmitDocData('');
+                                    await refreshPharmacyRegistrationStatus(savedRegistration.id);
+                                  } finally {
+                                    setResubmitBusy(false);
+                                  }
+                                }}
+                                className="px-3.5 py-1.5 rounded-xl bg-cyan-700 hover:bg-cyan-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                              >
+                                {resubmitBusy ? 'Uploading...' : 'Upload & Resubmit'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {savedRegistration.status === 'REJECTED' && savedRegistration.rejectionReason && (
+                          <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800">
+                            <strong>Reason:</strong> {savedRegistration.rejectionReason}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {registerSuccess ? (
                   <div className="py-8 text-center space-y-5">
                     <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
@@ -954,7 +1144,21 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       />
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          District <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ahmedabad"
+                          value={registerForm.district}
+                          onChange={(e) => setRegisterForm((p) => ({ ...p, district: e.target.value }))}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                        />
+                      </div>
+
                       <div>
                         <label className="block text-xs font-bold text-slate-700 mb-1.5">
                           City <span className="text-rose-500">*</span>

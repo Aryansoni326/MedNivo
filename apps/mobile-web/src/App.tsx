@@ -44,7 +44,9 @@ import {
   useMedNivoSaasDb,
   toConsumerWellnessProduct,
   submitCustomerMedicineRequestToSaasDb,
+  syncApprovedPharmaciesIntoSaasDb,
 } from './services/mednivoSaasDb';
+import { mednivoApi } from './api-client/mednivoApi';
 import { DesktopAppLayout } from './surfaces/patient-desktop/DesktopAppLayout';
 import { DesktopLandingPage } from './surfaces/website/DesktopLandingPage';
 import { DesktopAuthPage } from './surfaces/website/DesktopAuthPage';
@@ -395,6 +397,24 @@ export function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const t = getDictionary(lang);
+
+  // Sync only APPROVED MedNivo-registered pharmacies into Discover & Website directory
+  useEffect(() => {
+    let active = true;
+    mednivoApi
+      .getApprovedPharmaciesDirectory()
+      .then((res) => {
+        if (active && Array.isArray(res?.pharmacies)) {
+          syncApprovedPharmaciesIntoSaasDb(res.pharmacies);
+        }
+      })
+      .catch(() => {
+        // ignore network errors when API is offline
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Brief 450ms branded refresh loader when restoring a logged-in session on page reload
   useEffect(() => {
