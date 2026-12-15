@@ -21,9 +21,12 @@ import {
   User,
   Mail,
   Mic,
+  X,
+  FileText,
 } from 'lucide-react';
 import { WELLNESS_CATEGORIES } from '../../data/wellnessCatalog';
 import { partitionPharmaciesByProximity, useMedNivoSaasDb } from '../../services/mednivoSaasDb';
+import { mednivoApi } from '../../api-client/mednivoApi';
 
 interface DesktopLandingPageProps {
   isDark: boolean;
@@ -82,6 +85,112 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
     city: 'Ahmedabad',
     phone: '',
   });
+  const [registerModalOpen, setRegisterModalOpen] = useState(false);
+  const [registerSubmitting, setRegisterSubmitting] = useState(false);
+  const [registerError, setRegisterError] = useState('');
+  const [registerSuccess, setRegisterSuccess] = useState<{
+    id: string;
+    pharmacyName: string;
+    status: string;
+  } | null>(null);
+  const [registerForm, setRegisterForm] = useState({
+    pharmacyName: '',
+    ownerName: '',
+    mobileNumber: '',
+    email: '',
+    location: '',
+    city: '',
+    state: '',
+    pincode: '',
+    drugLicenseNumber: '',
+    gstNumber: '',
+    openingHours: '08:00 AM - 10:00 PM',
+    deliverySupported: true,
+    licenseDocumentName: '',
+    licenseDocumentData: '',
+  });
+
+  const handleLicenseFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1.8 * 1024 * 1024) {
+      setRegisterError('License document must be under 1.8 MB (PDF, JPG, or PNG).');
+      return;
+    }
+    setRegisterError('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      setRegisterForm((prev) => ({
+        ...prev,
+        licenseDocumentName: file.name,
+        licenseDocumentData: typeof reader.result === 'string' ? reader.result : '',
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRegisterPharmacySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRegisterError('');
+    if (
+      !registerForm.pharmacyName.trim() ||
+      !registerForm.ownerName.trim() ||
+      !registerForm.mobileNumber.trim() ||
+      !registerForm.location.trim() ||
+      !registerForm.city.trim() ||
+      !registerForm.state.trim() ||
+      !registerForm.pincode.trim() ||
+      !registerForm.drugLicenseNumber.trim() ||
+      !registerForm.gstNumber.trim()
+    ) {
+      setRegisterError('Please fill in all required pharmacy, license, GST, and location details.');
+      return;
+    }
+    setRegisterSubmitting(true);
+    try {
+      const res = await mednivoApi.registerPharmacy({
+        pharmacyName: registerForm.pharmacyName.trim(),
+        ownerName: registerForm.ownerName.trim(),
+        mobileNumber: registerForm.mobileNumber.trim(),
+        email: registerForm.email.trim() || undefined,
+        location: registerForm.location.trim(),
+        city: registerForm.city.trim(),
+        state: registerForm.state.trim(),
+        pincode: registerForm.pincode.trim(),
+        drugLicenseNumber: registerForm.drugLicenseNumber.trim(),
+        gstNumber: registerForm.gstNumber.trim(),
+        openingHours: registerForm.openingHours.trim() || '08:00 AM - 10:00 PM',
+        deliverySupported: registerForm.deliverySupported,
+        licenseDocumentName: registerForm.licenseDocumentName || undefined,
+        licenseDocumentData: registerForm.licenseDocumentData || undefined,
+      });
+      setRegisterSuccess({
+        id: res.registration.id,
+        pharmacyName: res.registration.pharmacyName,
+        status: res.registration.status,
+      });
+      setRegisterForm({
+        pharmacyName: '',
+        ownerName: '',
+        mobileNumber: '',
+        email: '',
+        location: '',
+        city: '',
+        state: '',
+        pincode: '',
+        drugLicenseNumber: '',
+        gstNumber: '',
+        openingHours: '08:00 AM - 10:00 PM',
+        deliverySupported: true,
+        licenseDocumentName: '',
+        licenseDocumentData: '',
+      });
+    } catch (err: any) {
+      setRegisterError(err?.message || 'Unable to submit registration right now. Please try again.');
+    } finally {
+      setRegisterSubmitting(false);
+    }
+  };
 
   const heroMobileScreens = [
     {
@@ -581,7 +690,21 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             onClick={() => {
               if (typeof window !== 'undefined') {
                 const hostname = window.location.hostname.toLowerCase();
-                if (hostname.startsWith('pharmacy.')) {
+                const isPharmacySubdomain = hostname.startsWith('pharmacy.');
+                if (audience === 'pharmacy') {
+                  if (isPharmacySubdomain) {
+                    if (window.location.pathname !== '/') {
+                      window.history.pushState({}, '', '/');
+                    }
+                  } else if (window.location.pathname !== '/pharmacy') {
+                    window.history.pushState({}, '', '/pharmacy');
+                  }
+                  setAudience('pharmacy');
+                  setOpenFaqIdx(0);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  return;
+                }
+                if (isPharmacySubdomain) {
                   const mainHost = hostname.replace(/^pharmacy\./i, '');
                   const portSuffix = window.location.port ? `:${window.location.port}` : '';
                   window.location.href = `${window.location.protocol}//${mainHost}${portSuffix}/`;
@@ -647,10 +770,18 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
           <div className="flex items-center shrink-0">
             <button
               type="button"
-              onClick={audience === 'patient' ? onGetYourMedicine : onOpenPartnerPortal}
+              onClick={
+                audience === 'patient'
+                  ? onGetYourMedicine
+                  : () => {
+                      setRegisterError('');
+                      setRegisterSuccess(null);
+                      setRegisterModalOpen(true);
+                    }
+              }
               className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
             >
-              <span>{audience === 'patient' ? 'Get Your Medicine' : 'Partner Desk'}</span>
+              <span>{audience === 'patient' ? 'Get Your Medicine' : 'Register Pharmacy'}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -2572,6 +2703,318 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
           </div>
         </div>
       </footer>
+
+      {/* Register Pharmacy Modal */}
+      {registerModalOpen && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/60 backdrop-blur-sm p-3 sm:p-5 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="register-pharmacy-title"
+        >
+          <div className="relative w-full max-w-2xl bg-white rounded-3xl border border-purple-200 shadow-2xl shadow-purple-900/25 overflow-hidden my-auto">
+            {/* Modal Header */}
+            <div className="bg-gradient-to-r from-[#581C87] via-[#7E22CE] to-[#9333EA] px-6 py-5 text-white flex items-start justify-between gap-4">
+              <div>
+                <span className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[11px] font-bold uppercase tracking-wider text-purple-100 mb-1.5">
+                  <Store className="w-3.5 h-3.5" />
+                  <span>MedNivo PharmaOS Onboarding</span>
+                </span>
+                <h3 id="register-pharmacy-title" className="text-xl sm:text-2xl font-bold text-white">
+                  Register Your Pharmacy
+                </h3>
+                <p className="text-xs sm:text-sm text-purple-100 mt-0.5">
+                  Submit your store, drug license, and GST details to join the verified MedNivo network.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRegisterModalOpen(false)}
+                aria-label="Close registration form"
+                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 sm:p-6 max-h-[78vh] overflow-y-auto">
+              {registerSuccess ? (
+                <div className="py-6 text-center space-y-4">
+                  <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
+                    <CheckCircle2 className="w-9 h-9" />
+                  </div>
+                  <div className="space-y-1">
+                    <h4 className="text-xl font-bold text-slate-900">
+                      Pharmacy Registration Submitted!
+                    </h4>
+                    <p className="text-sm text-slate-600 max-w-md mx-auto">
+                      <span className="font-semibold text-slate-900">{registerSuccess.pharmacyName}</span> has been saved to our database and queued for license verification.
+                    </p>
+                  </div>
+                  <div className="inline-flex flex-col sm:flex-row items-center gap-2 px-4 py-2.5 rounded-2xl bg-purple-50 border border-purple-200 text-xs text-purple-900">
+                    <span>
+                      Registration ID: <strong className="font-mono">{registerSuccess.id}</strong>
+                    </span>
+                    <span className="hidden sm:inline text-purple-300">•</span>
+                    <span>
+                      Status: <strong className="text-purple-700">{registerSuccess.status}</strong>
+                    </span>
+                  </div>
+                  <div className="pt-2 flex flex-wrap justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRegisterModalOpen(false);
+                        onOpenPartnerPortal();
+                      }}
+                      className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-bold flex items-center space-x-2 shadow-md shadow-purple-500/25 transition cursor-pointer"
+                    >
+                      <span>Open Partner Pharmacy Desk</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRegisterModalOpen(false)}
+                      className="px-5 py-2.5 rounded-xl border border-slate-200 hover:border-purple-300 text-slate-700 text-sm font-bold transition cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleRegisterPharmacySubmit} className="space-y-4">
+                  {registerError && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+                      {registerError}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Pharmacy Name <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Apollo Pharmacy - Navrangpura"
+                        value={registerForm.pharmacyName}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, pharmacyName: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Owner / Pharmacist Name <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. Rajesh Patel"
+                        value={registerForm.ownerName}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, ownerName: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Mobile Number <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="+91 98765 43210"
+                        value={registerForm.mobileNumber}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, mobileNumber: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Email Address
+                      </label>
+                      <input
+                        type="email"
+                        placeholder="store@example.com"
+                        value={registerForm.email}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, email: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Pharmacy Location / Full Street Address <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Shop No, Building, Landmark, Area"
+                      value={registerForm.location}
+                      onChange={(e) => setRegisterForm((p) => ({ ...p, location: e.target.value }))}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        City <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ahmedabad"
+                        value={registerForm.city}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, city: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        State <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Gujarat"
+                        value={registerForm.state}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, state: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Pincode <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="380009"
+                        value={registerForm.pincode}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, pincode: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Pharmacy / Drug License Number <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. GJ-AMD-20B/21B-12345"
+                        value={registerForm.drugLicenseNumber}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, drugLicenseNumber: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        GST Number <span className="text-rose-500">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="e.g. 24AABCU9603R1ZM"
+                        value={registerForm.gstNumber}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, gstNumber: e.target.value.toUpperCase() }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm uppercase text-slate-900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-end">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Opening Hours
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="08:00 AM - 10:00 PM"
+                        value={registerForm.openingHours}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, openingHours: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                      />
+                    </div>
+
+                    <label className="flex items-center space-x-2.5 px-3.5 py-2.5 rounded-xl border border-purple-200 bg-purple-50/50 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={registerForm.deliverySupported}
+                        onChange={(e) => setRegisterForm((p) => ({ ...p, deliverySupported: e.target.checked }))}
+                        className="w-4 h-4 accent-purple-600 rounded"
+                      />
+                      <span className="text-xs font-bold text-slate-700">
+                        Hyperlocal Home Delivery Supported
+                      </span>
+                    </label>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Pharmacy / Medical License Document (Form 20 / 21 PDF or Image)
+                    </label>
+                    <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border-2 border-dashed border-purple-300 bg-purple-50/40 hover:bg-purple-50 transition cursor-pointer">
+                      <div className="flex items-center space-x-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-slate-800 truncate">
+                            {registerForm.licenseDocumentName || 'Upload Drug License / Medical Certificate'}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            PDF, JPG, or PNG (max 1.8 MB)
+                          </div>
+                        </div>
+                      </div>
+                      <span className="px-3 py-1.5 rounded-xl bg-white border border-purple-200 text-xs font-bold text-purple-700 shrink-0">
+                        Choose File
+                      </span>
+                      <input
+                        type="file"
+                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
+                        onChange={handleLicenseFileChange}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => setRegisterModalOpen(false)}
+                      className="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-purple-300 text-slate-700 text-sm font-bold transition cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={registerSubmitting}
+                      className="px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-extrabold flex items-center space-x-2 shadow-md shadow-purple-500/25 transition cursor-pointer"
+                    >
+                      <span>{registerSubmitting ? 'Submitting...' : 'Submit Pharmacy Registration'}</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -368,6 +368,40 @@ class MedNivoApiClient {
       source.close();
     };
   }
+
+  async registerPharmacy(payload: {
+    pharmacyName: string;
+    ownerName: string;
+    mobileNumber: string;
+    email?: string;
+    location: string;
+    city: string;
+    state: string;
+    pincode: string;
+    drugLicenseNumber: string;
+    gstNumber: string;
+    licenseDocumentName?: string;
+    licenseDocumentData?: string;
+    openingHours?: string;
+    deliverySupported?: boolean;
+  }): Promise<{
+    registration: {
+      id: string;
+      pharmacyName: string;
+      ownerName: string;
+      mobileNumber: string;
+      city: string;
+      state: string;
+      status: string;
+      createdAt: string;
+    };
+    message: string;
+  }> {
+    return this.request('/pharmacies/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
 }
 
 export const mednivoApi = new MedNivoApiClient();

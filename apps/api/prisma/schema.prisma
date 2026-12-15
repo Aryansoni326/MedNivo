@@ -510,3 +510,28 @@ model PlatformState {
 
   @@map("platform_state")
 }
+
+model RegisteredPharmacy {
+  id                  String   @id @default(cuid())
+  pharmacyName        String   @map("pharmacy_name")
+  ownerName           String   @map("owner_name")
+  mobileNumber        String   @map("mobile_number")
+  email               String?
+  location            String
+  city                String
+  state               String
+  pincode             String
+  drugLicenseNumber   String   @map("drug_license_number")
+  gstNumber           String   @map("gst_number")
+  licenseDocumentName String?  @map("license_document_name")
+  licenseDocumentData String?  @map("license_document_data")
+  openingHours        String?  @map("opening_hours")
+  deliverySupported   Boolean  @default(true) @map("delivery_supported")
+  status              String   @default("PENDING_VERIFICATION")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@index([mobileNumber])
+  @@index([status])
+  @@map("registered_pharmacies")
+}

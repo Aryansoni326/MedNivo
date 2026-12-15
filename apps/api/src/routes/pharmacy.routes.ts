@@ -627,4 +627,58 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       return reply.status(200).send({ logs });
     }
   );
+
+  app.post('/pharmacies/register', async (request, reply) => {
+    const schema = z.object({
+      pharmacyName: z.string().trim().min(2).max(180),
+      ownerName: z.string().trim().min(2).max(120),
+      mobileNumber: z.string().trim().min(7).max(20),
+      email: z.string().trim().email().optional().or(z.literal('')),
+      location: z.string().trim().min(4).max(300),
+      city: z.string().trim().min(2).max(80),
+      state: z.string().trim().min(2).max(80),
+      pincode: z.string().trim().min(4).max(12),
+      drugLicenseNumber: z.string().trim().min(3).max(80),
+      gstNumber: z.string().trim().min(5).max(30),
+      licenseDocumentName: z.string().trim().max(200).optional(),
+      licenseDocumentData: z.string().max(2_500_000).optional(),
+      openingHours: z.string().trim().max(120).optional(),
+      deliverySupported: z.boolean().optional(),
+    });
+
+    const body = schema.parse(request.body);
+    const created = await prisma.registeredPharmacy.create({
+      data: {
+        pharmacyName: body.pharmacyName,
+        ownerName: body.ownerName,
+        mobileNumber: body.mobileNumber,
+        email: body.email || null,
+        location: body.location,
+        city: body.city,
+        state: body.state,
+        pincode: body.pincode,
+        drugLicenseNumber: body.drugLicenseNumber,
+        gstNumber: body.gstNumber.toUpperCase(),
+        licenseDocumentName: body.licenseDocumentName || null,
+        licenseDocumentData: body.licenseDocumentData || null,
+        openingHours: body.openingHours || '08:00 AM - 10:00 PM',
+        deliverySupported: body.deliverySupported ?? true,
+      },
+      select: {
+        id: true,
+        pharmacyName: true,
+        ownerName: true,
+        mobileNumber: true,
+        city: true,
+        state: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
+    return reply.status(201).send({
+      registration: created,
+      message: 'Pharmacy registration submitted successfully.',
+    });
+  });
 }
