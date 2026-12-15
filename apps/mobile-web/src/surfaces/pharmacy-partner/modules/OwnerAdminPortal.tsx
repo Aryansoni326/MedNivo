@@ -342,12 +342,12 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
   };
 
   return (
-    <div className="min-h-[calc(100vh-2rem)] flex flex-col lg:flex-row gap-5">
-      {/* Static Non-Movable Left Sidebar (Desktop) + Mobile Drawer */}
+    <div className="min-h-[calc(100vh-2rem)]">
+      {/* Static Fixed Non-Movable Left Sidebar (Desktop) + Mobile Drawer */}
       <aside
         className={`${
           mobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 flex' : 'hidden lg:flex'
-        } lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)] w-64 shrink-0 flex-col justify-between bg-white border border-purple-200 rounded-3xl p-4 shadow-sm`}
+        } lg:fixed lg:top-4 lg:left-4 lg:bottom-4 lg:z-40 w-64 shrink-0 flex-col justify-between bg-white border border-purple-200 rounded-3xl p-4 shadow-sm overflow-hidden`}
       >
         <div className="space-y-5">
           {/* Sidebar Brand Header: MedNivo Logo + Pharmacy Name Owner Admin */}
@@ -431,8 +431,8 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 min-w-0 space-y-5">
+      {/* Main Content Area (Offset by fixed sidebar width on desktop) */}
+      <div className="flex-1 min-w-0 lg:pl-[17.5rem] space-y-5">
         {/* Minimal Top Navbar: Only Pharmacy Name Owner Admin + Pharmacy Profile */}
         <header className="px-4 sm:px-6 py-3.5 rounded-3xl bg-white border border-purple-200 shadow-2xs flex items-center justify-between gap-3">
           <div className="flex items-center space-x-3 min-w-0">
