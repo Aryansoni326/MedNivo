@@ -1065,7 +1065,7 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       });
     }
 
-    const emailNormalized = body.ownerEmail.toLowerCase();
+    const emailNormalized = (existing.email || body.ownerEmail).toLowerCase();
     const passwordHash = await bcrypt.hash(body.ownerPassword, 10);
     const pharmacyId = existing.pharmacyId;
 
@@ -1095,13 +1095,14 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
           data: {
             pharmacyId,
             userId: user.id,
-            role: 'owner',
+            staffRole: 'owner',
+            isActive: true,
           },
         });
       } else {
         await tx.pharmacyStaff.update({
           where: { id: existingStaff.id },
-          data: { role: 'owner' },
+          data: { staffRole: 'owner', isActive: true },
         });
       }
 
