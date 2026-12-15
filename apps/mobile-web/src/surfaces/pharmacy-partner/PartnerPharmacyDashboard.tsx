@@ -122,7 +122,37 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
 
   // Active Registered Pharmacy Tenant (Isolated SaaS Tenant - NO cross-tenant dropdown!)
   const activeTenant = useMemo(
-    () => saasDb.tenants.find(t => t.branchId === activeBranchId) || saasDb.tenants[0],
+    () =>
+      saasDb.tenants.find(t => t.branchId === activeBranchId) ||
+      saasDb.tenants[0] || {
+        branchId: 'no_approved_pharmacy',
+        pharmacyId: 'no_approved_pharmacy',
+        pharmacyName: 'MedNivo Partner Store (Awaiting Approval)',
+        legalName: 'MedNivo Partner Pharmacy',
+        addressLine1: 'Not Registered Yet',
+        locality: 'India',
+        city: 'Ahmedabad',
+        pincode: '380009',
+        latitude: 23.0365,
+        longitude: 72.5611,
+        phone: '+91 00000 00000',
+        gstin: 'PENDING',
+        drugLicenseForm20: 'PENDING',
+        drugLicenseForm21: 'PENDING',
+        registeredPharmacistName: 'Pharmacy Owner',
+        openingTime: '08:00 AM',
+        closingTime: '10:00 PM',
+        is24x7: false,
+        hasDelivery: true,
+        hasPickup: true,
+        deliveryMinMinutes: 25,
+        deliveryFeeInr: 0,
+        isVerified: false,
+        isActive: false,
+        rating: 0,
+        reviewCount: 0,
+        distanceMeters: 0,
+      },
     [saasDb.tenants, activeBranchId]
   );
 
