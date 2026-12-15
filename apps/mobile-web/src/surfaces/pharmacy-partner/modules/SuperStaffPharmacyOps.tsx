@@ -39,6 +39,7 @@ interface SuperStaffPharmacyOpsProps {
   activeTab: StaffSectionTab;
   onSelectTab: (tab: StaffSectionTab) => void;
   onShowToast: (msg: string) => void;
+  issuesContent?: React.ReactNode;
 }
 
 export const SuperStaffPharmacyOps: React.FC<SuperStaffPharmacyOpsProps> = ({
@@ -48,6 +49,7 @@ export const SuperStaffPharmacyOps: React.FC<SuperStaffPharmacyOpsProps> = ({
   activeTab,
   onSelectTab,
   onShowToast,
+  issuesContent,
 }) => {
   const [registrations, setRegistrations] = useState<RegisteredPharmacyRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -225,153 +227,153 @@ export const SuperStaffPharmacyOps: React.FC<SuperStaffPharmacyOpsProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* 4 Major Responsive Dashboard Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      {/* 4 Major Responsive Dashboard Cards in a 2x2 Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <button
           type="button"
           onClick={() => switchTab('REGISTERED')}
-          className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs ${
+          className={`text-left p-5 rounded-3xl border transition-all cursor-pointer shadow-xs ${
             activeTab === 'REGISTERED'
-              ? 'bg-purple-600 text-white border-purple-600 shadow-lg shadow-purple-500/20'
-              : 'bg-white border-purple-100 hover:border-purple-300 text-slate-900'
+              ? 'bg-gradient-to-br from-purple-600 to-violet-700 text-white border-purple-600 shadow-lg shadow-purple-500/25'
+              : 'bg-white border-purple-100 hover:border-purple-300 hover:shadow-md text-slate-900'
           }`}
         >
           <div className="flex items-center justify-between">
             <span
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
                 activeTab === 'REGISTERED'
                   ? 'bg-white/20 text-white'
                   : 'bg-purple-100 text-purple-700'
               }`}
             >
-              <Building2 className="w-5 h-5" />
+              <Building2 className="w-6 h-6" />
             </span>
             <span
-              className={`text-2xl font-black ${
+              className={`text-3xl font-black tracking-tight ${
                 activeTab === 'REGISTERED' ? 'text-white' : 'text-purple-700'
               }`}
             >
               {registeredList.length}
             </span>
           </div>
-          <div className="mt-3 font-black text-sm">Registered Pharmacies</div>
+          <div className="mt-4 font-black text-base">Registered Pharmacies</div>
           <div
-            className={`text-[11px] mt-0.5 ${
+            className={`text-xs mt-1 ${
               activeTab === 'REGISTERED' ? 'text-purple-100' : 'text-slate-500'
             }`}
           >
-            State → District → Store Operations
+            State → District → Store Operations &amp; Plan Details
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => switchTab('PENDING')}
-          className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs ${
+          className={`text-left p-5 rounded-3xl border transition-all cursor-pointer shadow-xs ${
             activeTab === 'PENDING'
-              ? 'bg-amber-500 text-white border-amber-500 shadow-lg shadow-amber-500/20'
-              : 'bg-white border-purple-100 hover:border-amber-300 text-slate-900'
+              ? 'bg-gradient-to-br from-amber-500 to-orange-500 text-white border-amber-500 shadow-lg shadow-amber-500/25'
+              : 'bg-white border-purple-100 hover:border-amber-300 hover:shadow-md text-slate-900'
           }`}
         >
           <div className="flex items-center justify-between">
             <span
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
                 activeTab === 'PENDING'
                   ? 'bg-white/20 text-white'
                   : 'bg-amber-100 text-amber-700'
               }`}
             >
-              <Clock className="w-5 h-5" />
+              <Clock className="w-6 h-6" />
             </span>
             <span
-              className={`text-2xl font-black ${
+              className={`text-3xl font-black tracking-tight ${
                 activeTab === 'PENDING' ? 'text-white' : 'text-amber-600'
               }`}
             >
               {pendingList.length}
             </span>
           </div>
-          <div className="mt-3 font-black text-sm">Pending Approval Pharmacies</div>
+          <div className="mt-4 font-black text-base">Pending Approval Pharmacies</div>
           <div
-            className={`text-[11px] mt-0.5 ${
+            className={`text-xs mt-1 ${
               activeTab === 'PENDING' ? 'text-amber-50' : 'text-slate-500'
             }`}
           >
-            Validation Score • Approve / Reject / Ask Doc
+            Validation Score • Approve / Reject / Ask Document
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => switchTab('CUSTOMER_ISSUES')}
-          className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs ${
+          className={`text-left p-5 rounded-3xl border transition-all cursor-pointer shadow-xs ${
             activeTab === 'CUSTOMER_ISSUES'
-              ? 'bg-cyan-600 text-white border-cyan-600 shadow-lg shadow-cyan-500/20'
-              : 'bg-white border-purple-100 hover:border-cyan-300 text-slate-900'
+              ? 'bg-gradient-to-br from-cyan-600 to-sky-600 text-white border-cyan-600 shadow-lg shadow-cyan-500/25'
+              : 'bg-white border-purple-100 hover:border-cyan-300 hover:shadow-md text-slate-900'
           }`}
         >
           <div className="flex items-center justify-between">
             <span
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
                 activeTab === 'CUSTOMER_ISSUES'
                   ? 'bg-white/20 text-white'
                   : 'bg-cyan-100 text-cyan-700'
               }`}
             >
-              <Headphones className="w-5 h-5" />
+              <Headphones className="w-6 h-6" />
             </span>
             <span
-              className={`text-2xl font-black ${
+              className={`text-3xl font-black tracking-tight ${
                 activeTab === 'CUSTOMER_ISSUES' ? 'text-white' : 'text-cyan-700'
               }`}
             >
               {customerIssuesCount}
             </span>
           </div>
-          <div className="mt-3 font-black text-sm">Problem &amp; Issues (Customers)</div>
+          <div className="mt-4 font-black text-base">Problem &amp; Issues (Customers)</div>
           <div
-            className={`text-[11px] mt-0.5 ${
+            className={`text-xs mt-1 ${
               activeTab === 'CUSTOMER_ISSUES' ? 'text-cyan-50' : 'text-slate-500'
             }`}
           >
-            Mobile App &amp; Patient Website tickets
+            Mobile App &amp; Patient Website Support Tickets
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => switchTab('PHARMACY_ISSUES')}
-          className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs ${
+          className={`text-left p-5 rounded-3xl border transition-all cursor-pointer shadow-xs ${
             activeTab === 'PHARMACY_ISSUES'
-              ? 'bg-rose-600 text-white border-rose-600 shadow-lg shadow-rose-500/20'
-              : 'bg-white border-purple-100 hover:border-rose-300 text-slate-900'
+              ? 'bg-gradient-to-br from-rose-600 to-pink-600 text-white border-rose-600 shadow-lg shadow-rose-500/25'
+              : 'bg-white border-purple-100 hover:border-rose-300 hover:shadow-md text-slate-900'
           }`}
         >
           <div className="flex items-center justify-between">
             <span
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+              className={`w-12 h-12 rounded-2xl flex items-center justify-center ${
                 activeTab === 'PHARMACY_ISSUES'
                   ? 'bg-white/20 text-white'
                   : 'bg-rose-100 text-rose-700'
               }`}
             >
-              <AlertTriangle className="w-5 h-5" />
+              <AlertTriangle className="w-6 h-6" />
             </span>
             <span
-              className={`text-2xl font-black ${
+              className={`text-3xl font-black tracking-tight ${
                 activeTab === 'PHARMACY_ISSUES' ? 'text-white' : 'text-rose-600'
               }`}
             >
               {pharmacyIssuesCount}
             </span>
           </div>
-          <div className="mt-3 font-black text-sm">Problem &amp; Issues (Pharmacies)</div>
+          <div className="mt-4 font-black text-base">Problem &amp; Issues (Pharmacies)</div>
           <div
-            className={`text-[11px] mt-0.5 ${
+            className={`text-xs mt-1 ${
               activeTab === 'PHARMACY_ISSUES' ? 'text-rose-50' : 'text-slate-500'
             }`}
           >
-            PharmaOS POS &amp; Partner Store tickets
+            PharmaOS POS &amp; Partner Store Support Tickets
           </div>
         </button>
       </div>
@@ -404,6 +406,7 @@ export const SuperStaffPharmacyOps: React.FC<SuperStaffPharmacyOpsProps> = ({
       </div>
 
       {/* Drill-down Panel for Registered / Pending / Rejected Pharmacies */}
+      {!isPharmacyDrilldownTab && issuesContent}
       {isPharmacyDrilldownTab && (
         <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
           {/* Header + Breadcrumb */}

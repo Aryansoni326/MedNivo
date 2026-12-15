@@ -1141,7 +1141,7 @@ export const SuperStaffAdminPortal: React.FC<SuperStaffAdminPortalProps> = ({
         </div>
       </div>
 
-      {/* 4 Major Staff Admin Dashboard Cards + State -> District -> Pharmacy Drill-Down */}
+      {/* 4 Major Staff Admin Dashboard Cards (2x2 Grid) + Unified Content Panel */}
       <SuperStaffPharmacyOps
         staffName={staffProfile.fullName}
         customerIssuesCount={
@@ -1160,223 +1160,147 @@ export const SuperStaffAdminPortal: React.FC<SuperStaffAdminPortalProps> = ({
           }
         }}
         onShowToast={onShowToast}
-      />
-
-      {/* Unified Help Requests Center (Mobile App + Website + Pharmacy Software) */}
-      <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-purple-50 pb-3">
-          <div>
-            <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2">
-              <HelpCircle className="w-4 h-4 text-purple-600" />
-              <span>Unified Help &amp; Support Requests (Mobile App • Website • Pharmacy Software)</span>
-            </h2>
-            <p className="text-[11px] text-slate-500">
-              Respond to and resolve customer &amp; pharmacy issues across all MedNivo surfaces (requester PII masked)
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { id: 'ALL', label: `All (${helpRequests.length})` },
-                { id: 'MOBILE_APP', label: `Mobile App (${helpRequests.filter(r => r.source === 'MOBILE_APP').length})` },
-                { id: 'WEBSITE', label: `Website (${helpRequests.filter(r => r.source === 'WEBSITE').length})` },
-                { id: 'PHARMACY_SOFTWARE', label: `Pharmacy Software (${helpRequests.filter(r => r.source === 'PHARMACY_SOFTWARE').length})` },
-              ] as const
-            ).map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setHelpSourceFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition ${
-                  helpSourceFilter === tab.id
-                    ? 'bg-purple-600 text-white'
-                    : 'bg-[#FAF8FF] border border-purple-100 text-slate-700 hover:border-purple-300'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          {filteredHelpRequests.map(req => (
-            <div key={req.id} className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-xs font-black text-purple-700">{req.id}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                    req.source === 'MOBILE_APP'
-                      ? 'bg-purple-100 text-purple-700'
-                      : req.source === 'WEBSITE'
-                        ? 'bg-cyan-100 text-cyan-800'
-                        : 'bg-amber-100 text-amber-800'
-                  }`}>
-                    {req.source.replace('_', ' ')}
-                  </span>
-                  <span className="text-xs font-black text-slate-900">{req.subject}</span>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <span className="text-[10px] font-mono text-slate-500">{req.requesterCode} • {req.createdAt}</span>
-                  <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                    req.status === 'RESOLVED'
-                      ? 'bg-emerald-100 text-emerald-700'
-                      : req.status === 'IN_PROGRESS'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-rose-100 text-rose-700'
-                  }`}>
-                    {req.status}
-                  </span>
-                </div>
-              </div>
-
-              <p className="text-xs text-slate-600">
-                <strong>[{req.category}]</strong> {req.message}
-              </p>
-
-              {req.staffReply && (
-                <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
-                  Staff Resolution ({req.assignedStaffId || staffProfile.employeeId}): {req.staffReply}
-                </div>
-              )}
-
-              {req.status !== 'RESOLVED' && (
-                <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
-                  <input
-                    type="text"
-                    placeholder="Type resolution note or guidance..."
-                    value={replyDrafts[req.id] || ''}
-                    onChange={e => setReplyDrafts(prev => ({ ...prev, [req.id]: e.target.value }))}
-                    className="flex-1 w-full px-3 py-2 rounded-xl bg-white border border-purple-200 text-xs font-semibold"
-                  />
-                  {req.status === 'OPEN' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHelpRequests(prev =>
-                          prev.map(x =>
-                            x.id === req.id
-                              ? { ...x, status: 'IN_PROGRESS', assignedStaffId: staffProfile.employeeId }
-                              : x
-                          )
-                        );
-                        onShowToast(`Assigned ${req.id} to ${staffProfile.employeeId}`);
-                      }}
-                      className="px-3 py-2 rounded-xl bg-amber-100 text-amber-800 text-xs font-extrabold cursor-pointer shrink-0"
-                    >
-                      Assign to Me
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const replyText =
-                        replyDrafts[req.id]?.trim() ||
-                        `Resolved by ${staffProfile.fullName} (${staffProfile.employeeId})`;
-                      setHelpRequests(prev =>
-                        prev.map(x =>
-                          x.id === req.id
-                            ? {
-                                ...x,
-                                status: 'RESOLVED',
-                                assignedStaffId: staffProfile.employeeId,
-                                staffReply: replyText,
-                              }
-                            : x
-                        )
-                      );
-                      onResolveTicket(req.id);
-                    }}
-                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold cursor-pointer shrink-0"
-                  >
-                    Resolve Help Request
-                  </button>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Pharmacy Approval Queue */}
-      <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
-        <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2 border-b border-purple-50 pb-3">
-          <ShieldCheck className="w-4 h-4 text-purple-600" />
-          <span>Pharmacy Onboarding &amp; Licence Approval Queue ({pharmacies.length})</span>
-        </h2>
-        <div className="space-y-3">
-          {pharmacies.map(p => (
-            <div key={p.id} className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        issuesContent={
+          <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-purple-50 pb-3">
               <div>
-                <div className="flex items-center space-x-2">
-                  <span className="font-mono text-xs font-black text-purple-700">{p.encryptedCode}</span>
-                  <span className="text-sm font-black text-slate-900">{p.pharmacyName}</span>
-                  <span className="text-xs text-slate-500">• {p.city}</span>
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Form 20/21 &amp; GSPC Credential Uploaded • Sales/Stock/Customer Data: 🔒 Encrypted
+                <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2">
+                  <HelpCircle className="w-4 h-4 text-purple-600" />
+                  <span>
+                    {activeStaffTab === 'CUSTOMER_ISSUES'
+                      ? 'Customer Problems & Support Issues (Mobile App & Website)'
+                      : 'Pharmacy Problems & Support Issues (PharmaOS Software)'}
+                  </span>
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Respond to and resolve support issues (requester PII masked)
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold ${
-                  p.licenceStatus === 'APPROVED' ? 'bg-emerald-100 text-emerald-700' : p.licenceStatus === 'PENDING_APPROVAL' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'
-                }`}>
-                  {p.licenceStatus}
-                </span>
-                {p.licenceStatus !== 'APPROVED' && (
-                  <button type="button" onClick={() => onApprovePharmacy(p.id, 'APPROVED')} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold flex items-center space-x-1 cursor-pointer">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Approve</span>
-                  </button>
-                )}
-                {p.licenceStatus !== 'SUSPENDED' && (
-                  <button type="button" onClick={() => onApprovePharmacy(p.id, 'SUSPENDED')} className="px-3 py-1.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold flex items-center space-x-1 cursor-pointer">
-                    <XCircle className="w-3.5 h-3.5" />
-                    <span>Suspend</span>
-                  </button>
-                )}
-              </div>
+              {activeStaffTab === 'CUSTOMER_ISSUES' && (
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { id: 'MOBILE_APP', label: `Mobile App (${helpRequests.filter(r => r.source === 'MOBILE_APP').length})` },
+                      { id: 'WEBSITE', label: `Website (${helpRequests.filter(r => r.source === 'WEBSITE').length})` },
+                    ] as const
+                  ).map(tab => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setHelpSourceFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition ${
+                        helpSourceFilter === tab.id
+                          ? 'bg-cyan-600 text-white'
+                          : 'bg-[#FAF8FF] border border-purple-100 text-slate-700 hover:border-cyan-300'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-          ))}
-        </div>
-      </div>
 
-      {/* Encrypted User Profile Management */}
-      <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-3 shadow-2xs">
-        <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2 border-b border-purple-50 pb-2.5">
-          <Activity className="w-4 h-4 text-purple-600" />
-          <span>Encrypted Consumer Profile Management</span>
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          {encryptedUserAccounts.map(u => (
-            <div key={u.id} className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex items-center justify-between gap-2 text-xs">
-              <div>
-                <div className="font-mono font-black text-purple-700">{u.id}</div>
-                <div className="text-[11px] text-slate-500">Contact: {u.maskedPhone} • City: {u.city} • Rx/Medical: 🔒 Encrypted</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setEncryptedUserAccounts(prev =>
-                    prev.map(x =>
-                      x.id === u.id ? { ...x, status: x.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE' } : x
-                    )
-                  );
-                  onShowToast(`Updated account status for ${u.id}`);
-                }}
-                className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer ${
-                  u.status === 'ACTIVE' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'
-                }`}
-              >
-                {u.status}
-              </button>
+            <div className="space-y-3">
+              {filteredHelpRequests.map(req => (
+                <div key={req.id} className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-black text-purple-700">{req.id}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                        req.source === 'MOBILE_APP'
+                          ? 'bg-purple-100 text-purple-700'
+                          : req.source === 'WEBSITE'
+                            ? 'bg-cyan-100 text-cyan-800'
+                            : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {req.source.replace('_', ' ')}
+                      </span>
+                      <span className="text-xs font-black text-slate-900">{req.subject}</span>
+                    </div>
+                    <div className="flex items-center space-x-2">
+                      <span className="text-[10px] font-mono text-slate-500">{req.requesterCode} • {req.createdAt}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                        req.status === 'RESOLVED'
+                          ? 'bg-emerald-100 text-emerald-700'
+                          : req.status === 'IN_PROGRESS'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-rose-100 text-rose-700'
+                      }`}>
+                        {req.status}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-600">
+                    <strong>[{req.category}]</strong> {req.message}
+                  </p>
+
+                  {req.staffReply && (
+                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] font-semibold text-emerald-800">
+                      Staff Resolution ({req.assignedStaffId || staffProfile.employeeId}): {req.staffReply}
+                    </div>
+                  )}
+
+                  {req.status !== 'RESOLVED' && (
+                    <div className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+                      <input
+                        type="text"
+                        placeholder="Type resolution note or guidance..."
+                        value={replyDrafts[req.id] || ''}
+                        onChange={e => setReplyDrafts(prev => ({ ...prev, [req.id]: e.target.value }))}
+                        className="flex-1 w-full px-3 py-2 rounded-xl bg-white border border-purple-200 text-xs font-semibold"
+                      />
+                      {req.status === 'OPEN' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setHelpRequests(prev =>
+                              prev.map(x =>
+                                x.id === req.id
+                                  ? { ...x, status: 'IN_PROGRESS', assignedStaffId: staffProfile.employeeId }
+                                  : x
+                              )
+                            );
+                            onShowToast(`Assigned ${req.id} to ${staffProfile.employeeId}`);
+                          }}
+                          className="px-3 py-2 rounded-xl bg-amber-100 text-amber-800 text-xs font-extrabold cursor-pointer shrink-0"
+                        >
+                          Assign to Me
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const replyText =
+                            replyDrafts[req.id]?.trim() ||
+                            `Resolved by ${staffProfile.fullName} (${staffProfile.employeeId})`;
+                          setHelpRequests(prev =>
+                            prev.map(x =>
+                              x.id === req.id
+                                ? {
+                                    ...x,
+                                    status: 'RESOLVED',
+                                    assignedStaffId: staffProfile.employeeId,
+                                    staffReply: replyText,
+                                  }
+                                : x
+                            )
+                          );
+                          onResolveTicket(req.id);
+                        }}
+                        className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold cursor-pointer shrink-0"
+                      >
+                        Resolve Help Request
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Live Synced Product Catalog Across Mobile App, Website & Registered Pharmacies */}
-      <LiveSaasProductCatalogSection titlePrefix="Staff Verified Product Catalog" />
+          </div>
+        }
+      />
     </div>
   );
 };
