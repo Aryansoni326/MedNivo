@@ -18,6 +18,7 @@ const API_VERSION = '1.0.0';
 
 export function buildServer() {
   const app = Fastify({
+    bodyLimit: 10 * 1024 * 1024, // 10 MB to allow up to 5 MB base64-encoded license documents
     logger: {
       level: process.env.LOG_LEVEL || 'info',
       redact: [

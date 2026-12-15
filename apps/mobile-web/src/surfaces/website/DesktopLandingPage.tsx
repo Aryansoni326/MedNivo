@@ -113,8 +113,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
   const handleLicenseFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 1.8 * 1024 * 1024) {
-      setRegisterError('License document must be under 1.8 MB (PDF, JPG, or PNG).');
+    if (file.size > 5 * 1024 * 1024) {
+      setRegisterError('License document must be under 5 MB.');
       return;
     }
     setRegisterError('');
@@ -2744,12 +2744,12 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                   <div className="w-16 h-16 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
                     <CheckCircle2 className="w-9 h-9" />
                   </div>
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <h4 className="text-xl font-bold text-slate-900">
-                      Pharmacy Registration Submitted!
+                      Profile Under Review!
                     </h4>
                     <p className="text-sm text-slate-600 max-w-md mx-auto">
-                      <span className="font-semibold text-slate-900">{registerSuccess.pharmacyName}</span> has been saved to our database and queued for license verification.
+                      Your profile for <span className="font-semibold text-slate-900">{registerSuccess.pharmacyName}</span> is under review and <span className="font-semibold text-purple-700">MedNivo Team will notify you when your profile is live.</span>
                     </p>
                   </div>
                   <div className="inline-flex flex-col sm:flex-row items-center gap-2 px-4 py-2.5 rounded-2xl bg-purple-50 border border-purple-200 text-xs text-purple-900">
@@ -2976,7 +2976,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                             {registerForm.licenseDocumentName || 'Upload Drug License / Medical Certificate'}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            PDF, JPG, or PNG (max 1.8 MB)
+                            Any document, PDF, or image (max 5 MB)
                           </div>
                         </div>
                       </div>
@@ -2985,7 +2985,6 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       </span>
                       <input
                         type="file"
-                        accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/*"
                         onChange={handleLicenseFileChange}
                         className="hidden"
                       />

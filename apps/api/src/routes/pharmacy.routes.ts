@@ -641,7 +641,7 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       drugLicenseNumber: z.string().trim().min(3).max(80),
       gstNumber: z.string().trim().min(5).max(30),
       licenseDocumentName: z.string().trim().max(200).optional(),
-      licenseDocumentData: z.string().max(2_500_000).optional(),
+      licenseDocumentData: z.string().max(8_000_000).optional(),
       openingHours: z.string().trim().max(120).optional(),
       deliverySupported: z.boolean().optional(),
     });
