@@ -892,14 +892,85 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <div className="bg-white rounded-3xl border border-purple-200 shadow-xl shadow-purple-900/10 overflow-hidden">
               <div className="bg-gradient-to-r from-[#581C87] via-[#7E22CE] to-[#9333EA] px-6 sm:px-8 py-6 text-white">
                 <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                  Register Your Pharmacy
+                  {savedRegistration?.status === 'APPROVED'
+                    ? 'Pharmacy Approved & Live on MedNivo'
+                    : 'Register Your Pharmacy'}
                 </h1>
                 <p className="text-xs sm:text-sm text-purple-100 mt-1">
-                  Submit your store, drug license, and GST details to join the verified MedNivo network.
+                  {savedRegistration?.status === 'APPROVED'
+                    ? 'Your pharmacy verification is complete. Launch MedNivo PharmaOS to manage inventory, billing, and live patient orders.'
+                    : 'Submit your store, drug license, and GST details to join the verified MedNivo network.'}
                 </p>
               </div>
 
               <div className="p-6 sm:p-8">
+                {savedRegistration?.status === 'APPROVED' ? (
+                  <div className="py-8 text-center space-y-5">
+                    <div className="w-18 h-18 mx-auto rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-sm">
+                      <CheckCircle2 className="w-10 h-10" />
+                    </div>
+                    <div className="space-y-2">
+                      <span className="inline-flex items-center px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                        VERIFIED &amp; APPROVED
+                      </span>
+                      <h2 className="text-2xl sm:text-3xl font-bold text-slate-900">
+                        Successfully Approved!
+                      </h2>
+                      <p className="text-sm sm:text-base text-slate-600 max-w-lg mx-auto">
+                        Congratulations! <strong className="text-slate-900">{savedRegistration.pharmacyName}</strong> is now officially verified and live on MedNivo Discover &amp; PharmaOS.
+                      </p>
+                    </div>
+
+                    <div className="max-w-md mx-auto p-4 rounded-2xl bg-[#FAF8FF] border border-purple-200 text-xs sm:text-sm text-slate-700 space-y-1.5">
+                      <div>
+                        Registration ID: <strong className="font-mono text-purple-700">{savedRegistration.id}</strong>
+                      </div>
+                      <div>
+                        Location: <strong>{savedRegistration.district || savedRegistration.city}, {savedRegistration.state}</strong>
+                      </div>
+                      <div>
+                        Plan: <strong className="text-purple-700">{savedRegistration.planTier}</strong>
+                      </div>
+                    </div>
+
+                    <div className="pt-2 flex flex-wrap justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={onOpenPartnerPortal}
+                        className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
+                      >
+                        <span>Open MedNivo PharmaOS Software</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={navigateToPharmacyWebsite}
+                        className="px-5 py-3 rounded-xl border border-purple-200 hover:border-purple-400 text-purple-700 text-sm font-bold transition cursor-pointer"
+                      >
+                        Explore Website
+                      </button>
+                    </div>
+
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            localStorage.removeItem('mednivo_pharmacy_registration_id');
+                          } catch {
+                            // ignore
+                          }
+                          setSavedRegistration(null);
+                          setRegisterSuccess(null);
+                        }}
+                        className="text-xs font-semibold text-slate-400 hover:text-purple-600 underline cursor-pointer"
+                      >
+                        Register another pharmacy branch
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                <>
                 {/* Check Application Status / Staff Document Request Banner */}
                 {!registerSuccess && (
                   <div className="mb-6 p-4 rounded-2xl bg-[#FAF8FF] border border-purple-200 space-y-3">
@@ -1306,6 +1377,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       </button>
                     </div>
                   </form>
+                )}
+                </>
                 )}
               </div>
             </div>
