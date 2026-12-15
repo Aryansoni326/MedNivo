@@ -647,34 +647,77 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
     });
 
     const body = schema.parse(request.body);
-    const created = await prisma.registeredPharmacy.create({
-      data: {
-        pharmacyName: body.pharmacyName,
-        ownerName: body.ownerName,
-        mobileNumber: body.mobileNumber,
-        email: body.email || null,
-        location: body.location,
-        city: body.city,
-        state: body.state,
-        pincode: body.pincode,
-        drugLicenseNumber: body.drugLicenseNumber,
-        gstNumber: body.gstNumber.toUpperCase(),
-        licenseDocumentName: body.licenseDocumentName || null,
-        licenseDocumentData: body.licenseDocumentData || null,
-        openingHours: body.openingHours || '08:00 AM - 10:00 PM',
-        deliverySupported: body.deliverySupported ?? true,
-      },
-      select: {
-        id: true,
-        pharmacyName: true,
-        ownerName: true,
-        mobileNumber: true,
-        city: true,
-        state: true,
-        status: true,
-        createdAt: true,
+    const now = new Date();
+    const year = now.getFullYear();
+    const yearShort = String(year).slice(-2);
+    const startOfYear = new Date(year, 0, 1);
+    const startOfNextYear = new Date(year + 1, 0, 1);
+
+    const existingCountThisYear = await prisma.registeredPharmacy.count({
+      where: {
+        createdAt: {
+          gte: startOfYear,
+          lt: startOfNextYear,
+        },
       },
     });
+
+    let seq = existingCountThisYear + 1;
+    let created:
+      | {
+          id: string;
+          pharmacyName: string;
+          ownerName: string;
+          mobileNumber: string;
+          city: string;
+          state: string;
+          status: string;
+          createdAt: Date;
+        }
+      | undefined;
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const candidateId = `Med${yearShort}@${seq + attempt}`;
+      try {
+        created = await prisma.registeredPharmacy.create({
+          data: {
+            id: candidateId,
+            pharmacyName: body.pharmacyName,
+            ownerName: body.ownerName,
+            mobileNumber: body.mobileNumber,
+            email: body.email || null,
+            location: body.location,
+            city: body.city,
+            state: body.state,
+            pincode: body.pincode,
+            drugLicenseNumber: body.drugLicenseNumber,
+            gstNumber: body.gstNumber.toUpperCase(),
+            licenseDocumentName: body.licenseDocumentName || null,
+            licenseDocumentData: body.licenseDocumentData || null,
+            openingHours: body.openingHours || '08:00 AM - 10:00 PM',
+            deliverySupported: body.deliverySupported ?? true,
+          },
+          select: {
+            id: true,
+            pharmacyName: true,
+            ownerName: true,
+            mobileNumber: true,
+            city: true,
+            state: true,
+            status: true,
+            createdAt: true,
+          },
+        });
+        break;
+      } catch (err: any) {
+        if (err?.code === 'P2002' && attempt < 9) continue;
+        throw err;
+      }
+    }
+
+    if (!created) {
+      throw new Error('Could not allocate pharmacy registration ID');
+    }
 
     return reply.status(201).send({
       registration: created,
