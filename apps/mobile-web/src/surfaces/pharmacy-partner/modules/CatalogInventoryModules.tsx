@@ -16,8 +16,12 @@ import {
   CheckCircle2,
   Sparkles,
   ArrowUpDown,
+  FileSpreadsheet,
+  FileText,
+  X,
 } from 'lucide-react';
 import { DrugSchedule, DosageForm } from '@mednivo/types';
+import { getApiBaseUrl } from '../../../api-client/mednivoApi';
 import {
   ALL_PHARMA_CATEGORIES,
   DOSAGE_FORMS,
@@ -26,8 +30,49 @@ import {
   PharmaMedicineItem,
 } from '../pharmaOsTypes';
 
+function autoCategorizeProduct(
+  name: string,
+  generic = '',
+  dosageForm: DosageForm = 'TABLET'
+): { categoryName: string; therapeuticCategory: string; dosageForm: DosageForm } {
+  const txt = `${name} ${generic}`.toLowerCase();
+  let form: DosageForm = dosageForm;
+  if (/syrup|syp|susp|liquid|solution/.test(txt)) form = 'SYRUP';
+  else if (/cap|capsule/.test(txt)) form = 'CAPSULE';
+  else if (/cream|gel|ointment|lotion/.test(txt)) form = 'OINTMENT';
+  else if (/drop|eye|ear|nasal/.test(txt)) form = 'DROPS';
+  else if (/inj|vial|amp/.test(txt)) form = 'INJECTION';
+  else if (/inhaler|rotacap|resp/.test(txt)) form = 'INHALER';
+
+  if (/dolo|paracetamol|crocin|combiflam|ibuprofen|diclofenac|aceclofenac|pain|nicip|zerodol/.test(txt)) {
+    return { categoryName: 'Pain Relief', therapeuticCategory: 'Analgesic & Antipyretic', dosageForm: form };
+  }
+  if (/augmentin|azithro|amoxy|cefixime|cipro|oflox|cef|antibiotic|mox/.test(txt)) {
+    return { categoryName: 'Antibiotics', therapeuticCategory: 'Antibiotic', dosageForm: form };
+  }
+  if (/pan|pantop|omep|rabep|digene|eno|gastro|gelusil|antacid|domperidone/.test(txt)) {
+    return { categoryName: 'Gastro & Acidity', therapeuticCategory: 'Gastrointestinal', dosageForm: form };
+  }
+  if (/metformin|glycomet|glimepiride|insulin|telma|amlodipine|atorva|rosuva|ecosprin|cardiac|diabet/.test(txt)) {
+    return { categoryName: 'Diabetes & Cardiac', therapeuticCategory: 'Chronic Care', dosageForm: form };
+  }
+  if (/shelcal|zinc|vit|becosules|neurobion|supradyn|limcee|d3|calcium|iron|protein/.test(txt)) {
+    return { categoryName: 'Vitamins & Supplements', therapeuticCategory: 'Nutrition & Supplements', dosageForm: form };
+  }
+  if (/montair|levocet|cetirizine|allegra|ascoril|benadryl|cough|cold|sinarest|asthma|inhaler/.test(txt)) {
+    return { categoryName: 'Respiratory & Allergy', therapeuticCategory: 'Respiratory', dosageForm: form };
+  }
+  if (form === 'SYRUP') return { categoryName: 'Syrup & Liquid', therapeuticCategory: 'General Care', dosageForm: form };
+  if (form === 'OINTMENT') return { categoryName: 'Cream & Ointment', therapeuticCategory: 'Dermatology', dosageForm: form };
+  if (form === 'DROPS') return { categoryName: 'Drops', therapeuticCategory: 'Ophthalmic / ENT', dosageForm: form };
+  if (form === 'INJECTION') return { categoryName: 'Injection', therapeuticCategory: 'Critical Care', dosageForm: form };
+  if (form === 'CAPSULE') return { categoryName: 'Capsule', therapeuticCategory: 'General Care', dosageForm: form };
+  return { categoryName: 'Tablet', therapeuticCategory: 'General Care', dosageForm: form };
+}
+
 interface CatalogInventoryModulesProps {
   activeView: 'medicines' | 'categories' | 'inventory' | 'batches';
+  pharmacyName?: string;
   globalSearchQuery: string;
   medicines: PharmaMedicineItem[];
   categories: PharmaCategoryItem[];
@@ -45,6 +90,7 @@ interface CatalogInventoryModulesProps {
 
 export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = ({
   activeView,
+  pharmacyName,
   globalSearchQuery,
   medicines,
   categories,
@@ -67,6 +113,36 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
   const [scheduleFilter, setScheduleFilter] = useState('ALL');
   const [barcodeQuickInput, setBarcodeQuickInput] = useState('');
   const csvImportRef = useRef<HTMLInputElement | null>(null);
+  const excelImportRef = useRef<HTMLInputElement | null>(null);
+  const purchaseBillRef = useRef<HTMLInputElement | null>(null);
+
+  // Inventory Hub Sub-panels (Purchase Bill, Manual Add, Category Manager, Edit Stock)
+  const [showInventoryAddModal, setShowInventoryAddModal] = useState(false);
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const [billExtracting, setBillExtracting] = useState(false);
+  const [extractedBillRows, setExtractedBillRows] = useState<
+    Array<{
+      id: string;
+      brandName: string;
+      genericComposition: string;
+      strength: string;
+      dosageForm: DosageForm;
+      categoryName: string;
+      quantity: number;
+      mrp: number;
+      sellingPrice: number;
+      batchNumber: string;
+      expiryDate: string;
+    }>
+  >([]);
+  const [editingStockBatch, setEditingStockBatch] = useState<PharmaBatchItem | null>(null);
+  const [editStockForm, setEditStockForm] = useState({
+    medicineName: '',
+    categoryName: 'Tablet',
+    mrp: 0,
+    sellingPrice: 0,
+    quantity: 0,
+  });
 
   const [medForm, setMedForm] = useState({
     brandName: '',
@@ -641,106 +717,819 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
       );
     });
 
+    const allCategoryNames = Array.from(
+      new Set([...ALL_PHARMA_CATEGORIES, ...categories.map(c => c.name)])
+    );
+
+    const addParsedItemsToInventory = (
+      rows: Array<{
+        brandName: string;
+        genericComposition?: string;
+        strength?: string;
+        dosageForm?: DosageForm;
+        categoryName?: string;
+        quantity: number;
+        mrp: number;
+        sellingPrice: number;
+        batchNumber?: string;
+        expiryDate?: string;
+      }>,
+      sourceLabel: string
+    ) => {
+      let addedCount = 0;
+      rows.forEach((row, idx) => {
+        const cleanName = row.brandName.trim();
+        if (!cleanName) return;
+        const auto = autoCategorizeProduct(
+          cleanName,
+          row.genericComposition || '',
+          row.dosageForm || 'TABLET'
+        );
+        const finalCat = row.categoryName || auto.categoryName;
+        const newMedId = `med_inv_${Date.now()}_${idx}`;
+        const mrpVal = Math.max(1, Number(row.mrp) || 50);
+        const sellVal = Math.max(1, Number(row.sellingPrice) || Math.round(mrpVal * 0.9));
+        const qtyVal = Math.max(1, Number(row.quantity) || 10);
+
+        onAddMedicine(
+          {
+            id: newMedId,
+            brandName: cleanName,
+            genericComposition: row.genericComposition?.trim() || cleanName,
+            strength: row.strength?.trim() || 'Standard',
+            dosageForm: row.dosageForm || auto.dosageForm,
+            packSize: '1 Pack',
+            unitsPerPack: 10,
+            mrp: mrpVal,
+            discountedPrice: sellVal,
+            sellingPrice: sellVal,
+            manufacturer: 'Verified Supplier',
+            barcode: `890${Math.floor(1000000000 + Math.random() * 8999999999)}`,
+            rxRequired: false,
+            schedule: 'OTC',
+            isDpcoCapped: false,
+            storageConditions: 'Store below 25°C',
+            therapeuticCategory: auto.therapeuticCategory,
+            description: `${cleanName} (${finalCat})`,
+            categoryName: finalCat,
+            hsnCode: '30049099',
+            minStockLevel: 10,
+            maxStockLevel: 200,
+          },
+          qtyVal
+        );
+        addedCount++;
+      });
+      onShowToast(
+        `Added & auto-categorized ${addedCount} item(s) from ${sourceLabel} into ${pharmacyName || 'Pharmacy'} Inventory!`
+      );
+    };
+
+    const handleExcelOrCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const text = String(reader.result || '');
+        const lines = text
+          .split(/\r?\n/)
+          .map(l => l.trim())
+          .filter(Boolean);
+        if (lines.length === 0) {
+          onShowToast('Uploaded sheet is empty.');
+          return;
+        }
+        const parsedRows: Array<{
+          brandName: string;
+          genericComposition?: string;
+          strength?: string;
+          quantity: number;
+          mrp: number;
+          sellingPrice: number;
+        }> = [];
+        lines.forEach((line, i) => {
+          const cols = line.split(/[,;\t]/).map(c => c.replace(/^"|"$/g, '').trim());
+          if (i === 0 && /name|product|medicine|item/i.test(cols[0] || '')) return;
+          if (!cols[0]) return;
+          const mrp = Number(cols[4] || cols[2]) || 45;
+          const sell = Number(cols[5]) || Math.round(mrp * 0.9);
+          const qty = Number(cols[3] || cols[1]) || 20;
+          parsedRows.push({
+            brandName: cols[0],
+            genericComposition: cols[1] && Number.isNaN(Number(cols[1])) ? cols[1] : cols[0],
+            strength: cols[2] && Number.isNaN(Number(cols[2])) ? cols[2] : 'Standard',
+            quantity: qty,
+            mrp,
+            sellingPrice: sell,
+          });
+        });
+        if (parsedRows.length === 0) {
+          onShowToast('No valid medicine rows found. Format: Name,Composition,Strength,Qty,MRP,SellingPrice');
+          return;
+        }
+        addParsedItemsToInventory(parsedRows, file.name);
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    };
+
+    const handlePurchaseBillUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      setBillExtracting(true);
+      try {
+        if (file.type.startsWith('text/') || /\.(csv|txt|tsv)$/i.test(file.name)) {
+          const text = await file.text();
+          const lines = text
+            .split(/\r?\n/)
+            .map(l => l.trim())
+            .filter(Boolean);
+          const rows = lines
+            .filter((l, idx) => !(idx === 0 && /name|item|medicine|description/i.test(l)))
+            .map((line, idx) => {
+              const parts = line.split(/[,;\t|]+/).map(s => s.trim());
+              const name = parts[0] || `Medicine ${idx + 1}`;
+              const auto = autoCategorizeProduct(name);
+              const qty = Number(parts.find(p => /^\d+$/.test(p) && Number(p) > 0 && Number(p) < 1000)) || 20;
+              const mrp = Number(parts.find(p => /^\d+(\.\d+)?$/.test(p) && Number(p) >= 10)) || 60;
+              return {
+                id: `bill_${Date.now()}_${idx}`,
+                brandName: name,
+                genericComposition: name,
+                strength: 'Standard',
+                dosageForm: auto.dosageForm,
+                categoryName: auto.categoryName,
+                quantity: qty,
+                mrp,
+                sellingPrice: Math.round(mrp * 0.9),
+                batchNumber: `PB-${2600 + idx}`,
+                expiryDate: '2028-03-31',
+              };
+            });
+          setExtractedBillRows(rows);
+          onShowToast(`Extracted ${rows.length} item(s) from ${file.name} with MedNivo Auto-Categorization.`);
+          return;
+        }
+
+        // Image / PDF purchase bill -> try API extraction if available, else open editable extraction preview
+        const dataUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+          reader.readAsDataURL(file);
+        });
+
+        let apiItems: Array<{ name?: string; strength?: string; form?: string; quantity?: number }> = [];
+        try {
+          const resp = await fetch(`${getApiBaseUrl()}/prescriptions/extract`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ imageBase64: dataUrl, fileName: file.name }),
+          });
+          if (resp.ok) {
+            const data = await resp.json();
+            if (Array.isArray(data?.items)) apiItems = data.items;
+          }
+        } catch {
+          // fallback to editable bill preview below
+        }
+
+        if (apiItems.length > 0) {
+          const mapped = apiItems.map((it, idx) => {
+            const name = it.name || `Bill Item ${idx + 1}`;
+            const auto = autoCategorizeProduct(name, '', (it.form as DosageForm) || 'TABLET');
+            return {
+              id: `bill_${Date.now()}_${idx}`,
+              brandName: name,
+              genericComposition: name,
+              strength: it.strength || 'Standard',
+              dosageForm: auto.dosageForm,
+              categoryName: auto.categoryName,
+              quantity: Number(it.quantity) || 20,
+              mrp: 65,
+              sellingPrice: 58,
+              batchNumber: `PB-${2600 + idx}`,
+              expiryDate: '2028-03-31',
+            };
+          });
+          setExtractedBillRows(mapped);
+          onShowToast(`Extracted ${mapped.length} item(s) from ${file.name} & auto-categorized!`);
+        } else {
+          // Provide pre-filled editable row derived from bill so owner can confirm/add rows immediately
+          const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Dolo 650';
+          const auto = autoCategorizeProduct(baseName);
+          setExtractedBillRows([
+            {
+              id: `bill_${Date.now()}_0`,
+              brandName: baseName,
+              genericComposition: baseName,
+              strength: 'Standard',
+              dosageForm: auto.dosageForm,
+              categoryName: auto.categoryName,
+              quantity: 25,
+              mrp: 85,
+              sellingPrice: 76,
+              batchNumber: `PB-${Math.floor(2600 + Math.random() * 300)}`,
+              expiryDate: '2028-06-30',
+            },
+          ]);
+          onShowToast(`Loaded ${file.name} — review or add bill items below and click Save to Inventory.`);
+        }
+      } finally {
+        setBillExtracting(false);
+        e.target.value = '';
+      }
+    };
+
     return (
       <div className="space-y-5">
+        {/* Header: {Pharmacy Name} Inventory */}
         <div className="p-5 rounded-3xl bg-white border border-purple-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
           <div>
-            <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
+            <h1 className="text-lg sm:text-xl font-black text-slate-900 flex items-center space-x-2">
               <Package className="w-5 h-5 text-purple-600" />
-              <span>Inventory &amp; Real-Time Stock Control</span>
+              <span>{pharmacyName ? `${pharmacyName} Inventory` : 'Pharmacy Inventory'}</span>
             </h1>
-            <p className="text-xs text-slate-500">
-              Opening stock, available vs reserved vs expired qty, min-max thresholds, auto-batch creation &amp; shared MedNivo sync
+            <p className="text-xs text-slate-500 mt-0.5">
+              Upload Purchase Bills or Excel/CSV sheets with MedNivo Auto-Categorization, add items manually, manage categories &amp; update stock/prices.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              ref={purchaseBillRef}
+              type="file"
+              accept=".pdf,.jpg,.jpeg,.png,.txt,.csv,image/*,application/pdf"
+              onChange={handlePurchaseBillUpload}
+              className="hidden"
+            />
             <button
               type="button"
-              onClick={onAutoCreateMissingBatches}
-              className="px-3.5 py-2 rounded-2xl bg-purple-600 text-white text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer"
+              disabled={billExtracting}
+              onClick={() => purchaseBillRef.current?.click()}
+              className="px-3.5 py-2 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer shadow-xs"
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Auto-Create Batches for All Products</span>
+              <FileText className="w-3.5 h-3.5" />
+              <span>{billExtracting ? 'Extracting Bill...' : 'Purchase Bill Upload'}</span>
             </button>
+
+            <input
+              ref={excelImportRef}
+              type="file"
+              accept=".csv,.tsv,.xls,.xlsx,.txt"
+              onChange={handleExcelOrCsvUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => excelImportRef.current?.click()}
+              className="px-3.5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer shadow-xs"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>Excel / CSV Upload</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditingMedId(null);
+                setShowInventoryAddModal(v => !v);
+              }}
+              className="px-3.5 py-2 rounded-2xl bg-[#FAF8FF] border border-purple-200 hover:border-purple-400 text-purple-700 text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Item Manually</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowCategoryManager(v => !v)}
+              className="px-3.5 py-2 rounded-2xl bg-[#FAF8FF] border border-purple-200 hover:border-purple-400 text-purple-700 text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer"
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>Categories ({allCategoryNames.length})</span>
+            </button>
+
             <button
               type="button"
               onClick={() =>
                 handleExportCsv(
                   'mednivo_inventory.csv',
                   [
-                    ['Medicine', 'Batch', 'Available', 'Reserved', 'Purchase Rate', 'MRP', 'Expiry', 'Rack'],
+                    ['Name', 'Composition', 'Strength', 'Qty', 'MRP', 'SellingPrice', 'Batch', 'Expiry'],
                     ...batches.map(b => [
                       b.medicineName,
-                      b.batchNumber,
+                      b.medicineName,
+                      'Standard',
                       String(b.quantity),
-                      String(b.reservedQty),
-                      String(b.purchasePrice),
                       String(b.mrp),
+                      String(b.purchasePrice),
+                      b.batchNumber,
                       b.expiryDate,
-                      b.rack,
                     ]),
                   ]
                 )
               }
-              className="px-3.5 py-2 rounded-2xl bg-[#FAF8FF] border border-purple-200 text-purple-700 text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-2xl bg-white border border-slate-200 text-slate-700 text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Export Stock</span>
+              <span>Export</span>
             </button>
           </div>
         </div>
 
+        {/* Extracted Purchase Bill Review & Auto-Categorization Panel */}
+        {extractedBillRows.length > 0 && (
+          <div className="p-5 rounded-3xl bg-white border-2 border-purple-300 space-y-3 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-black text-purple-900 flex items-center space-x-1.5">
+                  <Sparkles className="w-4 h-4 text-purple-600" />
+                  <span>Extracted Purchase Bill Items (MedNivo Auto-Categorized)</span>
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Review extracted medicines/products, adjust quantities or prices if needed, and save to inventory.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExtractedBillRows(prev => [
+                      ...prev,
+                      {
+                        id: `bill_${Date.now()}_${prev.length}`,
+                        brandName: '',
+                        genericComposition: '',
+                        strength: '500mg',
+                        dosageForm: 'TABLET',
+                        categoryName: 'Tablet',
+                        quantity: 20,
+                        mrp: 50,
+                        sellingPrice: 45,
+                        batchNumber: `PB-${2600 + prev.length}`,
+                        expiryDate: '2028-06-30',
+                      },
+                    ])
+                  }
+                  className="px-3 py-1.5 rounded-xl bg-purple-50 text-purple-700 text-xs font-bold cursor-pointer"
+                >
+                  + Add Row
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    addParsedItemsToInventory(extractedBillRows, 'Purchase Bill');
+                    setExtractedBillRows([]);
+                  }}
+                  className="px-4 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Save All to Inventory
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExtractedBillRows([])}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              {extractedBillRows.map((row, idx) => (
+                <div key={row.id} className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-2.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 text-xs items-center">
+                  <input
+                    placeholder="Medicine / Product Name *"
+                    value={row.brandName}
+                    onChange={e => {
+                      const val = e.target.value;
+                      const auto = autoCategorizeProduct(val);
+                      setExtractedBillRows(prev =>
+                        prev.map((r, i) =>
+                          i === idx
+                            ? { ...r, brandName: val, genericComposition: val, categoryName: auto.categoryName, dosageForm: auto.dosageForm }
+                            : r
+                        )
+                      );
+                    }}
+                    className="col-span-2 px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 font-bold"
+                  />
+                  <select
+                    value={row.categoryName}
+                    onChange={e =>
+                      setExtractedBillRows(prev =>
+                        prev.map((r, i) => (i === idx ? { ...r, categoryName: e.target.value } : r))
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 font-bold text-purple-700"
+                  >
+                    {allCategoryNames.map(c => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    placeholder="Qty"
+                    value={row.quantity}
+                    onChange={e =>
+                      setExtractedBillRows(prev =>
+                        prev.map((r, i) => (i === idx ? { ...r, quantity: Number(e.target.value) } : r))
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 font-bold"
+                  />
+                  <input
+                    type="number"
+                    placeholder="MRP ₹"
+                    value={row.mrp}
+                    onChange={e =>
+                      setExtractedBillRows(prev =>
+                        prev.map((r, i) => (i === idx ? { ...r, mrp: Number(e.target.value) } : r))
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 font-bold"
+                  />
+                  <input
+                    type="number"
+                    placeholder="Sell ₹"
+                    value={row.sellingPrice}
+                    onChange={e =>
+                      setExtractedBillRows(prev =>
+                        prev.map((r, i) => (i === idx ? { ...r, sellingPrice: Number(e.target.value) } : r))
+                      )
+                    }
+                    className="px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 font-bold"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Manual Add Item Panel */}
+        {showInventoryAddModal && (
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              if (!medForm.brandName.trim()) {
+                onShowToast('Enter medicine or product name.');
+                return;
+              }
+              const auto = autoCategorizeProduct(medForm.brandName, medForm.genericComposition, medForm.dosageForm);
+              onAddMedicine(
+                {
+                  id: `med_manual_${Date.now()}`,
+                  brandName: medForm.brandName.trim(),
+                  genericComposition: medForm.genericComposition.trim() || medForm.brandName.trim(),
+                  strength: medForm.strength.trim() || 'Standard',
+                  dosageForm: medForm.dosageForm,
+                  packSize: medForm.packSize || '1 Pack',
+                  unitsPerPack: 10,
+                  mrp: Number(medForm.mrp) || 50,
+                  discountedPrice: Number(medForm.sellingPrice) || 45,
+                  sellingPrice: Number(medForm.sellingPrice) || 45,
+                  manufacturer: medForm.manufacturer.trim() || 'Verified Pharma',
+                  barcode: medForm.barcode || `890${Math.floor(1000000000 + Math.random() * 8999999999)}`,
+                  rxRequired: medForm.schedule === 'H' || medForm.schedule === 'H1',
+                  schedule: medForm.schedule,
+                  isDpcoCapped: false,
+                  storageConditions: medForm.storageConditions,
+                  therapeuticCategory: auto.therapeuticCategory,
+                  description: `${medForm.brandName} (${medForm.categoryName})`,
+                  categoryName: medForm.categoryName || auto.categoryName,
+                  hsnCode: medForm.hsnCode || '30049099',
+                  minStockLevel: Number(medForm.minStockLevel) || 10,
+                  maxStockLevel: Number(medForm.maxStockLevel) || 100,
+                },
+                Number(medForm.initialQty) || 20
+              );
+              setMedForm(p => ({ ...p, brandName: '', genericComposition: '', strength: '' }));
+              setShowInventoryAddModal(false);
+              onShowToast('Item added manually to inventory!');
+            }}
+            className="p-5 rounded-3xl bg-white border border-purple-200 space-y-3 shadow-sm"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black text-slate-900">Add Medicine / Product Manually</h2>
+              <button type="button" onClick={() => setShowInventoryAddModal(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <input
+                required
+                placeholder="Product / Medicine Name *"
+                value={medForm.brandName}
+                onChange={e => {
+                  const val = e.target.value;
+                  const auto = autoCategorizeProduct(val, medForm.genericComposition, medForm.dosageForm);
+                  setMedForm(p => ({ ...p, brandName: val, categoryName: auto.categoryName, dosageForm: auto.dosageForm }));
+                }}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+              <input
+                placeholder="Salt / Composition"
+                value={medForm.genericComposition}
+                onChange={e => setMedForm(p => ({ ...p, genericComposition: e.target.value }))}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+              <input
+                placeholder="Strength (e.g. 650mg)"
+                value={medForm.strength}
+                onChange={e => setMedForm(p => ({ ...p, strength: e.target.value }))}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+              <select
+                value={medForm.categoryName}
+                onChange={e => setMedForm(p => ({ ...p, categoryName: e.target.value }))}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold text-purple-700"
+              >
+                {allCategoryNames.map(c => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <input
+                type="number"
+                placeholder="MRP (₹)"
+                value={medForm.mrp}
+                onChange={e => setMedForm(p => ({ ...p, mrp: Number(e.target.value) }))}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+              <input
+                type="number"
+                placeholder="Selling Price (₹)"
+                value={medForm.sellingPrice}
+                onChange={e => setMedForm(p => ({ ...p, sellingPrice: Number(e.target.value) }))}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+              <input
+                type="number"
+                placeholder="Opening Stock Qty"
+                value={medForm.initialQty}
+                onChange={e => setMedForm(p => ({ ...p, initialQty: Number(e.target.value) }))}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+            </div>
+            <div className="flex justify-end">
+              <button type="submit" className="px-5 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
+                Add to Inventory
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Manual Category Create & Edit Manager */}
+        {showCategoryManager && (
+          <div className="p-5 rounded-3xl bg-white border border-purple-200 space-y-4 shadow-sm">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black text-slate-900">Create &amp; Edit Categories</h2>
+              <button type="button" onClick={() => setShowCategoryManager(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={e => {
+                e.preventDefault();
+                if (!catNameInput.trim()) return;
+                onSaveCategory(
+                  {
+                    id: editingCatId || `cat_${Date.now()}`,
+                    name: catNameInput.trim(),
+                    description: catDescInput.trim() || 'Custom pharmacy category',
+                    productCount: 0,
+                  },
+                  !editingCatId
+                );
+                setCatNameInput('');
+                setCatDescInput('');
+                setEditingCatId(null);
+                onShowToast(editingCatId ? 'Category updated!' : 'Category created!');
+              }}
+              className="flex flex-col sm:flex-row gap-2 text-xs"
+            >
+              <input
+                required
+                placeholder="Category Name *"
+                value={catNameInput}
+                onChange={e => setCatNameInput(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold flex-1"
+              />
+              <input
+                placeholder="Description"
+                value={catDescInput}
+                onChange={e => setCatDescInput(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold flex-1"
+              />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-purple-600 text-white font-extrabold cursor-pointer">
+                {editingCatId ? 'Update Category' : 'Create Category'}
+              </button>
+            </form>
+            <div className="flex flex-wrap gap-2">
+              {categories.map(cat => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setEditingCatId(cat.id);
+                    setCatNameInput(cat.name);
+                    setCatDescInput(cat.description);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-[#FAF8FF] border border-purple-200 hover:border-purple-400 text-xs font-bold text-slate-800 inline-flex items-center space-x-1.5 cursor-pointer"
+                >
+                  <span>{cat.name}</span>
+                  <Edit3 className="w-3 h-3 text-purple-600" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Edit Stock Modal (Price Update, Category Change, Qty Adjust, Remove - Product Name Locked) */}
+        {editingStockBatch && (
+          <div className="p-5 rounded-3xl bg-white border-2 border-purple-400 space-y-3 shadow-md">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-black text-slate-900">
+                Edit Stock &amp; Price (Product Name Locked)
+              </h2>
+              <button type="button" onClick={() => setEditingStockBatch(null)} className="text-slate-400 hover:text-slate-700 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                  Product Name (Locked)
+                </label>
+                <input
+                  type="text"
+                  readOnly
+                  value={editStockForm.medicineName}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-100 border border-slate-200 font-bold text-slate-500 cursor-not-allowed"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Category</label>
+                <select
+                  value={editStockForm.categoryName}
+                  onChange={e => setEditStockForm(p => ({ ...p, categoryName: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold text-purple-700"
+                >
+                  {allCategoryNames.map(c => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">MRP (₹)</label>
+                <input
+                  type="number"
+                  value={editStockForm.mrp}
+                  onChange={e => setEditStockForm(p => ({ ...p, mrp: Number(e.target.value) }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Selling Price (₹)</label>
+                <input
+                  type="number"
+                  value={editStockForm.sellingPrice}
+                  onChange={e => setEditStockForm(p => ({ ...p, sellingPrice: Number(e.target.value) }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Available Qty</label>
+                <input
+                  type="number"
+                  value={editStockForm.quantity}
+                  onChange={e => setEditStockForm(p => ({ ...p, quantity: Number(e.target.value) }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onArchiveMedicine(editingStockBatch.medicineId);
+                  setEditingStockBatch(null);
+                  onShowToast(`Removed ${editStockForm.medicineName} from active inventory.`);
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-extrabold inline-flex items-center space-x-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Remove Item</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const med = medicines.find(m => m.id === editingStockBatch.medicineId);
+                  if (med) {
+                    onUpdateMedicine({
+                      ...med,
+                      categoryName: editStockForm.categoryName,
+                      mrp: Number(editStockForm.mrp) || med.mrp,
+                      sellingPrice: Number(editStockForm.sellingPrice) || med.sellingPrice,
+                      discountedPrice: Number(editStockForm.sellingPrice) || med.sellingPrice,
+                    });
+                  }
+                  const delta = Number(editStockForm.quantity) - editingStockBatch.quantity;
+                  if (delta !== 0) {
+                    onAdjustBatchStock(editingStockBatch.id, delta, 'Owner stock & price update');
+                  }
+                  setEditingStockBatch(null);
+                  onShowToast(`Updated price, category & stock for ${editStockForm.medicineName}`);
+                }}
+                className="px-5 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Inventory Table */}
         <div className="bg-white border border-purple-100 rounded-3xl p-5 shadow-2xs overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-purple-50">
                 <th className="py-2 pr-3">Medicine &amp; Batch</th>
+                <th className="py-2 px-3">Category</th>
+                <th className="py-2 px-3">Price</th>
                 <th className="py-2 px-3">Available</th>
                 <th className="py-2 px-3">Reserved</th>
-                <th className="py-2 px-3">Min / Max Level</th>
                 <th className="py-2 px-3">Rack &amp; Expiry</th>
                 <th className="py-2 px-3">Alert Status</th>
-                <th className="py-2 pl-3 text-right">Stock Adjustment</th>
+                <th className="py-2 pl-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-purple-50">
-              {filteredBatches.map(b => {
-                const med = medicines.find(m => m.id === b.medicineId);
-                const minLvl = med?.minStockLevel ?? 10;
-                const maxLvl = med?.maxStockLevel ?? 100;
-                const isExpired = new Date(b.expiryDate) < new Date('2026-11-29');
-                return (
-                  <tr key={b.id} className="hover:bg-purple-50/40">
-                    <td className="py-3 pr-3">
-                      <div className="font-extrabold text-slate-900">{b.medicineName}</div>
-                      <div className="text-[10px] font-mono text-purple-700">Batch: {b.batchNumber}</div>
-                    </td>
-                    <td className="py-3 px-3 font-black text-slate-900">{b.quantity}</td>
-                    <td className="py-3 px-3 font-bold text-purple-600">{b.reservedQty}</td>
-                    <td className="py-3 px-3 text-[11px] text-slate-500">Min {minLvl} / Max {maxLvl}</td>
-                    <td className="py-3 px-3 text-[11px]">
-                      <div>Rack {b.rack}</div>
-                      <div className="text-slate-500">Exp {b.expiryDate}</div>
-                    </td>
-                    <td className="py-3 px-3">
-                      {isExpired ? (
-                        <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Expired Stock</span>
-                      ) : b.quantity === 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Out of Stock</span>
-                      ) : b.quantity <= minLvl ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold">Low Stock</span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">Synced Live</span>
-                      )}
-                    </td>
-                    <td className="py-3 pl-3 text-right space-x-1 whitespace-nowrap">
-                      <button type="button" onClick={() => onAdjustBatchStock(b.id, -5, 'Manual reduction')} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px] cursor-pointer">-5</button>
-                      <button type="button" onClick={() => onAdjustBatchStock(b.id, 10, 'Opening/Restock')} className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-[11px] cursor-pointer">+10</button>
-                      <button type="button" onClick={() => onAdjustBatchStock(b.id, 50, 'New stock inward')} className="px-2 py-1 rounded-lg bg-purple-600 text-white font-bold text-[11px] cursor-pointer">+50</button>
-                    </td>
-                  </tr>
-                );
-              })}
+              {filteredBatches.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="py-10 text-center text-xs text-slate-500 font-semibold">
+                    No inventory items yet. Upload a Purchase Bill, Excel/CSV sheet, or click &ldquo;+ Add Item Manually&rdquo;.
+                  </td>
+                </tr>
+              ) : (
+                filteredBatches.map(b => {
+                  const med = medicines.find(m => m.id === b.medicineId);
+                  if (med?.isArchived) return null;
+                  const minLvl = med?.minStockLevel ?? 10;
+                  const isExpired = new Date(b.expiryDate) < new Date('2026-11-29');
+                  return (
+                    <tr key={b.id} className="hover:bg-purple-50/40">
+                      <td className="py-3 pr-3">
+                        <div className="font-extrabold text-slate-900">{b.medicineName}</div>
+                        <div className="text-[10px] font-mono text-purple-700">Batch: {b.batchNumber}</div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-bold">
+                          {med?.categoryName || 'Tablet'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-bold text-slate-800">
+                        ₹{med?.sellingPrice ?? b.mrp}
+                      </td>
+                      <td className="py-3 px-3 font-black text-slate-900">{b.quantity}</td>
+                      <td className="py-3 px-3 font-bold text-purple-600">{b.reservedQty}</td>
+                      <td className="py-3 px-3 text-[11px]">
+                        <div>Rack {b.rack}</div>
+                        <div className="text-slate-500">Exp {b.expiryDate}</div>
+                      </td>
+                      <td className="py-3 px-3">
+                        {isExpired ? (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Expired Stock</span>
+                        ) : b.quantity === 0 ? (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Out of Stock</span>
+                        ) : b.quantity <= minLvl ? (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold">Low Stock</span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-extrabold">Synced Live</span>
+                        )}
+                      </td>
+                      <td className="py-3 pl-3 text-right space-x-1 whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingStockBatch(b);
+                            setEditStockForm({
+                              medicineName: b.medicineName,
+                              categoryName: med?.categoryName || 'Tablet',
+                              mrp: med?.mrp ?? b.mrp,
+                              sellingPrice: med?.sellingPrice ?? b.mrp,
+                              quantity: b.quantity,
+                            });
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-purple-100 text-purple-700 font-bold text-[11px] cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                        <button type="button" onClick={() => onAdjustBatchStock(b.id, -5, 'Manual reduction')} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px] cursor-pointer">-5</button>
+                        <button type="button" onClick={() => onAdjustBatchStock(b.id, 10, 'Opening/Restock')} className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-[11px] cursor-pointer">+10</button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>

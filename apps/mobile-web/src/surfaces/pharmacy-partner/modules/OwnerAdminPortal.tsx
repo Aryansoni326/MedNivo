@@ -350,27 +350,25 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
         } lg:fixed lg:top-4 lg:left-4 lg:bottom-4 lg:z-40 w-64 shrink-0 flex-col justify-between bg-white border border-purple-200 rounded-3xl p-4 shadow-sm overflow-hidden`}
       >
         <div className="space-y-5">
-          {/* Sidebar Brand Header: MedNivo Logo + Pharmacy Name Owner Admin */}
-          <div className="flex items-start justify-between gap-2 pb-3 border-b border-purple-100">
-            <div className="space-y-2 min-w-0">
-              <img src="/mednivo-logo.png" alt="MedNivo" className="h-9 w-auto object-contain" />
-              <div>
-                <div className="text-xs font-black text-slate-900 truncate">
-                  {profile.pharmacyName}
-                </div>
-                <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black uppercase">
-                  Owner Admin
-                </span>
-              </div>
-            </div>
+          {/* Sidebar Brand Header: Centered MedNivo Logo + Pharmacy Name Owner Admin */}
+          <div className="relative flex flex-col items-center text-center pb-3 border-b border-purple-100">
             <button
               type="button"
               onClick={() => setMobileSidebarOpen(false)}
-              className="lg:hidden p-1.5 rounded-xl bg-purple-50 text-purple-700 cursor-pointer"
+              className="lg:hidden absolute top-0 right-0 p-1.5 rounded-xl bg-purple-50 text-purple-700 cursor-pointer"
               aria-label="Close sidebar"
             >
               <X className="w-4 h-4" />
             </button>
+            <img src="/mednivo-logo.png" alt="MedNivo" className="h-9 w-auto object-contain mx-auto" />
+            <div className="mt-2 w-full">
+              <div className="text-xs font-black text-slate-900 truncate">
+                {profile.pharmacyName}
+              </div>
+              <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black uppercase">
+                Owner Admin
+              </span>
+            </div>
           </div>
 
           {/* Sidebar Navigation Items */}
@@ -706,6 +704,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
       {(tab === 'medicines' || tab === 'categories' || tab === 'inventory' || tab === 'batches') && (
         <CatalogInventoryModules
           activeView={tab}
+          pharmacyName={profile.pharmacyName}
           globalSearchQuery={props.globalSearchQuery}
           medicines={medicines}
           categories={props.categories}
