@@ -97,7 +97,12 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
     category: 'UTILITY' as FinancialExpenseRecord['category'],
     amount: 500,
     mode: 'UPI' as FinancialExpenseRecord['mode'],
+    staffName: '',
   });
+  const [salesPeriod, setSalesPeriod] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'YEAR'>('TODAY');
+  const [selectedFinancePanel, setSelectedFinancePanel] = useState<
+    'ONLINE' | 'CASH' | 'EXPENSE' | null
+  >(null);
 
   // Reports State
   const [selectedReport, setSelectedReport] = useState('Daily Sales Report');
@@ -339,47 +344,308 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
 
   // ---------------- VIEW 3: FINANCIAL & PAYMENT MANAGEMENT ----------------
   if (activeView === 'finance') {
-    const upiTotal = invoices.filter(i => i.paymentMode === 'UPI').reduce((s, i) => s + i.grandTotal, 0);
-    const cardTotal = invoices.filter(i => i.paymentMode === 'CARD').reduce((s, i) => s + i.grandTotal, 0);
-    const cashTotal = invoices.filter(i => i.paymentMode === 'CASH').reduce((s, i) => s + i.grandTotal, 0);
-    const expenseTotal = expenses.reduce((s, e) => s + e.amount, 0);
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+    const monthStr = todayStr.slice(0, 7);
+    const yearStr = todayStr.slice(0, 4);
+    const weekAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+
+    const validInvoices = invoices.filter(i => i.status !== 'CANCELLED');
+    const filteredSalesInvoices = validInvoices.filter(inv => {
+      const d = inv.date || todayStr;
+      if (salesPeriod === 'TODAY') return d.startsWith(todayStr);
+      if (salesPeriod === 'WEEK') {
+        const t = new Date(d).getTime();
+        return Number.isFinite(t) ? t >= weekAgoMs : true;
+      }
+      if (salesPeriod === 'MONTH') return d.startsWith(monthStr);
+      return d.startsWith(yearStr);
+    });
+    const totalSalesAmount = filteredSalesInvoices.reduce((s, i) => s + i.grandTotal, 0);
+
+    const onlineInvoices = validInvoices.filter(
+      i => i.paymentMode === 'UPI' || i.paymentMode === 'CARD'
+    );
+    const upiCount = onlineInvoices.filter(i => i.paymentMode === 'UPI').length;
+    const cardCount = onlineInvoices.filter(i => i.paymentMode === 'CARD').length;
+    const onlineTotal = onlineInvoices.reduce((s, i) => s + i.grandTotal, 0);
+
+    const todayCashInvoices = validInvoices.filter(
+      i => i.paymentMode === 'CASH' && (!i.date || i.date.startsWith(todayStr))
+    );
+    const todayCashTotal = todayCashInvoices.reduce((s, i) => s + i.grandTotal, 0);
+
+    const todayExpenses = expenses.filter(e => !e.date || e.date.startsWith(todayStr));
+    const todayExpenseTotal = todayExpenses.reduce((s, e) => s + e.amount, 0);
 
     return (
       <div className="space-y-5">
         <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
           <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
             <IndianRupee className="w-5 h-5 text-purple-600" />
-            <span>Financials, Cash Register, Ledgers &amp; GST Summary</span>
+            <span>Sales, Online Cash, Cash Register &amp; Staff Expenses</span>
           </h1>
           <p className="text-xs text-slate-500">
-            Daily Cash/UPI/Card/Split collection, supplier payable ledger, customer credit ledger, expense tracking &amp; cash closing
+            Click Online Cash, Today&apos;s Cash, or Today&apos;s Expense cards to inspect full transaction details
           </p>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-4 rounded-3xl bg-white border border-purple-100"><span className="text-[11px] font-bold text-slate-400">UPI Collection</span><div className="text-xl font-black text-purple-700 mt-1">₹{upiTotal + 11400}</div></div>
-          <div className="p-4 rounded-3xl bg-white border border-purple-100"><span className="text-[11px] font-bold text-slate-400">Card Collection</span><div className="text-xl font-black text-slate-900 mt-1">₹{cardTotal + 6200}</div></div>
-          <div className="p-4 rounded-3xl bg-white border border-purple-100"><span className="text-[11px] font-bold text-slate-400">Cash Register</span><div className="text-xl font-black text-emerald-700 mt-1">₹{cashTotal + 5273}</div></div>
-          <div className="p-4 rounded-3xl bg-white border border-purple-100"><span className="text-[11px] font-bold text-slate-400">Today Expenses</span><div className="text-xl font-black text-rose-600 mt-1">₹{expenseTotal}</div></div>
+        {/* 1x4 Sales & Cash Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          {/* Card 1: Total Sales with Today / This Week / This Month / This Year filter */}
+          <div className="p-4 rounded-3xl bg-white border border-purple-200 shadow-2xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-black uppercase text-purple-700">Total Sales</span>
+              <select
+                value={salesPeriod}
+                onChange={e => setSalesPeriod(e.target.value as any)}
+                className="px-2 py-1 rounded-xl bg-purple-50 border border-purple-200 text-[10px] font-extrabold text-purple-700 cursor-pointer focus:outline-none"
+              >
+                <option value="TODAY">Today</option>
+                <option value="WEEK">This Week</option>
+                <option value="MONTH">This Month</option>
+                <option value="YEAR">This Year</option>
+              </select>
+            </div>
+            <div className="text-2xl font-black text-slate-900">
+              ₹{totalSalesAmount.toLocaleString('en-IN')}
+            </div>
+            <div className="text-[11px] text-slate-500 font-semibold">
+              {filteredSalesInvoices.length} invoice(s) •{' '}
+              {salesPeriod === 'TODAY'
+                ? 'Today'
+                : salesPeriod === 'WEEK'
+                  ? 'This Week'
+                  : salesPeriod === 'MONTH'
+                    ? 'This Month'
+                    : 'This Year'}
+            </div>
+          </div>
+
+          {/* Card 2: Online Cash (UPI + Card) */}
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedFinancePanel(p => (p === 'ONLINE' ? null : 'ONLINE'))
+            }
+            className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              selectedFinancePanel === 'ONLINE'
+                ? 'bg-purple-600 border-purple-600 text-white'
+                : 'bg-white border-purple-100 hover:border-purple-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`text-[11px] font-black uppercase ${
+                  selectedFinancePanel === 'ONLINE' ? 'text-purple-100' : 'text-purple-700'
+                }`}
+              >
+                Online Cash (UPI &amp; Card)
+              </span>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                  selectedFinancePanel === 'ONLINE'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-purple-50 text-purple-700'
+                }`}
+              >
+                {onlineInvoices.length} txns
+              </span>
+            </div>
+            <div className="text-2xl font-black">₹{onlineTotal.toLocaleString('en-IN')}</div>
+            <div
+              className={`text-[11px] font-semibold ${
+                selectedFinancePanel === 'ONLINE' ? 'text-purple-100' : 'text-slate-500'
+              }`}
+            >
+              UPI: {upiCount} • Card: {cardCount} (Click to view)
+            </div>
+          </button>
+
+          {/* Card 3: Today's Cash */}
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedFinancePanel(p => (p === 'CASH' ? null : 'CASH'))
+            }
+            className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              selectedFinancePanel === 'CASH'
+                ? 'bg-emerald-600 border-emerald-600 text-white'
+                : 'bg-white border-purple-100 hover:border-emerald-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`text-[11px] font-black uppercase ${
+                  selectedFinancePanel === 'CASH' ? 'text-emerald-100' : 'text-emerald-700'
+                }`}
+              >
+                Today&apos;s Cash
+              </span>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                  selectedFinancePanel === 'CASH'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                {todayCashInvoices.length} txns
+              </span>
+            </div>
+            <div className="text-2xl font-black">₹{todayCashTotal.toLocaleString('en-IN')}</div>
+            <div
+              className={`text-[11px] font-semibold ${
+                selectedFinancePanel === 'CASH' ? 'text-emerald-100' : 'text-slate-500'
+              }`}
+            >
+              Click to view today&apos;s cash transactions
+            </div>
+          </button>
+
+          {/* Card 4: Today's Expense */}
+          <button
+            type="button"
+            onClick={() =>
+              setSelectedFinancePanel(p => (p === 'EXPENSE' ? null : 'EXPENSE'))
+            }
+            className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              selectedFinancePanel === 'EXPENSE'
+                ? 'bg-rose-600 border-rose-600 text-white'
+                : 'bg-white border-purple-100 hover:border-rose-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`text-[11px] font-black uppercase ${
+                  selectedFinancePanel === 'EXPENSE' ? 'text-rose-100' : 'text-rose-600'
+                }`}
+              >
+                Today&apos;s Expense
+              </span>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                  selectedFinancePanel === 'EXPENSE'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-rose-50 text-rose-700'
+                }`}
+              >
+                {todayExpenses.length} entries
+              </span>
+            </div>
+            <div className="text-2xl font-black">₹{todayExpenseTotal.toLocaleString('en-IN')}</div>
+            <div
+              className={`text-[11px] font-semibold ${
+                selectedFinancePanel === 'EXPENSE' ? 'text-rose-100' : 'text-slate-500'
+              }`}
+            >
+              Click to view today&apos;s expenses
+            </div>
+          </button>
         </div>
 
+        {/* Drill-down Transaction / Expense Panel when Card is Clicked */}
+        {selectedFinancePanel && (
+          <div className="p-5 rounded-3xl bg-white border-2 border-purple-200 space-y-3 shadow-sm">
+            <div className="flex items-center justify-between border-b border-purple-50 pb-2.5">
+              <h2 className="text-sm font-black text-slate-900">
+                {selectedFinancePanel === 'ONLINE'
+                  ? `Online Cash Transactions — UPI (${upiCount}) & Card (${cardCount})`
+                  : selectedFinancePanel === 'CASH'
+                    ? `Today's Cash Transactions (${todayCashInvoices.length})`
+                    : `Today's Expenses (${todayExpenses.length})`}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSelectedFinancePanel(null)}
+                className="text-xs font-extrabold text-purple-600 hover:underline cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            {selectedFinancePanel === 'ONLINE' && (
+              <div className="space-y-2">
+                {onlineInvoices.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">No UPI or Card transactions yet.</p>
+                ) : (
+                  onlineInvoices.map(inv => (
+                    <div key={inv.id} className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex items-center justify-between text-xs">
+                      <div>
+                        <strong className="font-mono text-purple-700">{inv.invoiceNumber}</strong> • {inv.customerName}
+                        <span className="ml-2 px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">
+                          {inv.paymentMode}
+                        </span>
+                        <div className="text-[10px] text-slate-500 mt-0.5">{inv.date} {inv.time || ''}</div>
+                      </div>
+                      <strong className="text-emerald-700">₹{inv.grandTotal.toLocaleString('en-IN')}</strong>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {selectedFinancePanel === 'CASH' && (
+              <div className="space-y-2">
+                {todayCashInvoices.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">No cash transactions recorded today.</p>
+                ) : (
+                  todayCashInvoices.map(inv => (
+                    <div key={inv.id} className="p-3 rounded-2xl bg-[#FAF8FF] border border-emerald-100 flex items-center justify-between text-xs">
+                      <div>
+                        <strong className="font-mono text-emerald-700">{inv.invoiceNumber}</strong> • {inv.customerName}
+                        <div className="text-[10px] text-slate-500 mt-0.5">{inv.date} {inv.time || ''}</div>
+                      </div>
+                      <strong className="text-emerald-700">₹{inv.grandTotal.toLocaleString('en-IN')}</strong>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {selectedFinancePanel === 'EXPENSE' && (
+              <div className="space-y-2">
+                {todayExpenses.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4 text-center">No expenses logged today.</p>
+                ) : (
+                  todayExpenses.map(ex => (
+                    <div key={ex.id} className="p-3 rounded-2xl bg-[#FAF8FF] border border-rose-100 flex items-center justify-between text-xs">
+                      <div>
+                        <strong>{ex.title}</strong> ({ex.category} • {ex.mode})
+                        <div className="text-[10px] text-slate-500 mt-0.5">
+                          Staff: <strong>{ex.staffName || 'Owner / Counter Staff'}</strong> • {ex.date} {ex.time || ''}
+                        </div>
+                      </div>
+                      <strong className="text-rose-600">-₹{ex.amount.toLocaleString('en-IN')}</strong>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Log Staff Expense Form */}
         <form
           onSubmit={e => {
             e.preventDefault();
             if (!expForm.title.trim()) return;
+            const d = new Date();
             onAddExpense({
               id: `exp_${Date.now()}`,
               title: expForm.title.trim(),
               category: expForm.category,
               amount: Number(expForm.amount) || 0,
-              date: '2026-11-29',
+              date: d.toISOString().slice(0, 10),
+              time: d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }),
+              staffName: expForm.staffName.trim() || 'Counter Staff',
               mode: expForm.mode,
             });
-            setExpForm({ title: '', category: 'UTILITY', amount: 500, mode: 'UPI' });
+            setExpForm({ title: '', category: 'UTILITY', amount: 500, mode: 'UPI', staffName: '' });
           }}
-          className="p-4 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-5 gap-2.5 shadow-2xs"
+          className="p-4 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-6 gap-2.5 shadow-2xs"
         >
           <input required placeholder="Expense description..." value={expForm.title} onChange={e => setExpForm(p => ({ ...p, title: e.target.value }))} className="sm:col-span-2 px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+          <input placeholder="Staff / Emp Name" value={expForm.staffName} onChange={e => setExpForm(p => ({ ...p, staffName: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
           <select value={expForm.category} onChange={e => setExpForm(p => ({ ...p, category: e.target.value as any }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
             <option value="UTILITY">Utility</option>
             <option value="RENT">Rent</option>
@@ -393,14 +659,29 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
           </button>
         </form>
 
+        {/* Below 4 Cards: Staff-Generated Expense Entries with Employee Name, Time & Date */}
         <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-2.5 shadow-2xs">
-          <h2 className="text-sm font-black text-slate-900">Recorded Expenses &amp; Cash Closing</h2>
-          {expenses.map(ex => (
-            <div key={ex.id} className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex items-center justify-between text-xs">
-              <div><strong>{ex.title}</strong> <span className="text-slate-400">({ex.category} • {ex.mode})</span></div>
-              <strong className="text-rose-600">-₹{ex.amount}</strong>
-            </div>
-          ))}
+          <h2 className="text-sm font-black text-slate-900">
+            Staff Expense Entries ({expenses.length})
+          </h2>
+          {expenses.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">No staff expenses recorded yet.</p>
+          ) : (
+            expenses.map(ex => (
+              <div key={ex.id} className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="space-y-0.5">
+                  <div>
+                    <strong className="text-slate-900">{ex.title}</strong>{' '}
+                    <span className="text-slate-400">({ex.category} • {ex.mode})</span>
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Generated by: <strong className="text-purple-700">{ex.staffName || 'Counter Staff'}</strong> • Date: <strong>{ex.date}</strong>{ex.time ? ` • Time: ${ex.time}` : ''}
+                  </div>
+                </div>
+                <strong className="text-rose-600 text-sm">-₹{ex.amount.toLocaleString('en-IN')}</strong>
+              </div>
+            ))
+          )}
         </div>
       </div>
     );

@@ -323,6 +323,8 @@ export interface FinancialExpenseRecord {
   category: 'RENT' | 'UTILITY' | 'SALARY' | 'LOGISTICS' | 'MISC';
   amount: number;
   date: string;
+  time?: string;
+  staffName?: string;
   mode: 'CASH' | 'UPI' | 'BANK';
 }
 
