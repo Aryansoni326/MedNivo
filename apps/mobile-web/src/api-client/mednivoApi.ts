@@ -492,6 +492,26 @@ class MedNivoApiClient {
   }> {
     return this.request('/pharmacies/approved-directory');
   }
+
+  async setupPharmacyOwner(
+    id: string,
+    payload: {
+      ownerName: string;
+      employeeCount: number;
+      ownerEmail: string;
+      ownerPassword: string;
+    }
+  ): Promise<{
+    pharmacyId: string;
+    ownerName: string;
+    ownerEmail: string;
+    employeeCount: number;
+  }> {
+    return this.request(`/pharmacies/registrations/${encodeURIComponent(id)}/setup-owner`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
 }
 
 export interface ValidationChecklistItem {

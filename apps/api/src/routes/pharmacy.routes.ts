@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { requireAuth, requirePharmacyTenantAccess } from '../lib/auth.ts';
 import { prisma } from '../lib/prisma.ts';
@@ -1045,6 +1046,80 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       };
     });
     return reply.status(200).send({ pharmacies: coordsMap });
+  });
+
+  app.post('/pharmacies/registrations/:id/setup-owner', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const schema = z.object({
+      ownerName: z.string().trim().min(2).max(120),
+      employeeCount: z.number().int().min(1).max(5000),
+      ownerEmail: z.string().trim().email(),
+      ownerPassword: z.string().min(6).max(100),
+    });
+    const body = schema.parse(request.body);
+    const existing = await prisma.registeredPharmacy.findUnique({ where: { id } });
+    if (!existing || existing.status !== 'APPROVED' || !existing.pharmacyId) {
+      return reply.status(400).send({
+        error: 'NOT_APPROVED',
+        message: 'Pharmacy must be approved before setting up Owner Admin credentials.',
+      });
+    }
+
+    const emailNormalized = body.ownerEmail.toLowerCase();
+    const passwordHash = await bcrypt.hash(body.ownerPassword, 10);
+    const pharmacyId = existing.pharmacyId;
+
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.upsert({
+        where: { email: emailNormalized },
+        create: {
+          email: emailNormalized,
+          fullName: body.ownerName,
+          passwordHash,
+          role: 'owner',
+          isActive: true,
+        },
+        update: {
+          fullName: body.ownerName,
+          passwordHash,
+          role: 'owner',
+          isActive: true,
+        },
+      });
+
+      const existingStaff = await tx.pharmacyStaff.findFirst({
+        where: { pharmacyId, userId: user.id },
+      });
+      if (!existingStaff) {
+        await tx.pharmacyStaff.create({
+          data: {
+            pharmacyId,
+            userId: user.id,
+            role: 'owner',
+          },
+        });
+      } else {
+        await tx.pharmacyStaff.update({
+          where: { id: existingStaff.id },
+          data: { role: 'owner' },
+        });
+      }
+
+      await tx.registeredPharmacy.update({
+        where: { id },
+        data: {
+          ownerName: body.ownerName,
+          email: emailNormalized,
+        },
+      });
+    });
+
+    return reply.status(200).send({
+      pharmacyId,
+      ownerName: body.ownerName,
+      ownerEmail: emailNormalized,
+      employeeCount: body.employeeCount,
+    });
   });
 }
 

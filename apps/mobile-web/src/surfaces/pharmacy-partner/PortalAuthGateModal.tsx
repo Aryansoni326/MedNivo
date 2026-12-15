@@ -125,12 +125,20 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
 
     // Check if logging in as a specific registered pharmacy tenant in Owner Admin
     if (portal === 'OWNER_ADMIN') {
-      const matchedTenant = tenants.find(
-        t =>
+      const matchedTenant = tenants.find(t => {
+        let customEmail = '';
+        try {
+          customEmail = (localStorage.getItem(`mednivo_tenant_email_${t.branchId}`) || '').toLowerCase();
+        } catch {
+          // ignore
+        }
+        return (
           t.branchId.toLowerCase() === u ||
           t.pharmacyName.toLowerCase() === u ||
-          t.gstin.toLowerCase() === u
-      );
+          t.gstin.toLowerCase() === u ||
+          (customEmail !== '' && customEmail === u)
+        );
+      });
       if (matchedTenant) {
         let tenantPwd = cfg.defaultPass;
         try {

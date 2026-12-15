@@ -100,7 +100,17 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
     typeof window !== 'undefined' ? resolvePortalFromPath(window.location.pathname) : 'POS_SOFTWARE'
   );
   const [showProfilePage, setShowProfilePage] = useState<boolean>(false);
-  const [unlockedPortals, setUnlockedPortals] = useState<MedNivoPortalType[]>(['POS_SOFTWARE']);
+  const [unlockedPortals, setUnlockedPortals] = useState<MedNivoPortalType[]>(() => {
+    try {
+      if (sessionStorage.getItem('mednivo_auto_unlock_owner') === '1') {
+        sessionStorage.removeItem('mednivo_auto_unlock_owner');
+        return ['POS_SOFTWARE', 'OWNER_ADMIN'];
+      }
+    } catch {
+      // ignore
+    }
+    return ['POS_SOFTWARE'];
+  });
 
   useEffect(() => {
     const onPopState = () => {

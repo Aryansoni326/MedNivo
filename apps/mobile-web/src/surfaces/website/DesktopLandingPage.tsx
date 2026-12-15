@@ -124,6 +124,79 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
   const [resubmitDocName, setResubmitDocName] = useState('');
   const [resubmitDocData, setResubmitDocData] = useState('');
   const [resubmitBusy, setResubmitBusy] = useState(false);
+  const [ownerSetupOpen, setOwnerSetupOpen] = useState(false);
+  const [ownerSetupBusy, setOwnerSetupBusy] = useState(false);
+  const [ownerSetupError, setOwnerSetupError] = useState('');
+  const [ownerSetupForm, setOwnerSetupForm] = useState({
+    ownerName: '',
+    employeeCount: '3',
+    ownerEmail: '',
+    ownerPassword: '',
+  });
+
+  const openOwnerSetupStep = () => {
+    if (!savedRegistration) {
+      onOpenPartnerPortal();
+      return;
+    }
+    setOwnerSetupError('');
+    setOwnerSetupForm({
+      ownerName: savedRegistration.ownerName || '',
+      employeeCount: '3',
+      ownerEmail: savedRegistration.email || '',
+      ownerPassword: '',
+    });
+    setOwnerSetupOpen(true);
+    if (!registerModalOpen) {
+      setRegisterModalOpen(true);
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleOwnerSetupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!savedRegistration) return;
+    setOwnerSetupError('');
+    const empCount = Number(ownerSetupForm.employeeCount);
+    if (
+      !ownerSetupForm.ownerName.trim() ||
+      !Number.isFinite(empCount) ||
+      empCount < 1 ||
+      !ownerSetupForm.ownerEmail.trim() ||
+      ownerSetupForm.ownerPassword.length < 6
+    ) {
+      setOwnerSetupError('Please enter Owner Name, valid employee count, email, and a password (min 6 chars).');
+      return;
+    }
+    setOwnerSetupBusy(true);
+    try {
+      const res = await mednivoApi.setupPharmacyOwner(savedRegistration.id, {
+        ownerName: ownerSetupForm.ownerName.trim(),
+        employeeCount: Math.round(empCount),
+        ownerEmail: ownerSetupForm.ownerEmail.trim(),
+        ownerPassword: ownerSetupForm.ownerPassword,
+      });
+      try {
+        localStorage.setItem(`mednivo_tenant_email_${res.pharmacyId}`, res.ownerEmail);
+        localStorage.setItem(`mednivo_tenant_pwd_${res.pharmacyId}`, ownerSetupForm.ownerPassword);
+        localStorage.setItem(`mednivo_tenant_employees_${res.pharmacyId}`, String(res.employeeCount));
+        localStorage.setItem('mednivo_active_tenant_branch', res.pharmacyId);
+        sessionStorage.setItem('mednivo_auto_unlock_owner', '1');
+      } catch {
+        // ignore
+      }
+      if (typeof window !== 'undefined') {
+        window.history.pushState({}, '', '/OwnerAdmin');
+      }
+      onOpenPartnerPortal();
+    } catch (err: any) {
+      setOwnerSetupError(err?.message || 'Failed to save Owner Admin credentials. Please try again.');
+    } finally {
+      setOwnerSetupBusy(false);
+    }
+  };
 
   const refreshPharmacyRegistrationStatus = async (idOrMobile: string) => {
     const q = idOrMobile.trim();
@@ -853,7 +926,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                 audience === 'patient'
                   ? onGetYourMedicine
                   : savedRegistration?.status === 'APPROVED'
-                    ? onOpenPartnerPortal
+                    ? openOwnerSetupStep
                     : openRegisterPharmacyPage
               }
               className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
@@ -905,6 +978,115 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
 
               <div className="p-6 sm:p-8">
                 {savedRegistration?.status === 'APPROVED' ? (
+                  ownerSetupOpen ? (
+                    <form onSubmit={handleOwnerSetupSubmit} className="space-y-5">
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
+                          OWNER ADMIN SETUP • {savedRegistration.id}
+                        </span>
+                        <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                          Configure PharmaOS Owner Admin
+                        </h2>
+                        <p className="text-xs sm:text-sm text-slate-600">
+                          Set up your Owner Admin email, password, and store team details for{' '}
+                          <strong className="text-slate-900">{savedRegistration.pharmacyName}</strong> before entering PharmaOS.
+                        </p>
+                      </div>
+
+                      {ownerSetupError && (
+                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-semibold">
+                          {ownerSetupError}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Owner Name <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Rajesh Patel"
+                            value={ownerSetupForm.ownerName}
+                            onChange={(e) =>
+                              setOwnerSetupForm((p) => ({ ...p, ownerName: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            How Many Employees in Your Medical Store? <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={5000}
+                            required
+                            placeholder="e.g. 4"
+                            value={ownerSetupForm.employeeCount}
+                            onChange={(e) =>
+                              setOwnerSetupForm((p) => ({ ...p, employeeCount: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Owner Admin Email <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            placeholder="owner@pharmacy.com"
+                            value={ownerSetupForm.ownerEmail}
+                            onChange={(e) =>
+                              setOwnerSetupForm((p) => ({ ...p, ownerEmail: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Owner Admin Password <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="password"
+                            required
+                            minLength={6}
+                            placeholder="Min 6 characters"
+                            value={ownerSetupForm.ownerPassword}
+                            onChange={(e) =>
+                              setOwnerSetupForm((p) => ({ ...p, ownerPassword: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => setOwnerSetupOpen(false)}
+                          className="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-purple-300 text-slate-700 text-sm font-bold transition cursor-pointer"
+                        >
+                          Back
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={ownerSetupBusy}
+                          className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-extrabold flex items-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
+                        >
+                          <span>{ownerSetupBusy ? 'Saving & Opening...' : 'Go To Owner Portal'}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
                   <div className="py-8 text-center space-y-5">
                     <div className="w-18 h-18 mx-auto rounded-3xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-sm">
                       <CheckCircle2 className="w-10 h-10" />
@@ -936,7 +1118,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                     <div className="pt-2 flex flex-wrap justify-center gap-3">
                       <button
                         type="button"
-                        onClick={onOpenPartnerPortal}
+                        onClick={openOwnerSetupStep}
                         className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
                       >
                         <span>Open MedNivo PharmaOS Software</span>
@@ -962,6 +1144,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                           }
                           setSavedRegistration(null);
                           setRegisterSuccess(null);
+                          setOwnerSetupOpen(false);
                         }}
                         className="text-xs font-semibold text-slate-400 hover:text-purple-600 underline cursor-pointer"
                       >
@@ -969,6 +1152,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       </button>
                     </div>
                   </div>
+                  )
                 ) : (
                 <>
                 {/* Check Application Status / Staff Document Request Banner */}
