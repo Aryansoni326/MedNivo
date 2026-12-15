@@ -6,27 +6,21 @@ import {
   UserCheck,
   Download,
   Printer,
-  ShoppingCart,
   LogOut,
   LayoutDashboard,
-  Pill,
-  Layers,
   Package,
-  Calendar,
-  FileText,
-  Truck,
   IndianRupee,
   BarChart3,
-  Radio,
-  QrCode,
-  Share2,
-  RotateCcw,
   Users,
-  Bot,
-  Bell,
   Settings,
   Building2,
+  AlertTriangle,
+  Clock,
+  ShoppingBag,
+  Menu,
+  X,
 } from 'lucide-react';
+import { useMedNivoSaasDb } from '../../../services/mednivoSaasDb';
 import {
   DeliveryOrderRecord,
   FinancialExpenseRecord,
@@ -142,30 +136,13 @@ type OwnerTab =
   | 'pharmacy-profile';
 
 const OWNER_TABS: Array<{ id: OwnerTab; label: string; icon: React.ReactNode }> = [
-  { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-3.5 h-3.5" /> },
-  { id: 'medicines', label: 'Medicines', icon: <Pill className="w-3.5 h-3.5" /> },
-  { id: 'categories', label: 'Categories', icon: <Layers className="w-3.5 h-3.5" /> },
-  { id: 'inventory', label: 'Stock Control', icon: <Package className="w-3.5 h-3.5" /> },
-  { id: 'batches', label: 'Batches & Expiry', icon: <Calendar className="w-3.5 h-3.5" /> },
-  { id: 'medroute', label: 'MedRoute Orders', icon: <Radio className="w-3.5 h-3.5" /> },
-  { id: 'reservations', label: 'Reservations', icon: <QrCode className="w-3.5 h-3.5" /> },
-  { id: 'prescriptions', label: 'Rx OCR Review', icon: <FileText className="w-3.5 h-3.5" /> },
-  { id: 'multi-list', label: 'Multi-Item List', icon: <FileText className="w-3.5 h-3.5" /> },
-  { id: 'p2p', label: 'P2P Network', icon: <Share2 className="w-3.5 h-3.5" /> },
-  { id: 'delivery', label: 'Delivery & Pickup', icon: <Truck className="w-3.5 h-3.5" /> },
-  { id: 'purchases', label: 'Purchases', icon: <FileText className="w-3.5 h-3.5" /> },
-  { id: 'suppliers', label: 'Suppliers', icon: <Truck className="w-3.5 h-3.5" /> },
-  { id: 'sales-finance', label: 'Sales & Finance', icon: <IndianRupee className="w-3.5 h-3.5" /> },
-  { id: 'gst-returns', label: 'GST Return Docs', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
-  { id: 'reports', label: 'Business Reports', icon: <BarChart3 className="w-3.5 h-3.5" /> },
-  { id: 'returns', label: 'Returns', icon: <RotateCcw className="w-3.5 h-3.5" /> },
-  { id: 'customers', label: 'Customers', icon: <Users className="w-3.5 h-3.5" /> },
-  { id: 'staff', label: 'Manage Staff', icon: <Users className="w-3.5 h-3.5" /> },
-  { id: 'branches', label: 'My Branches', icon: <Building2 className="w-3.5 h-3.5" /> },
-  { id: 'ai-assistant', label: 'AI Assistant', icon: <Bot className="w-3.5 h-3.5" /> },
-  { id: 'notifications', label: 'Alerts', icon: <Bell className="w-3.5 h-3.5" /> },
-  { id: 'compliance', label: 'Compliance', icon: <ShieldCheck className="w-3.5 h-3.5" /> },
-  { id: 'settings', label: 'Settings', icon: <Settings className="w-3.5 h-3.5" /> },
+  { id: 'overview', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+  { id: 'inventory', label: 'Stocks', icon: <Package className="w-4 h-4" /> },
+  { id: 'sales-finance', label: 'Sales', icon: <IndianRupee className="w-4 h-4" /> },
+  { id: 'purchases', label: 'Purchase', icon: <ShoppingBag className="w-4 h-4" /> },
+  { id: 'staff', label: 'Staff', icon: <Users className="w-4 h-4" /> },
+  { id: 'branches', label: 'Branches', icon: <Building2 className="w-4 h-4" /> },
+  { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
 ];
 
 export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
@@ -186,8 +163,130 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
     onShowToast,
   } = props;
 
+  const [saasDb] = useMedNivoSaasDb();
   const [tab, setTab] = useState<OwnerTab>('overview');
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [analyticsFilter, setAnalyticsFilter] = useState<'DAY' | 'WEEK' | 'MONTH' | 'YEAR'>('WEEK');
   const [gstPeriod, setGstPeriod] = useState('2026-11');
+
+  // Compute 1x4 Dashboard KPIs
+  const dashboardKpis = useMemo(() => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const currentMonth = todayIso.slice(0, 7);
+
+    const todayInvoices = invoices.filter(
+      i => i.status !== 'CANCELLED' && (!i.date || i.date.startsWith(todayIso))
+    );
+    const todayOrders = saasDb.customerOrders.filter(
+      o => !o.createdAt || o.createdAt.startsWith(todayIso)
+    );
+
+    const todaySalesFromInvoices = todayInvoices.reduce((s, i) => s + i.grandTotal, 0);
+    const todaySalesFromOrders = todayOrders.reduce((s, o) => s + o.totalAmount, 0);
+    const todaysSales = Math.round(todaySalesFromInvoices + todaySalesFromOrders);
+
+    const stockByMed = new Map<string, number>();
+    batches.forEach(b => {
+      stockByMed.set(b.medicineId, (stockByMed.get(b.medicineId) || 0) + b.quantity);
+    });
+    const lowStockCount = medicines.filter(
+      m => (stockByMed.get(m.id) || 0) <= (m.minStockLevel || 10)
+    ).length;
+
+    const nowMs = Date.now();
+    const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+    const nearExpiryCount = batches.filter(b => {
+      const exp = new Date(b.expiryDate).getTime();
+      return Number.isFinite(exp) && exp - nowMs <= ninetyDaysMs;
+    }).length;
+
+    const monthlyPurchase = purchases
+      .filter(p => p.status !== 'CANCELLED' && (!p.date || p.date.startsWith(currentMonth)))
+      .reduce((s, p) => s + p.quantity * p.purchaseRate, 0);
+
+    return {
+      todaysSales,
+      todayOrderCount: todayInvoices.length + todayOrders.length,
+      lowStockCount,
+      nearExpiryCount,
+      monthlyPurchase: Math.round(monthlyPurchase),
+    };
+  }, [invoices, saasDb.customerOrders, batches, medicines, purchases]);
+
+  // Live Recent Orders (Whole Day) with source tag: From MedNivo vs Manual Walk-in Customer
+  const recentDayOrders = useMemo(() => {
+    const appOrders = saasDb.customerOrders.map(o => ({
+      id: o.id,
+      customerName: o.customerName || 'MedNivo Patient',
+      sourceLabel: 'From MedNivo' as const,
+      isMedNivo: true,
+      itemsCount: o.items.length,
+      amount: o.totalAmount,
+      status: o.status,
+      time: o.createdAt
+        ? new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+        : 'Live',
+    }));
+
+    const posInvoices = invoices.map(inv => ({
+      id: inv.invoiceNumber,
+      customerName: inv.customerName || 'Walk-in Customer',
+      sourceLabel: inv.sourceChannel === 'MEDNIVO_APP' || inv.sourceChannel === 'WEBSITE'
+        ? ('From MedNivo' as const)
+        : ('Manual Walk-in Customer' as const),
+      isMedNivo: inv.sourceChannel === 'MEDNIVO_APP' || inv.sourceChannel === 'WEBSITE',
+      itemsCount: inv.items?.length || 1,
+      amount: inv.grandTotal,
+      status: inv.status,
+      time: inv.time || inv.date || 'Today',
+    }));
+
+    return [...appOrders, ...posInvoices];
+  }, [saasDb.customerOrders, invoices]);
+
+  // Analytics Bar Chart Series (MedNivo Customers + Revenue) for Day / Week / Month / Year
+  const analyticsSeries = useMemo(() => {
+    const medNivoOrders = recentDayOrders.filter(o => o.isMedNivo);
+    const totalMedNivoCustomers = medNivoOrders.length;
+    const totalMedNivoRevenue = medNivoOrders.reduce((s, o) => s + o.amount, 0);
+
+    if (analyticsFilter === 'DAY') {
+      const slots = ['9 AM', '12 PM', '3 PM', '6 PM', '9 PM'];
+      const nowHour = new Date().getHours();
+      const activeIdx = nowHour < 11 ? 0 : nowHour < 14 ? 1 : nowHour < 17 ? 2 : nowHour < 20 ? 3 : 4;
+      return slots.map((label, idx) => ({
+        label,
+        customers: idx === activeIdx ? totalMedNivoCustomers : 0,
+        revenue: idx === activeIdx ? Math.round(totalMedNivoRevenue) : 0,
+      }));
+    }
+    if (analyticsFilter === 'WEEK') {
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const jsDay = new Date().getDay();
+      const todayIdx = jsDay === 0 ? 6 : jsDay - 1;
+      return days.map((label, idx) => ({
+        label,
+        customers: idx === todayIdx ? totalMedNivoCustomers : 0,
+        revenue: idx === todayIdx ? Math.round(totalMedNivoRevenue) : 0,
+      }));
+    }
+    if (analyticsFilter === 'MONTH') {
+      const weeks = ['Week 1', 'Week 2', 'Week 3', 'Week 4'];
+      const wkIdx = Math.min(3, Math.floor((new Date().getDate() - 1) / 7));
+      return weeks.map((label, idx) => ({
+        label,
+        customers: idx === wkIdx ? totalMedNivoCustomers : 0,
+        revenue: idx === wkIdx ? Math.round(totalMedNivoRevenue) : 0,
+      }));
+    }
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mIdx = new Date().getMonth();
+    return months.map((label, idx) => ({
+      label,
+      customers: idx === mIdx ? totalMedNivoCustomers : 0,
+      revenue: idx === mIdx ? Math.round(totalMedNivoRevenue) : 0,
+    }));
+  }, [analyticsFilter, recentDayOrders]);
 
   const gstSummary = useMemo(() => {
     const validSales = invoices.filter(i => i.status !== 'CANCELLED');
@@ -243,30 +342,71 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Owner Admin Top Navbar (Logo + Title + Pharmacy Profile + Open POS + Logout) */}
-      <header className="p-4 sm:px-6 rounded-3xl bg-white border border-purple-200 shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center space-x-3.5">
-          <img src="/mednivo-logo.png" alt="MedNivo" className="h-10 w-auto object-contain" />
-          <div>
-            <span className="px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black uppercase">
-              Pharmacy Owner Admin • {profile.ownerName}
-            </span>
-            <h1 className="text-base sm:text-lg font-black text-slate-900 mt-0.5">
-              {profile.pharmacyName} - Complete Pharmacy &amp; Business Console
-            </h1>
+    <div className="min-h-[calc(100vh-2rem)] flex flex-col lg:flex-row gap-5">
+      {/* Static Non-Movable Left Sidebar (Desktop) + Mobile Drawer */}
+      <aside
+        className={`${
+          mobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 flex' : 'hidden lg:flex'
+        } lg:sticky lg:top-4 lg:h-[calc(100vh-2rem)] w-64 shrink-0 flex-col justify-between bg-white border border-purple-200 rounded-3xl p-4 shadow-sm`}
+      >
+        <div className="space-y-5">
+          {/* Sidebar Brand Header: MedNivo Logo + Pharmacy Name Owner Admin */}
+          <div className="flex items-start justify-between gap-2 pb-3 border-b border-purple-100">
+            <div className="space-y-2 min-w-0">
+              <img src="/mednivo-logo.png" alt="MedNivo" className="h-9 w-auto object-contain" />
+              <div>
+                <div className="text-xs font-black text-slate-900 truncate">
+                  {profile.pharmacyName}
+                </div>
+                <span className="inline-block mt-0.5 px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black uppercase">
+                  Owner Admin
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(false)}
+              className="lg:hidden p-1.5 rounded-xl bg-purple-50 text-purple-700 cursor-pointer"
+              aria-label="Close sidebar"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
+
+          {/* Sidebar Navigation Items */}
+          <nav className="space-y-1">
+            {OWNER_TABS.map(t => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  setTab(t.id);
+                  setMobileSidebarOpen(false);
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-2xl text-xs font-extrabold flex items-center space-x-2.5 cursor-pointer transition ${
+                  tab === t.id
+                    ? 'bg-purple-600 text-white shadow-md shadow-purple-500/20'
+                    : 'text-slate-700 hover:bg-purple-50 hover:text-purple-700'
+                }`}
+              >
+                {t.icon}
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </nav>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          {/* Clickable Pharmacy Profile Section in Navbar */}
+        {/* Bottom Sidebar Pharmacy Profile */}
+        <div className="pt-3 border-t border-purple-100">
           <button
             type="button"
-            onClick={() => setTab('pharmacy-profile')}
-            title="View & Edit Pharmacy Profile"
-            className={`flex items-center space-x-2.5 pl-2.5 pr-3.5 py-2 rounded-2xl border transition cursor-pointer ${
+            onClick={() => {
+              setTab('pharmacy-profile');
+              setMobileSidebarOpen(false);
+            }}
+            className={`w-full p-2.5 rounded-2xl border flex items-center space-x-2.5 cursor-pointer transition ${
               tab === 'pharmacy-profile'
-                ? 'bg-purple-600 border-purple-600 text-white shadow-sm'
+                ? 'bg-purple-600 border-purple-600 text-white'
                 : 'bg-[#FAF8FF] border-purple-200 hover:border-purple-400 text-slate-900'
             }`}
           >
@@ -277,89 +417,307 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
             >
               <Store className="w-4 h-4" />
             </div>
-            <div className="text-left min-w-0">
-              <div className="text-xs font-black truncate max-w-[165px] leading-tight">
-                {profile.pharmacyName}
-              </div>
+            <div className="text-left min-w-0 flex-1">
+              <div className="text-xs font-black truncate">Pharmacy Profile</div>
               <div
-                className={`text-[10px] font-bold leading-tight mt-0.5 ${
-                  tab === 'pharmacy-profile' ? 'text-purple-100' : 'text-emerald-600'
+                className={`text-[10px] truncate ${
+                  tab === 'pharmacy-profile' ? 'text-purple-100' : 'text-slate-500'
                 }`}
               >
-                DL: {profile.drugLicenceForm20.split(' ')[0]} • Profile
+                {profile.ownerName}
               </div>
             </div>
-            <UserCheck className={`w-4 h-4 shrink-0 ${tab === 'pharmacy-profile' ? 'text-white' : 'text-purple-600'}`} />
-          </button>
-
-          <button
-            type="button"
-            onClick={props.onSwitchToPosBilling}
-            className="px-4 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center space-x-1.5 shadow-sm cursor-pointer"
-          >
-            <ShoppingCart className="w-4 h-4" />
-            <span>POS Billing Software</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={props.onLogout}
-            title="Logout Owner Admin"
-            className="px-3.5 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 hover:bg-rose-100 text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Logout</span>
           </button>
         </div>
-      </header>
+      </aside>
 
-      {/* Filters / Navigation Strip Placed Cleanly Below the Navbar */}
-      <div className="flex flex-wrap items-center gap-1.5 px-1">
-        {OWNER_TABS.map(t => (
+      {/* Main Content Area */}
+      <div className="flex-1 min-w-0 space-y-5">
+        {/* Minimal Top Navbar: Only Pharmacy Name Owner Admin + Pharmacy Profile */}
+        <header className="px-4 sm:px-6 py-3.5 rounded-3xl bg-white border border-purple-200 shadow-2xs flex items-center justify-between gap-3">
+          <div className="flex items-center space-x-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileSidebarOpen(true)}
+              className="lg:hidden p-2 rounded-xl bg-purple-50 text-purple-700 cursor-pointer shrink-0"
+              aria-label="Open menu"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <h1 className="text-sm sm:text-base font-black text-slate-900 truncate">
+              {profile.pharmacyName} <span className="text-purple-700">Owner Admin</span>
+            </h1>
+          </div>
+
           <button
-            key={t.id}
             type="button"
-            onClick={() => setTab(t.id)}
-            className={`px-3 py-2 rounded-2xl text-xs font-extrabold flex items-center space-x-1.5 cursor-pointer transition ${
-              tab === t.id
-                ? 'bg-purple-600 text-white shadow-sm'
-                : 'bg-white border border-purple-200 text-slate-700 hover:border-purple-400 hover:text-purple-700'
+            onClick={() => setTab('pharmacy-profile')}
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-2xl border text-xs font-extrabold transition cursor-pointer shrink-0 ${
+              tab === 'pharmacy-profile'
+                ? 'bg-purple-600 border-purple-600 text-white shadow-sm'
+                : 'bg-[#FAF8FF] border-purple-200 hover:border-purple-400 text-slate-900'
             }`}
           >
-            {t.icon}
-            <span>{t.label}</span>
+            <UserCheck className={`w-4 h-4 ${tab === 'pharmacy-profile' ? 'text-white' : 'text-purple-600'}`} />
+            <span>Pharmacy Profile</span>
           </button>
-        ))}
-      </div>
+        </header>
 
-      {/* Active Owner Module Content */}
+      {/* Pharmacy Profile Page (Includes Logout Button) */}
       {tab === 'pharmacy-profile' && (
-        <PharmacyProfileModule
-          profile={profile}
-          branches={branches}
-          onSaveProfile={props.onSaveProfile}
-          onOpenLocationPicker={props.onOpenLocationPicker}
-          onOpenBranches={() => setTab('branches')}
-        />
+        <div className="space-y-4">
+          <div className="p-4 rounded-3xl bg-white border border-purple-100 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-black text-slate-900">
+                {profile.pharmacyName} — Owner Account &amp; Profile
+              </h2>
+              <p className="text-xs text-slate-500">
+                Manage pharmacy license details, store timings, and Owner Admin session.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={props.onLogout}
+              className="px-4 py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold flex items-center space-x-1.5 shadow-sm cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Logout</span>
+            </button>
+          </div>
+          <PharmacyProfileModule
+            profile={profile}
+            branches={branches}
+            onSaveProfile={props.onSaveProfile}
+            onOpenLocationPicker={props.onOpenLocationPicker}
+            onOpenBranches={() => setTab('branches')}
+          />
+        </div>
       )}
 
+      {/* Owner Dashboard: 1x4 Main Cards + Recent Orders + Day/Week/Month/Year Analytics */}
       {tab === 'overview' && (
-        <DashboardOverviewModule
-          medicines={medicines}
-          batches={batches}
-          invoices={invoices}
-          purchases={purchases}
-          missions={missions}
-          reservations={reservations}
-          branches={branches}
-          notifications={props.notifications}
-          activities={props.activities}
-          onNavigate={mod => {
-            if (mod === 'pos') props.onSwitchToPosBilling();
-            else setTab((OWNER_TABS.some(t => t.id === mod) ? mod : 'overview') as OwnerTab);
-          }}
-          onOpenVoiceAssistant={props.onOpenVoiceAssistant}
-        />
+        <div className="space-y-5">
+          {/* 4 Main KPI Cards in 1x4 Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="w-10 h-10 rounded-2xl bg-purple-100 text-purple-700 flex items-center justify-center">
+                  <IndianRupee className="w-5 h-5" />
+                </span>
+                <span className="text-[11px] font-extrabold text-purple-600 bg-purple-50 px-2.5 py-0.5 rounded-full">
+                  Today
+                </span>
+              </div>
+              <div className="text-2xl font-black text-slate-900">
+                ₹{dashboardKpis.todaysSales.toLocaleString('en-IN')}
+              </div>
+              <div className="text-xs font-bold text-slate-600">Today&apos;s Sales</div>
+              <div className="text-[11px] text-slate-400">
+                {dashboardKpis.todayOrderCount} order(s) / bill(s) today
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setTab('inventory')}
+              className="text-left p-5 rounded-3xl bg-white border border-purple-100 hover:border-amber-300 shadow-2xs space-y-2 cursor-pointer transition"
+            >
+              <div className="flex items-center justify-between">
+                <span className="w-10 h-10 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                  <AlertTriangle className="w-5 h-5" />
+                </span>
+                <span className="text-[11px] font-extrabold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-full">
+                  Alert
+                </span>
+              </div>
+              <div className="text-2xl font-black text-slate-900">
+                {dashboardKpis.lowStockCount}
+              </div>
+              <div className="text-xs font-bold text-slate-600">Low Stocks Products</div>
+              <div className="text-[11px] text-slate-400">Click to restock in Stocks</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('inventory')}
+              className="text-left p-5 rounded-3xl bg-white border border-purple-100 hover:border-rose-300 shadow-2xs space-y-2 cursor-pointer transition"
+            >
+              <div className="flex items-center justify-between">
+                <span className="w-10 h-10 rounded-2xl bg-rose-100 text-rose-700 flex items-center justify-center">
+                  <Clock className="w-5 h-5" />
+                </span>
+                <span className="text-[11px] font-extrabold text-rose-700 bg-rose-50 px-2.5 py-0.5 rounded-full">
+                  ≤ 90 Days
+                </span>
+              </div>
+              <div className="text-2xl font-black text-slate-900">
+                {dashboardKpis.nearExpiryCount}
+              </div>
+              <div className="text-xs font-bold text-slate-600">Nearby Expiry Products</div>
+              <div className="text-[11px] text-slate-400">FEFO priority batches</div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTab('purchases')}
+              className="text-left p-5 rounded-3xl bg-white border border-purple-100 hover:border-emerald-300 shadow-2xs space-y-2 cursor-pointer transition"
+            >
+              <div className="flex items-center justify-between">
+                <span className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                  <ShoppingBag className="w-5 h-5" />
+                </span>
+                <span className="text-[11px] font-extrabold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">
+                  This Month
+                </span>
+              </div>
+              <div className="text-2xl font-black text-slate-900">
+                ₹{dashboardKpis.monthlyPurchase.toLocaleString('en-IN')}
+              </div>
+              <div className="text-xs font-bold text-slate-600">Monthly Purchase</div>
+              <div className="text-[11px] text-slate-400">Supplier procurement total</div>
+            </button>
+          </div>
+
+          {/* Recent Orders + Bar Chart Analytics */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+            {/* Left: Live Recent Orders of Whole Day */}
+            <div className="xl:col-span-5 bg-white border border-purple-100 rounded-3xl p-5 shadow-2xs space-y-4">
+              <div className="flex items-center justify-between border-b border-purple-50 pb-3">
+                <div>
+                  <h2 className="text-sm font-black text-slate-900">Recent Orders (Today)</h2>
+                  <p className="text-[11px] text-slate-500">
+                    Live bills from MedNivo &amp; Manual walk-in customers
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-purple-100 text-purple-700 text-[11px] font-black">
+                  {recentDayOrders.length} Live
+                </span>
+              </div>
+
+              {recentDayOrders.length === 0 ? (
+                <div className="py-10 text-center space-y-1.5">
+                  <div className="text-xs font-black text-slate-700">No orders recorded today yet</div>
+                  <p className="text-[11px] text-slate-500">
+                    Orders from MedNivo patients or manual walk-in counter bills will appear here live.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
+                  {recentDayOrders.map(ord => (
+                    <div
+                      key={ord.id}
+                      className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[11px] font-black text-purple-700">
+                            {ord.id}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                              ord.isMedNivo
+                                ? 'bg-purple-600 text-white'
+                                : 'bg-slate-200 text-slate-800'
+                            }`}
+                          >
+                            {ord.sourceLabel}
+                          </span>
+                        </div>
+                        <div className="text-xs font-bold text-slate-900 truncate">
+                          {ord.customerName} • {ord.itemsCount} item(s)
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {ord.time} • {ord.status}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className="text-sm font-black text-emerald-700">
+                          ₹{ord.amount.toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Right: MedNivo Customers & Revenue Bar Chart (Day / Week / Month / Year) */}
+            <div className="xl:col-span-7 bg-white border border-purple-100 rounded-3xl p-5 shadow-2xs space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-purple-50 pb-3">
+                <div>
+                  <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2">
+                    <BarChart3 className="w-4 h-4 text-purple-600" />
+                    <span>MedNivo Customer &amp; Revenue Analytics</span>
+                  </h2>
+                  <p className="text-[11px] text-slate-500">
+                    Customers via MedNivo &amp; revenue generated ({analyticsFilter.toLowerCase()} view)
+                  </p>
+                </div>
+                <div className="flex items-center gap-1.5 bg-[#FAF8FF] p-1 rounded-2xl border border-purple-100">
+                  {(['DAY', 'WEEK', 'MONTH', 'YEAR'] as const).map(f => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setAnalyticsFilter(f)}
+                      className={`px-3 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer transition ${
+                        analyticsFilter === f
+                          ? 'bg-purple-600 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-purple-700'
+                      }`}
+                    >
+                      {f === 'DAY' ? 'Day' : f === 'WEEK' ? 'Week' : f === 'MONTH' ? 'Month' : 'Year'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(() => {
+                const maxRev = Math.max(100, ...analyticsSeries.map(d => d.revenue));
+                const totalCust = analyticsSeries.reduce((s, d) => s + d.customers, 0);
+                const totalRev = analyticsSeries.reduce((s, d) => s + d.revenue, 0);
+                return (
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-4 text-xs">
+                      <div className="px-3.5 py-2 rounded-2xl bg-purple-50 border border-purple-100">
+                        <span className="text-slate-500">MedNivo Customers: </span>
+                        <strong className="text-purple-800">{totalCust}</strong>
+                      </div>
+                      <div className="px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-100">
+                        <span className="text-slate-500">Revenue Generated: </span>
+                        <strong className="text-emerald-700">₹{totalRev.toLocaleString('en-IN')}</strong>
+                      </div>
+                    </div>
+
+                    <div className="h-56 flex items-end justify-between gap-2 pt-4 px-2 border-b border-purple-100">
+                      {analyticsSeries.map(bar => {
+                        const heightPct = bar.revenue > 0 ? Math.max(12, Math.round((bar.revenue / maxRev) * 100)) : 4;
+                        return (
+                          <div key={bar.label} className="flex-1 flex flex-col items-center justify-end h-full group">
+                            <div className="text-[10px] font-black text-purple-700 mb-1 opacity-90">
+                              {bar.customers > 0 ? `${bar.customers}c` : ''}
+                            </div>
+                            <div
+                              title={`${bar.label}: ${bar.customers} MedNivo customer(s), ₹${bar.revenue}`}
+                              style={{ height: `${heightPct}%` }}
+                              className={`w-full max-w-[36px] rounded-t-xl transition-all ${
+                                bar.revenue > 0
+                                  ? 'bg-gradient-to-t from-purple-700 to-violet-500 shadow-sm'
+                                  : 'bg-purple-100'
+                              }`}
+                            />
+                            <div className="mt-2 text-[10px] font-bold text-slate-600 truncate">
+                              {bar.label}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
       )}
 
       {(tab === 'medicines' || tab === 'categories' || tab === 'inventory' || tab === 'batches') && (
@@ -631,6 +989,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };
