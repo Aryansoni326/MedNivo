@@ -354,7 +354,41 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
   const [returns, setReturns] = useState<SalesReturnRecord[]>([]);
   const [prescriptions, setPrescriptions] = useState<PharmaPrescriptionRecord[]>([]);
   const [deliveries, setDeliveries] = useState<DeliveryOrderRecord[]>([]);
-  const [staff, setStaff] = useState<StaffMemberRecord[]>([]);
+  const [staff, setStaff] = useState<StaffMemberRecord[]>(() => {
+    try {
+      const raw = localStorage.getItem(`mednivo_staff_accounts_${activeTenant.branchId}`);
+      if (raw) return JSON.parse(raw) as StaffMemberRecord[];
+    } catch {
+      // ignore
+    }
+    return [];
+  });
+  const [activePosStaffId, setActivePosStaffId] = useState<string | null>(() => {
+    try {
+      return sessionStorage.getItem('mednivo_pos_staff_id');
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(`mednivo_staff_accounts_${activeTenant.branchId}`);
+      if (raw) {
+        setStaff(JSON.parse(raw) as StaffMemberRecord[]);
+      }
+    } catch {
+      // ignore
+    }
+  }, [activeTenant.branchId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(`mednivo_staff_accounts_${activeTenant.branchId}`, JSON.stringify(staff));
+    } catch {
+      // ignore
+    }
+  }, [staff, activeTenant.branchId]);
   const [expenses, setExpenses] = useState<FinancialExpenseRecord[]>([]);
   const [notifications, setNotifications] = useState<PharmaNotificationItem[]>([]);
   const [, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -660,17 +694,43 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
     showToast(`Scanned "${cleanQuery}"`);
   };
 
-  // Dedicated Login Screen when accessing /SuperAdmin, /SuperStaffAdmin, or /OwnerAdmin
-  if (activePortal !== 'POS_SOFTWARE' && !unlockedPortals.includes(activePortal)) {
+  const hasConfiguredPosStaff = staff.some(s => s.email && s.billingPassword && s.isActive);
+  const needsPosLogin = activePortal === 'POS_SOFTWARE' && hasConfiguredPosStaff && !activePosStaffId;
+
+  // Dedicated Login Screen when accessing /SuperAdmin, /SuperStaffAdmin, /OwnerAdmin, or POS_SOFTWARE with staff credentials
+  if (needsPosLogin || (activePortal !== 'POS_SOFTWARE' && !unlockedPortals.includes(activePortal))) {
     return (
       <PortalLoginScreen
         portal={activePortal}
         tenants={saasDb.tenants}
-        onAuthenticated={(portal, branchId) => {
+        onAuthenticated={(portal, branchId, staffId) => {
           if (branchId) {
             setActiveBranchId(branchId);
             try {
               localStorage.setItem('mednivo_active_tenant_branch', branchId);
+            } catch {
+              // ignore
+            }
+          }
+          if (portal === 'POS_SOFTWARE' && staffId) {
+            const stamp = new Date().toLocaleString('en-IN');
+            setStaff(prev =>
+              prev.map(s =>
+                s.id === staffId
+                  ? {
+                      ...s,
+                      lastLogin: stamp,
+                      loginLogs: [
+                        { id: `log_${Date.now()}`, action: 'LOGIN', timestamp: stamp, portal: 'Pharmacy Billing Software' },
+                        ...(s.loginLogs || []),
+                      ],
+                    }
+                  : s
+              )
+            );
+            setActivePosStaffId(staffId);
+            try {
+              sessionStorage.setItem('mednivo_pos_staff_id', staffId);
             } catch {
               // ignore
             }
@@ -751,7 +811,39 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
         {/* 0. PHARMACY PROFILE PAGE */}
         {showProfilePage ? (
           <div className="space-y-4">
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2">
+              {activePortal === 'POS_SOFTWARE' && activePosStaffId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const stamp = new Date().toLocaleString('en-IN');
+                    setStaff(prev =>
+                      prev.map(s =>
+                        s.id === activePosStaffId
+                          ? {
+                              ...s,
+                              loginLogs: [
+                                { id: `log_${Date.now()}`, action: 'LOGOUT', timestamp: stamp, portal: 'Pharmacy Billing Software' },
+                                ...(s.loginLogs || []),
+                              ],
+                            }
+                          : s
+                      )
+                    );
+                    setActivePosStaffId(null);
+                    setShowProfilePage(false);
+                    try {
+                      sessionStorage.removeItem('mednivo_pos_staff_id');
+                    } catch {
+                      // ignore
+                    }
+                    showToast('Logged out of Pharmacy Billing Software');
+                  }}
+                  className="px-4 py-2 rounded-2xl bg-rose-600 text-white text-xs font-extrabold cursor-pointer"
+                >
+                  Logout Staff Session
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setShowProfilePage(false)}

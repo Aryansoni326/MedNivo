@@ -305,12 +305,20 @@ export interface DeliveryOrderRecord {
   status: 'ASSIGNED' | 'DISPATCHED' | 'HANDOVER_DONE' | 'FAILED_RETURNED';
 }
 
+export interface StaffLoginLogEntry {
+  id: string;
+  action: 'LOGIN' | 'LOGOUT';
+  timestamp: string;
+  portal: string;
+}
+
 export interface StaffMemberRecord {
   id: string;
   employeeId?: string;
   name: string;
   mobile: string;
   email?: string;
+  billingPassword?: string;
   role: StaffRoleId;
   branchId?: string;
   branchName?: string;
@@ -320,6 +328,7 @@ export interface StaffMemberRecord {
   attendanceToday: 'PRESENT' | 'LEAVE' | 'OFF';
   lastLogin: string;
   salesHandledToday: number;
+  loginLogs?: StaffLoginLogEntry[];
 }
 
 export interface FinancialExpenseRecord {

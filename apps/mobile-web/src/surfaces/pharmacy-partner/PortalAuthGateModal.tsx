@@ -81,7 +81,7 @@ export interface NewPharmacyRegistrationPayload {
 interface PortalLoginScreenProps {
   portal: MedNivoPortalType;
   tenants?: RegisteredPharmacyTenant[];
-  onAuthenticated: (portal: MedNivoPortalType, branchId?: string) => void;
+  onAuthenticated: (portal: MedNivoPortalType, branchId?: string, staffId?: string) => void;
   onRegisterPharmacy?: (payload: NewPharmacyRegistrationPayload) => string;
   onBackToPos?: () => void;
 }
@@ -122,6 +122,40 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const u = username.trim().toLowerCase();
+
+    // Check Owner-created Staff Billing Software Credentials for POS_SOFTWARE
+    if (portal === 'POS_SOFTWARE') {
+      const targetBranch = tenants[0]?.branchId || localStorage.getItem('mednivo_active_tenant_branch') || 'no_approved_pharmacy';
+      try {
+        const raw = localStorage.getItem(`mednivo_staff_accounts_${targetBranch}`);
+        if (raw) {
+          const staffList = JSON.parse(raw) as Array<{
+            id: string;
+            email?: string;
+            billingPassword?: string;
+            isActive?: boolean;
+          }>;
+          const staffWithCreds = staffList.filter(s => s.email && s.billingPassword);
+          if (staffWithCreds.length > 0) {
+            const matched = staffWithCreds.find(
+              s =>
+                s.isActive !== false &&
+                s.email!.trim().toLowerCase() === u &&
+                s.billingPassword === password
+            );
+            if (matched) {
+              setError(null);
+              onAuthenticated(portal, targetBranch, matched.id);
+              return;
+            }
+            setError('Invalid employee email or password for Pharmacy Billing Software.');
+            return;
+          }
+        }
+      } catch {
+        // ignore parse errors
+      }
+    }
 
     // Check if logging in as a specific registered pharmacy tenant in Owner Admin
     if (portal === 'OWNER_ADMIN') {

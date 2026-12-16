@@ -89,6 +89,7 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
     name: '',
     mobile: '',
     email: '',
+    billingPassword: '',
     role: 'BILLING_STAFF' as StaffRoleId,
     branchId: branches[0]?.id || '',
     photoUrl: '',
@@ -184,8 +185,8 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
           <form
             onSubmit={e => {
               e.preventDefault();
-              if (!staffForm.name.trim() || !staffForm.employeeId.trim() || !staffForm.mobile.trim()) {
-                onShowToast('Please enter Employee ID, Staff Name, and Mobile Number.');
+              if (!staffForm.name.trim() || !staffForm.employeeId.trim() || !staffForm.mobile.trim() || !staffForm.email.trim() || staffForm.billingPassword.length < 6) {
+                onShowToast('Please enter Emp ID, Name, Mobile, Billing Email, and Password (min 6 chars).');
                 return;
               }
               const targetBranch =
@@ -195,7 +196,8 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
                 employeeId: staffForm.employeeId.trim(),
                 name: staffForm.name.trim(),
                 mobile: staffForm.mobile.trim(),
-                email: staffForm.email.trim() || undefined,
+                email: staffForm.email.trim().toLowerCase(),
+                billingPassword: staffForm.billingPassword,
                 role: staffForm.role,
                 branchId: targetBranch?.id,
                 branchName: targetBranch?.name,
@@ -203,14 +205,16 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
                 pharmacistRegNo: staffForm.regNo.trim() || undefined,
                 isActive: true,
                 attendanceToday: 'PRESENT',
-                lastLogin: 'Just added',
+                lastLogin: 'Never logged in yet',
                 salesHandledToday: 0,
+                loginLogs: [],
               });
               setStaffForm({
                 employeeId: '',
                 name: '',
                 mobile: '',
                 email: '',
+                billingPassword: '',
                 role: 'BILLING_STAFF',
                 branchId: branches[0]?.id || '',
                 photoUrl: '',
@@ -265,12 +269,25 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Email Address</label>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Billing Software Login Email *</label>
                 <input
                   type="email"
+                  required
                   placeholder="staff@pharmacy.com"
                   value={staffForm.email}
                   onChange={e => setStaffForm(p => ({ ...p, email: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Billing Software Password *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Min 6 characters"
+                  value={staffForm.billingPassword}
+                  onChange={e => setStaffForm(p => ({ ...p, billingPassword: e.target.value }))}
                   className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
                 />
               </div>
@@ -489,6 +506,61 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
                     >
                       {selectedStaffMember.isActive ? 'Deactivate' : 'Activate'}
                     </button>
+                  </div>
+                </div>
+
+                {/* Billing Credentials & Login / Logout Activity Logs */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs pt-1">
+                  <div className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 space-y-1">
+                    <div className="text-[10px] font-black uppercase text-purple-700">
+                      Pharmacy Billing Software Credential
+                    </div>
+                    <div className="text-slate-700">
+                      Login Email: <strong>{selectedStaffMember.email || 'Not configured'}</strong>
+                    </div>
+                    <div className="text-slate-600">
+                      Password:{' '}
+                      <span className="font-mono font-bold text-emerald-700">
+                        {selectedStaffMember.billingPassword ? 'Configured (Active)' : 'Not set'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      Last Login: {selectedStaffMember.lastLogin}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 space-y-2">
+                    <div className="text-[10px] font-black uppercase text-purple-700">
+                      Login &amp; Logout Activity Logs ({selectedStaffMember.loginLogs?.length || 0})
+                    </div>
+                    {!selectedStaffMember.loginLogs || selectedStaffMember.loginLogs.length === 0 ? (
+                      <div className="text-[11px] text-slate-500">
+                        No login or logout activity recorded yet.
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                        {selectedStaffMember.loginLogs.map(log => (
+                          <div
+                            key={log.id}
+                            className="px-2.5 py-1.5 rounded-xl bg-white border border-purple-100 flex items-center justify-between gap-2 text-[11px]"
+                          >
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                log.action === 'LOGIN'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-rose-100 text-rose-700'
+                              }`}
+                            >
+                              {log.action}
+                            </span>
+                            <span className="text-slate-600 truncate">{log.portal}</span>
+                            <span className="font-mono text-[10px] text-slate-500 shrink-0">
+                              {log.timestamp}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
