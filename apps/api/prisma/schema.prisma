@@ -547,3 +547,14 @@ model RegisteredPharmacy {
   @@index([state, district])
   @@map("registered_pharmacies")
 }
+
+model PharmacyDistributor {
+  id         String   @id @default(cuid())
+  pharmacyId String   @map("pharmacy_id")
+  name       String
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@unique([pharmacyId, name])
+  @@index([pharmacyId])
+  @@map("pharmacy_distributors")
+}

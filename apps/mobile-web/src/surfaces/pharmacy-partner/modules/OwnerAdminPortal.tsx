@@ -53,6 +53,7 @@ import { PharmacyProfileModule } from './PharmacyProfileModule';
 import { MultiProductListPage } from '../../../shared/screens/MultiProductListPage';
 
 interface OwnerAdminPortalProps {
+  pharmacyId?: string;
   profile: PharmacyProfileData;
   globalSearchQuery: string;
   medicines: PharmaMedicineItem[];
@@ -775,6 +776,8 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
       {(tab === 'purchases' || tab === 'suppliers' || tab === 'reports') && (
         <ProcurementSupplierFinanceModules
           activeView={tab}
+          pharmacyId={props.pharmacyId}
+          pharmacyProfile={profile}
           medicines={medicines}
           batches={batches}
           suppliers={suppliers}
@@ -798,6 +801,8 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
         <div className="space-y-5">
           <ProcurementSupplierFinanceModules
             activeView="finance"
+            pharmacyId={props.pharmacyId}
+            pharmacyProfile={profile}
             medicines={medicines}
             batches={batches}
             suppliers={suppliers}

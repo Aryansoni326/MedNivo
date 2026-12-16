@@ -1,4 +1,5 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import { mednivoApi } from '../../../api-client/mednivoApi';
 import {
   FileText,
   Truck,
@@ -22,6 +23,7 @@ import {
   PharmaCustomerRecord,
   PharmaMedicineItem,
   PharmaSupplierRecord,
+  PharmacyProfileData,
   PurchaseOrderRecord,
   SalesInvoiceRecord,
   SalesReturnRecord,
@@ -30,6 +32,8 @@ import {
 
 interface ProcurementSupplierFinanceModulesProps {
   activeView: 'purchases' | 'suppliers' | 'finance' | 'reports';
+  pharmacyId?: string;
+  pharmacyProfile?: PharmacyProfileData;
   medicines: PharmaMedicineItem[];
   batches: PharmaBatchItem[];
   suppliers: PharmaSupplierRecord[];
@@ -50,6 +54,8 @@ interface ProcurementSupplierFinanceModulesProps {
 
 export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFinanceModulesProps> = ({
   activeView,
+  pharmacyId,
+  pharmacyProfile,
   medicines,
   batches,
   suppliers,
@@ -92,6 +98,27 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
   >('THIS_MONTH');
   const [poSearchQuery, setPoSearchQuery] = useState('');
   const [poDropdownOpen, setPoDropdownOpen] = useState(false);
+  const [savedDistributors, setSavedDistributors] = useState<string[]>([]);
+  const [distDropdownOpen, setDistDropdownOpen] = useState(false);
+  const [selectedPoInvoice, setSelectedPoInvoice] = useState<PurchaseOrderRecord | null>(null);
+
+  useEffect(() => {
+    if (!pharmacyId || pharmacyId === 'no_approved_pharmacy') return;
+    let active = true;
+    mednivoApi
+      .listPharmacyDistributors(pharmacyId)
+      .then(res => {
+        if (active && Array.isArray(res?.distributors)) {
+          setSavedDistributors(res.distributors.map(d => d.name));
+        }
+      })
+      .catch(() => {
+        // ignore if offline
+      });
+    return () => {
+      active = false;
+    };
+  }, [pharmacyId]);
 
   // Supplier Form State
   const [supForm, setSupForm] = useState({
@@ -356,7 +383,7 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
               const sup = suppliers.find(s => s.id === poForm.supplierId);
               const distributorName =
                 poForm.customSupplierName.trim() || sup?.companyName || 'Direct Pharma Distributor';
-              onCreatePurchase({
+              const newPo: PurchaseOrderRecord = {
                 id: `po_${Date.now()}`,
                 poNumber: `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`,
                 invoiceNumber: poForm.invoiceNumber,
@@ -375,7 +402,15 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
                 expiryDate: poForm.expiryDate,
                 paymentStatus: 'PENDING',
                 status: poForm.status,
-              });
+              };
+              onCreatePurchase(newPo);
+              if (!savedDistributors.some(d => d.toLowerCase() === distributorName.toLowerCase())) {
+                setSavedDistributors(prev => [...prev, distributorName].sort());
+              }
+              if (pharmacyId && pharmacyId !== 'no_approved_pharmacy') {
+                void mednivoApi.savePharmacyDistributor(pharmacyId, distributorName).catch(() => {});
+              }
+              setSelectedPoInvoice(newPo);
               setPurchaseCardTab('ORDERS');
               onShowToast(`Purchase Order created for ${poForm.medicineName.trim()}`);
             }}
@@ -399,20 +434,45 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
                   ))}
                 </datalist>
               </div>
-              <div>
+              <div className="relative">
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">Medicine Distributor *</label>
                 <input
-                  placeholder="Distributor / Supplier Name"
-                  list="mednivo-po-suppliers"
-                  value={poForm.customSupplierName || suppliers.find(s => s.id === poForm.supplierId)?.companyName || ''}
-                  onChange={e => setPoForm(p => ({ ...p, customSupplierName: e.target.value }))}
+                  required
+                  placeholder="Type or select distributor..."
+                  value={poForm.customSupplierName}
+                  onFocus={() => setDistDropdownOpen(true)}
+                  onBlur={() => setTimeout(() => setDistDropdownOpen(false), 180)}
+                  onChange={e => {
+                    setPoForm(p => ({ ...p, customSupplierName: e.target.value }));
+                    setDistDropdownOpen(true);
+                  }}
                   className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"
                 />
-                <datalist id="mednivo-po-suppliers">
-                  {suppliers.map(s => (
-                    <option key={s.id} value={s.companyName} />
-                  ))}
-                </datalist>
+                {distDropdownOpen && (() => {
+                  const allDist = Array.from(
+                    new Set([...savedDistributors, ...suppliers.map(s => s.companyName)])
+                  );
+                  const distQ = poForm.customSupplierName.trim().toLowerCase();
+                  const matches = allDist.filter(d => !distQ || d.toLowerCase().includes(distQ));
+                  if (matches.length === 0) return null;
+                  return (
+                    <div className="absolute z-30 left-0 right-0 mt-1 bg-white border border-purple-200 rounded-xl shadow-lg max-h-40 overflow-y-auto">
+                      {matches.map(distName => (
+                        <button
+                          key={distName}
+                          type="button"
+                          onMouseDown={() => {
+                            setPoForm(p => ({ ...p, customSupplierName: distName }));
+                            setDistDropdownOpen(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs font-bold text-slate-800 hover:bg-purple-50 border-b border-purple-50 last:border-b-0 cursor-pointer"
+                        >
+                          {distName}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">Quantity *</label>
@@ -550,18 +610,23 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
             ) : (
               <div className="space-y-3">
                 {searchedPos.map(po => (
-                  <div key={po.id} className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div
+                    key={po.id}
+                    onClick={() => setSelectedPoInvoice(po)}
+                    className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 hover:border-purple-400 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+                  >
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs font-black text-purple-700">{po.poNumber}</span>
                         <span className="text-xs font-extrabold text-slate-900">{po.medicineName}</span>
                         <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">{po.status}</span>
+                        <span className="text-[10px] font-bold text-purple-600 underline">View Bill</span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         {po.supplierName} • Date {po.invoiceDate || po.date} • Inv {po.invoiceNumber} • Qty {po.quantity} (+{po.freeQuantity} free) • Batch {po.batchNumber} • Total ₹{po.totalAmount}
                       </p>
                     </div>
-                    <div className="flex items-center space-x-2 shrink-0">
+                    <div className="flex items-center space-x-2 shrink-0" onClick={e => e.stopPropagation()}>
                       {po.status !== 'RECEIVED' && po.status !== 'CANCELLED' && (
                         <button type="button" onClick={() => onReceivePurchase(po.id)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">
                           Confirm Goods Receipt
@@ -575,6 +640,115 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* Predefined Pharmacy Purchase Order Invoice View (NO MedNivo branding) */}
+            {selectedPoInvoice && (
+              <div className="mt-5 p-6 rounded-3xl bg-white border-2 border-slate-300 shadow-lg space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-4">
+                  <div className="flex items-start space-x-3.5">
+                    <div className="w-14 h-14 rounded-2xl bg-slate-900 text-white flex items-center justify-center text-xl font-black shrink-0">
+                      {(pharmacyProfile?.pharmacyName || 'PH').slice(0, 2).toUpperCase()}
+                    </div>
+                    <div className="space-y-0.5">
+                      <h3 className="text-lg font-black text-slate-900">
+                        {pharmacyProfile?.pharmacyName || 'Pharmacy Store'}
+                      </h3>
+                      <p className="text-xs text-slate-600 max-w-md">
+                        {pharmacyProfile?.gpsLocation || 'Store Address'}
+                      </p>
+                      <p className="text-xs text-slate-600">
+                        Phone: <strong>{pharmacyProfile?.ownerContact || '-'}</strong>
+                        {pharmacyProfile?.email ? ` • Email: ${pharmacyProfile.email}` : ''}
+                      </p>
+                      <p className="text-[11px] font-mono text-slate-500">
+                        GSTIN: <strong>{pharmacyProfile?.gstin || '-'}</strong> • DL:{' '}
+                        <strong>{pharmacyProfile?.drugLicenceForm20 || '-'}</strong>
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-left sm:text-right space-y-1">
+                    <div className="inline-block px-3 py-1 rounded-lg bg-slate-900 text-white text-xs font-black uppercase tracking-wider">
+                      Purchase Order
+                    </div>
+                    <div className="text-xs font-mono font-bold text-slate-800">
+                      PO No: {selectedPoInvoice.poNumber}
+                    </div>
+                    <div className="text-xs text-slate-600">
+                      Ref Invoice: <strong>{selectedPoInvoice.invoiceNumber}</strong>
+                    </div>
+                    <div className="text-xs text-slate-600">
+                      Date: <strong>{selectedPoInvoice.invoiceDate || selectedPoInvoice.date}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+                  <div className="text-[10px] font-bold uppercase text-slate-500">To Distributor / Supplier</div>
+                  <div className="text-sm font-black text-slate-900 mt-0.5">
+                    {selectedPoInvoice.supplierName}
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border border-slate-200">
+                    <thead className="bg-slate-100 text-[10px] uppercase text-slate-600">
+                      <tr>
+                        <th className="py-2.5 px-3 border-b">Medicine / Product</th>
+                        <th className="py-2.5 px-3 border-b">Batch</th>
+                        <th className="py-2.5 px-3 border-b">Expiry</th>
+                        <th className="py-2.5 px-3 border-b">Qty (+Free)</th>
+                        <th className="py-2.5 px-3 border-b">Rate</th>
+                        <th className="py-2.5 px-3 border-b">Disc / GST</th>
+                        <th className="py-2.5 px-3 border-b text-right">Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td className="py-3 px-3 font-bold text-slate-900">{selectedPoInvoice.medicineName}</td>
+                        <td className="py-3 px-3 font-mono">{selectedPoInvoice.batchNumber}</td>
+                        <td className="py-3 px-3">{selectedPoInvoice.expiryDate}</td>
+                        <td className="py-3 px-3 font-bold">
+                          {selectedPoInvoice.quantity} (+{selectedPoInvoice.freeQuantity})
+                        </td>
+                        <td className="py-3 px-3">₹{selectedPoInvoice.purchaseRate}</td>
+                        <td className="py-3 px-3">
+                          {selectedPoInvoice.discountPct}% / {selectedPoInvoice.gstPct}%
+                        </td>
+                        <td className="py-3 px-3 text-right font-black text-slate-900">
+                          ₹{selectedPoInvoice.totalAmount.toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-200 text-xs">
+                  <div>
+                    <div className="text-slate-500">Authorized Signatory</div>
+                    <div className="font-black text-slate-900 mt-0.5">
+                      {pharmacyProfile?.ownerName || 'Pharmacy Owner'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Print Purchase Order
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPoInvoice(null)}
+                      className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
           </div>

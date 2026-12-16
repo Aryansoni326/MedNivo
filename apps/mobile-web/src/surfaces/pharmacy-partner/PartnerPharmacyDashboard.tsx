@@ -294,7 +294,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
         purchasePrice: Math.round(m.mrp * 0.72),
         mrp: entry?.mrp ?? m.mrp,
         sellingPrice: entry?.sellingPrice ?? m.sellingPrice,
-        supplierName: INITIAL_SUPPLIERS[idx % INITIAL_SUPPLIERS.length].companyName,
+        supplierName: 'Direct Supplier',
         rack: entry?.rack || 'A-01',
         salesCount: 8 + (idx % 12),
         returnCount: 0,
@@ -305,8 +305,8 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
   const [categories, setCategories] = useState<PharmaCategoryItem[]>(() =>
     buildInitialCategories(medicines)
   );
-  const [suppliers, setSuppliers] = useState<PharmaSupplierRecord[]>(INITIAL_SUPPLIERS);
-  const [customers, setCustomers] = useState<PharmaCustomerRecord[]>(INITIAL_CUSTOMERS);
+  const [suppliers, setSuppliers] = useState<PharmaSupplierRecord[]>([]);
+  const [customers, setCustomers] = useState<PharmaCustomerRecord[]>([]);
   const syncedCustomers: PharmaCustomerRecord[] = useMemo(() => {
     const map = new Map<string, PharmaCustomerRecord>();
     // Auto-populate online customers from Mobile App & Website orders first
@@ -346,20 +346,20 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
     });
     return Array.from(map.values());
   }, [saasDb.customerOrders, activeTenant.branchId, customers]);
-  const [purchases, setPurchases] = useState<PurchaseOrderRecord[]>(INITIAL_PURCHASES);
+  const [purchases, setPurchases] = useState<PurchaseOrderRecord[]>([]);
   const invoices: SalesInvoiceRecord[] = useMemo(() => {
     const stored = saasDb.invoicesByBranch?.[activeTenant.branchId];
     return stored ?? [];
   }, [saasDb.invoicesByBranch, activeTenant.branchId]);
-  const [returns, setReturns] = useState<SalesReturnRecord[]>(INITIAL_RETURNS);
-  const [prescriptions, setPrescriptions] = useState<PharmaPrescriptionRecord[]>(INITIAL_PRESCRIPTIONS);
-  const [deliveries, setDeliveries] = useState<DeliveryOrderRecord[]>(INITIAL_DELIVERIES);
-  const [staff, setStaff] = useState<StaffMemberRecord[]>(INITIAL_STAFF);
-  const [expenses, setExpenses] = useState<FinancialExpenseRecord[]>(INITIAL_EXPENSES);
-  const [notifications, setNotifications] = useState<PharmaNotificationItem[]>(INITIAL_NOTIFICATIONS);
-  const [, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
+  const [returns, setReturns] = useState<SalesReturnRecord[]>([]);
+  const [prescriptions, setPrescriptions] = useState<PharmaPrescriptionRecord[]>([]);
+  const [deliveries, setDeliveries] = useState<DeliveryOrderRecord[]>([]);
+  const [staff, setStaff] = useState<StaffMemberRecord[]>([]);
+  const [expenses, setExpenses] = useState<FinancialExpenseRecord[]>([]);
+  const [notifications, setNotifications] = useState<PharmaNotificationItem[]>([]);
+  const [, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
-  const [activities, setActivities] = useState<RecentActivityItem[]>(INITIAL_ACTIVITIES);
+  const [activities, setActivities] = useState<RecentActivityItem[]>([]);
   const [settings, setSettings] = useState<PharmaSettingsState>({
     ...INITIAL_SETTINGS,
     language: currentLang,
@@ -839,6 +839,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
         ) : activePortal === 'OWNER_ADMIN' ? (
           /* 2. OWNER ADMIN (/OwnerAdmin) - COMPLETE ALL-IN-ONE PHARMACY MANAGEMENT */
           <OwnerAdminPortal
+            pharmacyId={activeTenant.branchId}
             profile={profile}
             globalSearchQuery={searchQuery}
             medicines={medicines}

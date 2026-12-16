@@ -527,6 +527,22 @@ class MedNivoApiClient {
       body: JSON.stringify(payload),
     });
   }
+
+  async listPharmacyDistributors(pharmacyId: string): Promise<{
+    distributors: Array<{ id: string; pharmacyId: string; name: string; createdAt: string }>;
+  }> {
+    return this.request(`/pharmacies/${encodeURIComponent(pharmacyId)}/distributors`);
+  }
+
+  async savePharmacyDistributor(
+    pharmacyId: string,
+    name: string
+  ): Promise<{ distributor: { id: string; pharmacyId: string; name: string } }> {
+    return this.request(`/pharmacies/${encodeURIComponent(pharmacyId)}/distributors`, {
+      method: 'POST',
+      body: JSON.stringify({ name }),
+    });
+  }
 }
 
 export interface ValidationChecklistItem {

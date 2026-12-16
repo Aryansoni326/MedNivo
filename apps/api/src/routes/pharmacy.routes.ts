@@ -1182,6 +1182,37 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       ownerEmail: staff.user.email,
     });
   });
+
+  app.get('/pharmacies/:pharmacyId/distributors', async (request, reply) => {
+    const { pharmacyId } = request.params as { pharmacyId: string };
+    const distributors = await prisma.pharmacyDistributor.findMany({
+      where: { pharmacyId },
+      orderBy: { name: 'asc' },
+    });
+    return reply.status(200).send({ distributors });
+  });
+
+  app.post('/pharmacies/:pharmacyId/distributors', async (request, reply) => {
+    const { pharmacyId } = request.params as { pharmacyId: string };
+    const schema = z.object({
+      name: z.string().trim().min(2).max(180),
+    });
+    const body = schema.parse(request.body);
+    const distributor = await prisma.pharmacyDistributor.upsert({
+      where: {
+        pharmacyId_name: {
+          pharmacyId,
+          name: body.name,
+        },
+      },
+      create: {
+        pharmacyId,
+        name: body.name,
+      },
+      update: {},
+    });
+    return reply.status(201).send({ distributor });
+  });
 }
 
 function cityCoordinatesFor(city: string): { lat: number; lng: number } {
