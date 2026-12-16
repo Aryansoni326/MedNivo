@@ -793,7 +793,18 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
     if (!reg) {
       return reply.status(404).send({ error: 'NOT_FOUND', message: 'No pharmacy registration found' });
     }
-    return reply.status(200).send({ registration: reg });
+    const ownerStaff = reg.pharmacyId
+      ? await prisma.pharmacyStaff.findFirst({
+          where: { pharmacyId: reg.pharmacyId, staffRole: 'owner', isActive: true },
+          select: { id: true },
+        })
+      : null;
+    return reply.status(200).send({
+      registration: {
+        ...reg,
+        ownerConfigured: Boolean(ownerStaff),
+      },
+    });
   });
 
   app.post('/pharmacies/registrations/:id/resubmit-document', async (request, reply) => {
@@ -1120,6 +1131,55 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
       ownerName: body.ownerName,
       ownerEmail: emailNormalized,
       employeeCount: body.employeeCount,
+    });
+  });
+
+  app.post('/pharmacies/registrations/:id/verify-owner-login', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const schema = z.object({
+      email: z.string().trim().email(),
+      password: z.string().min(1).max(100),
+    });
+    const body = schema.parse(request.body);
+    const existing = await prisma.registeredPharmacy.findUnique({ where: { id } });
+    if (!existing || existing.status !== 'APPROVED' || !existing.pharmacyId) {
+      return reply.status(400).send({
+        error: 'NOT_APPROVED',
+        message: 'Pharmacy is not approved yet.',
+      });
+    }
+
+    const emailNormalized = body.email.toLowerCase();
+    const staff = await prisma.pharmacyStaff.findFirst({
+      where: {
+        pharmacyId: existing.pharmacyId,
+        staffRole: 'owner',
+        isActive: true,
+        user: { email: emailNormalized },
+      },
+      include: { user: true },
+    });
+
+    if (!staff?.user?.passwordHash) {
+      return reply.status(401).send({
+        error: 'INVALID_CREDENTIALS',
+        message: 'Invalid Owner Admin email or password.',
+      });
+    }
+
+    const valid = await bcrypt.compare(body.password, staff.user.passwordHash);
+    if (!valid) {
+      return reply.status(401).send({
+        error: 'INVALID_CREDENTIALS',
+        message: 'Invalid Owner Admin email or password.',
+      });
+    }
+
+    return reply.status(200).send({
+      verified: true,
+      pharmacyId: existing.pharmacyId,
+      ownerName: staff.user.fullName,
+      ownerEmail: staff.user.email,
     });
   });
 }

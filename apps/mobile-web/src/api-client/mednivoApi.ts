@@ -512,6 +512,21 @@ class MedNivoApiClient {
       body: JSON.stringify(payload),
     });
   }
+
+  async verifyPharmacyOwnerLogin(
+    id: string,
+    payload: { email: string; password: string }
+  ): Promise<{
+    verified: boolean;
+    pharmacyId: string;
+    ownerName: string;
+    ownerEmail: string;
+  }> {
+    return this.request(`/pharmacies/registrations/${encodeURIComponent(id)}/verify-owner-login`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
 }
 
 export interface ValidationChecklistItem {
@@ -551,6 +566,7 @@ export interface RegisteredPharmacyRecord {
   reviewedByStaffName: string | null;
   approvedAt: string | null;
   pharmacyId: string | null;
+  ownerConfigured?: boolean;
   createdAt: string;
   ordersCount?: number;
   deliveriesCount?: number;

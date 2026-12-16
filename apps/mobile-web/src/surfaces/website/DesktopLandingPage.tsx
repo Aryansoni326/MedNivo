@@ -133,6 +133,74 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
     ownerEmail: '',
     ownerPassword: '',
   });
+  const [ownerLoginOpen, setOwnerLoginOpen] = useState(false);
+  const [ownerLoginBusy, setOwnerLoginBusy] = useState(false);
+  const [ownerLoginError, setOwnerLoginError] = useState('');
+  const [ownerLoginForm, setOwnerLoginForm] = useState({
+    email: '',
+    password: '',
+  });
+
+  const isOwnerConfigured = (() => {
+    if (!savedRegistration || savedRegistration.status !== 'APPROVED') return false;
+    if (savedRegistration.ownerConfigured) return true;
+    try {
+      return localStorage.getItem(`mednivo_owner_configured_${savedRegistration.id}`) === '1';
+    } catch {
+      return false;
+    }
+  })();
+
+  const openOwnerLoginStep = () => {
+    if (!savedRegistration) {
+      onOpenPartnerPortal();
+      return;
+    }
+    setOwnerLoginError('');
+    setOwnerLoginForm({
+      email: savedRegistration.email || '',
+      password: '',
+    });
+    setOwnerSetupOpen(false);
+    setOwnerLoginOpen(true);
+    if (!registerModalOpen) {
+      setRegisterModalOpen(true);
+    }
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleOwnerLoginSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!savedRegistration) return;
+    setOwnerLoginError('');
+    if (!ownerLoginForm.email.trim() || !ownerLoginForm.password) {
+      setOwnerLoginError('Please enter your Owner Admin email and password.');
+      return;
+    }
+    setOwnerLoginBusy(true);
+    try {
+      const res = await mednivoApi.verifyPharmacyOwnerLogin(savedRegistration.id, {
+        email: ownerLoginForm.email.trim(),
+        password: ownerLoginForm.password,
+      });
+      try {
+        localStorage.setItem('mednivo_active_tenant_branch', res.pharmacyId);
+        sessionStorage.setItem('mednivo_auto_unlock_owner', '1');
+      } catch {
+        // ignore
+      }
+      if (typeof window !== 'undefined') {
+        window.history.pushState({}, '', '/OwnerAdmin');
+      }
+      onOpenPartnerPortal();
+    } catch (err: any) {
+      setOwnerLoginError(err?.message || 'Invalid Owner Admin email or password.');
+    } finally {
+      setOwnerLoginBusy(false);
+    }
+  };
 
   const openOwnerSetupStep = () => {
     if (!savedRegistration) {
@@ -182,6 +250,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
         localStorage.setItem(`mednivo_tenant_email_${res.pharmacyId}`, res.ownerEmail);
         localStorage.setItem(`mednivo_tenant_pwd_${res.pharmacyId}`, ownerSetupForm.ownerPassword);
         localStorage.setItem(`mednivo_tenant_employees_${res.pharmacyId}`, String(res.employeeCount));
+        localStorage.setItem(`mednivo_owner_configured_${savedRegistration.id}`, '1');
         localStorage.setItem('mednivo_active_tenant_branch', res.pharmacyId);
         sessionStorage.setItem('mednivo_auto_unlock_owner', '1');
       } catch {
@@ -232,6 +301,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
 
   const navigateToPharmacyWebsite = () => {
     setRegisterModalOpen(false);
+    setOwnerSetupOpen(false);
+    setOwnerLoginOpen(false);
     setRegisterError('');
     setRegisterSuccess(null);
     setAudience('pharmacy');
@@ -925,18 +996,22 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
               onClick={
                 audience === 'patient'
                   ? onGetYourMedicine
-                  : savedRegistration?.status === 'APPROVED'
-                    ? openOwnerSetupStep
-                    : openRegisterPharmacyPage
+                  : isOwnerConfigured
+                    ? openOwnerLoginStep
+                    : savedRegistration?.status === 'APPROVED'
+                      ? openOwnerSetupStep
+                      : openRegisterPharmacyPage
               }
               className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
             >
               <span>
                 {audience === 'patient'
                   ? 'Get Your Medicine'
-                  : savedRegistration?.status === 'APPROVED'
-                    ? 'Login with Pharmacy'
-                    : 'Register Pharmacy'}
+                  : isOwnerConfigured
+                    ? 'Your Owner Admin'
+                    : savedRegistration?.status === 'APPROVED'
+                      ? 'Login with Pharmacy'
+                      : 'Register Pharmacy'}
               </span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -978,7 +1053,80 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
 
               <div className="p-6 sm:p-8">
                 {savedRegistration?.status === 'APPROVED' ? (
-                  ownerSetupOpen ? (
+                  ownerLoginOpen ? (
+                    <form onSubmit={handleOwnerLoginSubmit} className="space-y-5">
+                      <div className="space-y-1">
+                        <span className="inline-flex items-center px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
+                          OWNER ADMIN LOGIN • {savedRegistration.id}
+                        </span>
+                        <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                          Sign In to Your Owner Admin
+                        </h2>
+                        <p className="text-xs sm:text-sm text-slate-600">
+                          Enter your Owner Admin email and password for{' '}
+                          <strong className="text-slate-900">{savedRegistration.pharmacyName}</strong>.
+                        </p>
+                      </div>
+
+                      {ownerLoginError && (
+                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-semibold">
+                          {ownerLoginError}
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Owner Admin Email <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="email"
+                            required
+                            placeholder="owner@pharmacy.com"
+                            value={ownerLoginForm.email}
+                            onChange={(e) =>
+                              setOwnerLoginForm((p) => ({ ...p, email: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                            Owner Admin Password <span className="text-rose-500">*</span>
+                          </label>
+                          <input
+                            type="password"
+                            required
+                            placeholder="Enter your Owner Admin password"
+                            value={ownerLoginForm.password}
+                            onChange={(e) =>
+                              setOwnerLoginForm((p) => ({ ...p, password: e.target.value }))
+                            }
+                            className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={navigateToPharmacyWebsite}
+                          className="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-purple-300 text-slate-700 text-sm font-bold transition cursor-pointer"
+                        >
+                          Back to Pharmacy Website
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={ownerLoginBusy}
+                          className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-extrabold flex items-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
+                        >
+                          <span>{ownerLoginBusy ? 'Verifying...' : 'Open Owner Admin'}</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </form>
+                  ) : ownerSetupOpen ? (
                     <form onSubmit={handleOwnerSetupSubmit} className="space-y-5">
                       <div className="space-y-1">
                         <span className="inline-flex items-center px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
@@ -1670,11 +1818,21 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <div className="flex flex-nowrap sm:flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3.5 pt-0.5 sm:pt-1">
               <button
                 type="button"
-                onClick={audience === 'patient' ? onGetYourMedicine : onOpenPartnerPortal}
+                onClick={
+                  audience === 'patient'
+                    ? onGetYourMedicine
+                    : isOwnerConfigured
+                      ? openOwnerLoginStep
+                      : onOpenPartnerPortal
+                }
                 className="px-3.5 py-2 sm:px-6 sm:py-3 rounded-xl sm:rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-black text-[12px] sm:text-sm flex items-center space-x-1.5 sm:space-x-2 shadow-lg shadow-purple-600/25 transition active:scale-98 cursor-pointer whitespace-nowrap"
               >
                 <span>
-                  {audience === 'patient' ? 'Get Your Medicine' : 'Open Partner Pharmacy Desk'}
+                  {audience === 'patient'
+                    ? 'Get Your Medicine'
+                    : isOwnerConfigured
+                      ? 'Your Owner Admin'
+                      : 'Open Partner Pharmacy Desk'}
                 </span>
                 <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
