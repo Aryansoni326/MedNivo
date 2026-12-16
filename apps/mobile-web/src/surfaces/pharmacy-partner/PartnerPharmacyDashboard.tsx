@@ -208,26 +208,41 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
   );
 
   // Scoped strictly to THIS pharmacy tenant's own branches (true SaaS tenant isolation!)
-  const myBranches: PharmacyBranchRecord[] = useMemo(
-    () =>
-      saasDb.tenants
-        .filter(t => t.pharmacyId === activeTenant.pharmacyId)
-        .map((t, i) => ({
+  const myBranches: PharmacyBranchRecord[] = useMemo(() => {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const monthStr = todayStr.slice(0, 7);
+    return saasDb.tenants
+      .filter(t => t.pharmacyId === activeTenant.pharmacyId)
+      .map(t => {
+        const branchInvoices = (saasDb.invoicesByBranch?.[t.branchId] || []).filter(
+          inv => inv.status !== 'CANCELLED'
+        );
+        const todaySales = branchInvoices
+          .filter(inv => !inv.date || inv.date.startsWith(todayStr))
+          .reduce((s, inv) => s + inv.grandTotal, 0);
+        const monthlySales = branchInvoices
+          .filter(inv => !inv.date || inv.date.startsWith(monthStr))
+          .reduce((s, inv) => s + inv.grandTotal, 0);
+        return {
           id: t.branchId,
+          type: 'BRANCH',
           name: t.pharmacyName,
           address: `${t.addressLine1}, ${t.locality}, ${t.city} - ${t.pincode}`,
+          district: t.locality || t.city,
+          state: 'Gujarat',
+          pincode: t.pincode,
           gps: `${t.latitude.toFixed(4)}, ${t.longitude.toFixed(4)}`,
           phone: t.phone,
           manager: t.registeredPharmacistName,
-          staffCount: 4 + (i % 4),
+          staffCount: 0,
           stockCount: Object.values(saasDb.branchStocks[t.branchId] || {}).filter(s => s.quantity > 0).length,
-          todaySales: 18500 - (i % 5) * 2100,
-          monthlySales: 485000 - (i % 5) * 45000,
+          todaySales: Math.round(todaySales),
+          monthlySales: Math.round(monthlySales),
           medRouteEnabled: t.isActive,
           isActive: t.isActive,
-        })),
-    [saasDb.tenants, saasDb.branchStocks, activeTenant.pharmacyId]
-  );
+        };
+      });
+  }, [saasDb.tenants, saasDb.branchStocks, saasDb.invoicesByBranch, activeTenant.pharmacyId]);
 
   // Super Admin / Super Staff Admin directory of all registered pharmacies
   const managedPharmacies: ManagedPharmacyDirectoryItem[] = useMemo(
@@ -1098,8 +1113,32 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
               setStaff(prev => prev.map(s => (s.id === id ? { ...s, isActive: !s.isActive } : s)));
             }}
             onAddBranch={b => {
-              const newBranchId = `branch_${saasDb.tenants.length + 1}`;
-              const bCoords = resolveCoordinatesFromLocation(b.address, activeTenant.city);
+              const exists = saasDb.tenants.some(t => t.branchId === b.id);
+              const bCoords = resolveCoordinatesFromLocation(b.address, b.district || activeTenant.city);
+              if (exists) {
+                updateSaas(prev => ({
+                  ...prev,
+                  tenants: prev.tenants.map(t =>
+                    t.branchId === b.id
+                      ? {
+                          ...t,
+                          pharmacyName: b.name,
+                          addressLine1: b.address,
+                          locality: b.district || t.locality,
+                          city: b.district || t.city,
+                          pincode: b.pincode || t.pincode,
+                          phone: b.phone,
+                          registeredPharmacistName: b.manager,
+                          latitude: bCoords.lat,
+                          longitude: bCoords.lng,
+                        }
+                      : t
+                  ),
+                }));
+                showToast(`Updated branch "${b.name}"`);
+                return;
+              }
+              const newBranchId = `branch_${saasDb.tenants.length + 1}_${Date.now().toString().slice(-4)}`;
               updateSaas(prev => ({
                 ...prev,
                 tenants: [
@@ -1109,9 +1148,9 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
                     pharmacyName: b.name,
                     legalName: activeTenant.legalName,
                     addressLine1: b.address,
-                    locality: b.address.split(',')[0] || activeTenant.city,
-                    city: activeTenant.city,
-                    pincode: activeTenant.pincode,
+                    locality: b.district || b.address.split(',')[0] || activeTenant.city,
+                    city: b.district || activeTenant.city,
+                    pincode: b.pincode || activeTenant.pincode,
                     latitude: bCoords.lat,
                     longitude: bCoords.lng,
                     phone: b.phone,

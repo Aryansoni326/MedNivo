@@ -18,14 +18,21 @@ import {
   X,
   Phone,
   Mail,
+  MapPin,
+  ChevronRight,
+  ArrowLeft,
+  Edit3,
+  Receipt,
 } from 'lucide-react';
 import { SupportedLanguage } from '@mednivo/types';
 import {
   AuditLogEntry,
+  FranchiseRequestItem,
   PharmaModuleId,
   PharmaNotificationItem,
   PharmaSettingsState,
   PharmacyBranchRecord,
+  SalesInvoiceRecord,
   StaffMemberRecord,
   StaffRoleId,
   SupportTicketItem,
@@ -47,6 +54,7 @@ interface EnterpriseAdminModulesProps {
     | 'access-matrix';
   staff: StaffMemberRecord[];
   branches: PharmacyBranchRecord[];
+  invoices?: SalesInvoiceRecord[];
   notifications: PharmaNotificationItem[];
   settings: PharmaSettingsState;
   auditLogs: AuditLogEntry[];
@@ -68,6 +76,7 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
   activeView,
   staff,
   branches,
+  invoices = [],
   notifications,
   settings,
   auditLogs,
@@ -98,7 +107,25 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
   const [staffCardTab, setStaffCardTab] = useState<'ALL' | 'ADD'>('ALL');
   const [staffBranchFilter, setStaffBranchFilter] = useState<string>('ALL');
   const [selectedStaffMember, setSelectedStaffMember] = useState<StaffMemberRecord | null>(null);
-  const [branchForm, setBranchForm] = useState({ name: '', address: '', gps: '23.0300, 72.5600', manager: '', phone: '' });
+  const [branchForm, setBranchForm] = useState({
+    id: '',
+    type: 'BRANCH' as 'BRANCH' | 'FRANCHISE',
+    name: '',
+    address: '',
+    district: '',
+    state: '',
+    pincode: '',
+    gps: '23.0300, 72.5600',
+    manager: '',
+    phone: '',
+    email: '',
+  });
+  const [branchCardTab, setBranchCardTab] = useState<'ALL' | 'ADD' | 'REQUESTS'>('ALL');
+  const [branchSelectedState, setBranchSelectedState] = useState<string | null>(null);
+  const [branchSelectedDistrict, setBranchSelectedDistrict] = useState<string | null>(null);
+  const [selectedBranchDetail, setSelectedBranchDetail] = useState<PharmacyBranchRecord | null>(null);
+  const [branchSalesPeriod, setBranchSalesPeriod] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'YEAR'>('TODAY');
+  const [franchiseRequests] = useState<FranchiseRequestItem[]>([]);
   const [localSettings, setLocalSettings] = useState<PharmaSettingsState>(settings);
   const [ticketForm, setTicketForm] = useState({ subject: '', priority: 'MEDIUM' as SupportTicketItem['priority'] });
   const [selectedPlan, setSelectedPlan] = useState<'FREE_TRIAL' | 'STARTER' | 'GROWTH' | 'PRO'>('GROWTH');
@@ -572,74 +599,662 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
   }
 
   if (activeView === 'branches') {
+    const branchStateGroups = Array.from(
+      branches.reduce((map, br) => {
+        const st = (br.state || 'Gujarat').trim();
+        const arr = map.get(st) || [];
+        arr.push(br);
+        map.set(st, arr);
+        return map;
+      }, new Map<string, PharmacyBranchRecord[]>())
+    );
+
+    const branchDistrictGroups = branchSelectedState
+      ? Array.from(
+          branches
+            .filter(b => (b.state || 'Gujarat').trim() === branchSelectedState)
+            .reduce((map, br) => {
+              const dist = (br.district || 'Ahmedabad').trim();
+              const arr = map.get(dist) || [];
+              arr.push(br);
+              map.set(dist, arr);
+              return map;
+            }, new Map<string, PharmacyBranchRecord[]>())
+        )
+      : [];
+
+    const visibleDistrictBranches =
+      branchSelectedState && branchSelectedDistrict
+        ? branches.filter(
+            b =>
+              (b.state || 'Gujarat').trim() === branchSelectedState &&
+              (b.district || 'Ahmedabad').trim() === branchSelectedDistrict
+          )
+        : [];
+
+    // Compute selected branch staff, sales, and activity logs
+    const activeBranchObj = selectedBranchDetail
+      ? branches.find(b => b.id === selectedBranchDetail.id) || selectedBranchDetail
+      : null;
+
+    const branchStaffList = activeBranchObj
+      ? staff.filter(s => !s.branchId || s.branchId === activeBranchObj.id)
+      : [];
+
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+    const monthStr = todayStr.slice(0, 7);
+    const yearStr = todayStr.slice(0, 4);
+    const weekAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+
+    const validInvoices = invoices.filter(i => i.status !== 'CANCELLED');
+    const branchFilteredSales = validInvoices
+      .filter(inv => {
+        const d = inv.date || todayStr;
+        if (branchSalesPeriod === 'TODAY') return d.startsWith(todayStr);
+        if (branchSalesPeriod === 'WEEK') {
+          const t = new Date(d).getTime();
+          return Number.isFinite(t) ? t >= weekAgoMs : true;
+        }
+        if (branchSalesPeriod === 'MONTH') return d.startsWith(monthStr);
+        return d.startsWith(yearStr);
+      })
+      .reduce((s, i) => s + i.grandTotal, 0);
+
+    const branchActivityLogs = [
+      ...branchStaffList.flatMap(s =>
+        (s.loginLogs || []).map(l => ({
+          id: l.id,
+          actor: s.name,
+          action: l.action,
+          detail: l.portal,
+          timestamp: l.timestamp,
+        }))
+      ),
+      ...validInvoices.map(inv => ({
+        id: `bill_${inv.id}`,
+        actor: inv.customerName || 'Counter Staff',
+        action: 'BILL_GENERATED' as const,
+        detail: `${inv.invoiceNumber} • ₹${inv.grandTotal} (${inv.paymentMode})`,
+        timestamp: `${inv.date} ${inv.time || ''}`.trim(),
+      })),
+    ];
+
     return (
       <div className="space-y-5">
         <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
           <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
             <Building2 className="w-5 h-5 text-purple-600" />
-            <span>Multi-Branch Consolidated Network &amp; Stock Transfer</span>
+            <span>Branches &amp; Franchise Network</span>
           </h1>
-          <p className="text-xs text-slate-500">Add/edit branches, GPS coordinates, branch-wise sales/stock, MedRoute availability &amp; inter-branch stock transfers</p>
+          <p className="text-xs text-slate-500">
+            Add or edit branches &amp; franchises, review incoming franchise requests, and inspect state/district branch sales &amp; staff logs
+          </p>
         </div>
 
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            if (!branchForm.name.trim()) return;
-            onAddBranch({
-              id: `br_${Date.now()}`,
-              name: branchForm.name.trim(),
-              address: branchForm.address || 'Ahmedabad, Gujarat',
-              gps: branchForm.gps,
-              phone: branchForm.phone || '+91 98250 00000',
-              manager: branchForm.manager || 'Branch Manager',
-              staffCount: 3,
-              stockCount: 150,
-              todaySales: 0,
-              monthlySales: 0,
-              medRouteEnabled: true,
-              isActive: true,
-            });
-            setBranchForm({ name: '', address: '', gps: '23.0300, 72.5600', manager: '', phone: '' });
-          }}
-          className="p-4 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-5 gap-2.5 shadow-2xs"
-        >
-          <input required placeholder="Branch Name" value={branchForm.name} onChange={e => setBranchForm(p => ({ ...p, name: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <input placeholder="Address" value={branchForm.address} onChange={e => setBranchForm(p => ({ ...p, address: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <input placeholder="GPS Lat, Lng" value={branchForm.gps} onChange={e => setBranchForm(p => ({ ...p, gps: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
-          <input placeholder="Branch Manager" value={branchForm.manager} onChange={e => setBranchForm(p => ({ ...p, manager: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <button type="submit" className="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">+ Add Branch</button>
-        </form>
+        {/* 3 Main Cards (1x3 Grid): Add Franchise/Branch, Franchise Requests, All Branches */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              setBranchForm({
+                id: '',
+                type: 'BRANCH',
+                name: '',
+                address: '',
+                district: '',
+                state: '',
+                pincode: '',
+                gps: '23.0300, 72.5600',
+                manager: '',
+                phone: '',
+                email: '',
+              });
+              setBranchCardTab('ADD');
+              setSelectedBranchDetail(null);
+            }}
+            className={`text-left p-5 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              branchCardTab === 'ADD'
+                ? 'bg-purple-600 border-purple-600 text-white shadow-md'
+                : 'bg-white border-purple-200 hover:border-purple-400 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`w-11 h-11 rounded-2xl flex items-center justify-center ${branchCardTab === 'ADD' ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-700'}`}>
+                <Plus className="w-5 h-5" />
+              </span>
+              <span className={`text-xs font-extrabold ${branchCardTab === 'ADD' ? 'text-purple-100' : 'text-purple-600'}`}>
+                New Store
+              </span>
+            </div>
+            <div className="text-base font-black">Add Franchise / Branch</div>
+            <div className={`text-xs ${branchCardTab === 'ADD' ? 'text-purple-100' : 'text-slate-500'}`}>
+              Create or edit branch &amp; franchise details
+            </div>
+          </button>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {branches.map(b => (
-            <div key={b.id} className="p-5 rounded-3xl bg-white border border-purple-100 space-y-3 shadow-2xs">
-              <div className="flex items-start justify-between">
-                <div>
-                  <h3 className="text-sm font-black text-slate-900">{b.name}</h3>
-                  <p className="text-[11px] text-slate-500">{b.address} • GPS {b.gps}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onToggleBranchMedRoute(b.id)}
-                  className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold cursor-pointer ${
-                    b.medRouteEnabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
-                  }`}
+          <button
+            type="button"
+            onClick={() => {
+              setBranchCardTab('REQUESTS');
+              setSelectedBranchDetail(null);
+            }}
+            className={`text-left p-5 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              branchCardTab === 'REQUESTS'
+                ? 'bg-amber-500 border-amber-500 text-white shadow-md'
+                : 'bg-white border-purple-100 hover:border-amber-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`w-11 h-11 rounded-2xl flex items-center justify-center ${branchCardTab === 'REQUESTS' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'}`}>
+                <Users className="w-5 h-5" />
+              </span>
+              <span className="text-2xl font-black">{franchiseRequests.length}</span>
+            </div>
+            <div className="text-base font-black">Franchise Requests</div>
+            <div className={`text-xs ${branchCardTab === 'REQUESTS' ? 'text-amber-50' : 'text-slate-500'}`}>
+              Analyze inquiries &amp; direct contact applicants
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setBranchCardTab('ALL');
+              setBranchSelectedState(null);
+              setBranchSelectedDistrict(null);
+              setSelectedBranchDetail(null);
+            }}
+            className={`text-left p-5 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              branchCardTab === 'ALL'
+                ? 'bg-purple-600 border-purple-600 text-white shadow-md'
+                : 'bg-white border-purple-100 hover:border-purple-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className={`w-11 h-11 rounded-2xl flex items-center justify-center ${branchCardTab === 'ALL' ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-700'}`}>
+                <Building2 className="w-5 h-5" />
+              </span>
+              <span className="text-2xl font-black">{branches.length}</span>
+            </div>
+            <div className="text-base font-black">All Branches</div>
+            <div className={`text-xs ${branchCardTab === 'ALL' ? 'text-purple-100' : 'text-slate-500'}`}>
+              State → District → Branch sales &amp; logs
+            </div>
+          </button>
+        </div>
+
+        {/* PANEL 1: ADD / EDIT FRANCHISE OR BRANCH FORM */}
+        {branchCardTab === 'ADD' && (
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              if (!branchForm.name.trim() || !branchForm.manager.trim() || !branchForm.phone.trim() || !branchForm.address.trim()) {
+                onShowToast('Please fill Franchise/Branch Name, Owner/Manager, Mobile, and Location.');
+                return;
+              }
+              onAddBranch({
+                id: branchForm.id || `br_${Date.now()}`,
+                type: branchForm.type,
+                name: branchForm.name.trim(),
+                address: branchForm.address.trim(),
+                district: branchForm.district.trim() || 'Ahmedabad',
+                state: branchForm.state.trim() || 'Gujarat',
+                pincode: branchForm.pincode.trim() || '380009',
+                gps: branchForm.gps,
+                phone: branchForm.phone.trim(),
+                email: branchForm.email.trim() || undefined,
+                manager: branchForm.manager.trim(),
+                staffCount: 0,
+                stockCount: 0,
+                todaySales: 0,
+                monthlySales: 0,
+                medRouteEnabled: true,
+                isActive: true,
+              });
+              setBranchCardTab('ALL');
+            }}
+            className="p-5 rounded-3xl bg-white border border-purple-200 space-y-4 shadow-2xs"
+          >
+            <h2 className="text-sm font-black text-slate-900">
+              {branchForm.id ? `Edit ${branchForm.name}` : 'Add New Franchise or Branch'}
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Type *</label>
+                <select
+                  value={branchForm.type}
+                  onChange={e => setBranchForm(p => ({ ...p, type: e.target.value as 'BRANCH' | 'FRANCHISE' }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
                 >
-                  {b.medRouteEnabled ? 'MedRoute Active' : 'MedRoute Paused'}
-                </button>
+                  <option value="BRANCH">Company Branch</option>
+                  <option value="FRANCHISE">Franchise Partner</option>
+                </select>
               </div>
-              <div className="grid grid-cols-3 gap-2 text-center text-xs bg-[#FAF8FF] p-2.5 rounded-2xl">
-                <div><span className="text-[10px] text-slate-400 block">Today Sales</span><strong>₹{b.todaySales.toLocaleString('en-IN')}</strong></div>
-                <div><span className="text-[10px] text-slate-400 block">Stock SKUs</span><strong>{b.stockCount}</strong></div>
-                <div><span className="text-[10px] text-slate-400 block">Staff</span><strong>{b.staffCount}</strong></div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Franchise / Branch Name *</label>
+                <input
+                  required
+                  placeholder="e.g. Mahajan Pharma - Satellite"
+                  value={branchForm.name}
+                  onChange={e => setBranchForm(p => ({ ...p, name: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
               </div>
-              <button type="button" onClick={() => onShowToast(`Inter-branch stock transfer initiated from ${b.name}`)} className="w-full py-2 rounded-xl bg-purple-50 text-purple-700 text-xs font-extrabold cursor-pointer">
-                Initiate Branch Stock Transfer
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Owner / Partner / Manager *</label>
+                <input
+                  required
+                  placeholder="Full Name"
+                  value={branchForm.manager}
+                  onChange={e => setBranchForm(p => ({ ...p, manager: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Contact Mobile *</label>
+                <input
+                  required
+                  placeholder="+91 98765 43210"
+                  value={branchForm.phone}
+                  onChange={e => setBranchForm(p => ({ ...p, phone: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Contact Email</label>
+                <input
+                  type="email"
+                  placeholder="branch@pharmacy.com"
+                  value={branchForm.email}
+                  onChange={e => setBranchForm(p => ({ ...p, email: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Full Location / Address *</label>
+                <input
+                  required
+                  placeholder="Shop No, Street, Landmark"
+                  value={branchForm.address}
+                  onChange={e => setBranchForm(p => ({ ...p, address: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">District *</label>
+                <input
+                  required
+                  placeholder="e.g. Ahmedabad"
+                  value={branchForm.district}
+                  onChange={e => setBranchForm(p => ({ ...p, district: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">State *</label>
+                <input
+                  required
+                  placeholder="e.g. Gujarat"
+                  value={branchForm.state}
+                  onChange={e => setBranchForm(p => ({ ...p, state: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Pincode &amp; GPS</label>
+                <input
+                  placeholder="380009"
+                  value={branchForm.pincode}
+                  onChange={e => setBranchForm(p => ({ ...p, pincode: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button type="submit" className="px-5 py-2.5 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
+                {branchForm.id ? 'Save Branch Changes' : '+ Create Branch / Franchise'}
               </button>
             </div>
-          ))}
-        </div>
+          </form>
+        )}
+
+        {/* PANEL 2: FRANCHISE REQUESTS */}
+        {branchCardTab === 'REQUESTS' && (
+          <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
+            <h2 className="text-sm font-black text-slate-900">
+              Incoming Franchise Requests ({franchiseRequests.length})
+            </h2>
+            {franchiseRequests.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-500 font-semibold">
+                No franchise requests received yet. When applicants submit franchise inquiries, their details and direct Call / Email buttons will appear here.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {franchiseRequests.map(req => (
+                  <div key={req.id} className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <strong className="text-sm text-slate-900">{req.applicantName}</strong>
+                      <span className="text-[10px] font-bold text-purple-700">{req.investmentBudget}</span>
+                    </div>
+                    <div className="text-slate-600">
+                      {req.district}, {req.state} • {req.experienceNote}
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <a href={`tel:${req.phone}`} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white font-bold inline-flex items-center space-x-1">
+                        <Phone className="w-3 h-3" />
+                        <span>Call {req.phone}</span>
+                      </a>
+                      <a href={`mailto:${req.email}`} className="px-3 py-1.5 rounded-xl bg-purple-600 text-white font-bold inline-flex items-center space-x-1">
+                        <Mail className="w-3 h-3" />
+                        <span>Email</span>
+                      </a>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PANEL 3: ALL BRANCHES (STATE -> DISTRICT -> BRANCH -> BRANCH OPERATIONS DETAIL) */}
+        {branchCardTab === 'ALL' && (
+          <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-purple-50 pb-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBranchSelectedState(null);
+                    setBranchSelectedDistrict(null);
+                    setSelectedBranchDetail(null);
+                  }}
+                  className="font-bold text-purple-700 hover:underline cursor-pointer"
+                >
+                  All States ({branchStateGroups.length})
+                </button>
+                {branchSelectedState && (
+                  <>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBranchSelectedDistrict(null);
+                        setSelectedBranchDetail(null);
+                      }}
+                      className="font-bold text-purple-700 hover:underline cursor-pointer"
+                    >
+                      {branchSelectedState}
+                    </button>
+                  </>
+                )}
+                {branchSelectedDistrict && (
+                  <>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBranchDetail(null)}
+                      className="font-bold text-purple-700 hover:underline cursor-pointer"
+                    >
+                      {branchSelectedDistrict}
+                    </button>
+                  </>
+                )}
+                {activeBranchObj && (
+                  <>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                    <span className="font-bold text-slate-900">{activeBranchObj.name}</span>
+                  </>
+                )}
+              </div>
+              {(branchSelectedState || branchSelectedDistrict || activeBranchObj) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeBranchObj) setSelectedBranchDetail(null);
+                    else if (branchSelectedDistrict) setBranchSelectedDistrict(null);
+                    else setBranchSelectedState(null);
+                  }}
+                  className="px-3 py-1 rounded-xl bg-[#FAF8FF] border border-purple-200 text-purple-700 text-xs font-bold inline-flex items-center space-x-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back</span>
+                </button>
+              )}
+            </div>
+
+            {branches.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-500 font-semibold">
+                No branches or franchises added yet.
+              </div>
+            ) : activeBranchObj ? (
+              /* LEVEL 4: PARTICULAR BRANCH DETAIL (STAFF, SALES WITH FILTERS, ACTIVITY LOGS) */
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-200 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full bg-purple-600 text-white text-[10px] font-black">
+                        {activeBranchObj.type || 'BRANCH'}
+                      </span>
+                      <h3 className="text-base font-black text-slate-900">{activeBranchObj.name}</h3>
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Manager: <strong>{activeBranchObj.manager}</strong> • {activeBranchObj.phone} • {activeBranchObj.address}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBranchForm({
+                          id: activeBranchObj.id,
+                          type: activeBranchObj.type || 'BRANCH',
+                          name: activeBranchObj.name,
+                          address: activeBranchObj.address,
+                          district: activeBranchObj.district || 'Ahmedabad',
+                          state: activeBranchObj.state || 'Gujarat',
+                          pincode: activeBranchObj.pincode || '380009',
+                          gps: activeBranchObj.gps,
+                          manager: activeBranchObj.manager,
+                          phone: activeBranchObj.phone,
+                          email: activeBranchObj.email || '',
+                        });
+                        setBranchCardTab('ADD');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-purple-100 text-purple-700 text-xs font-extrabold inline-flex items-center space-x-1 cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Edit Branch</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onToggleBranchMedRoute(activeBranchObj.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
+                        activeBranchObj.medRouteEnabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {activeBranchObj.medRouteEnabled ? 'MedRoute Active' : 'MedRoute Paused'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Branch Staff + Total Sales with Day/Week/Month/Year Filter */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div className="p-4 rounded-2xl border border-purple-100 bg-white space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-black text-slate-800">Branch Staff</span>
+                      <span className="text-xl font-black text-purple-700">{branchStaffList.length}</span>
+                    </div>
+                    {branchStaffList.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">No staff assigned to this branch yet.</p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {branchStaffList.map(st => (
+                          <span key={st.id} className="px-2.5 py-1 rounded-xl bg-[#FAF8FF] border border-purple-100 text-[11px] font-bold text-slate-800">
+                            {st.name} ({st.role.replace(/_/g, ' ')})
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-purple-100 bg-white space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-black text-slate-800">Branch Total Sales</span>
+                      <div className="flex items-center gap-1">
+                        {(['TODAY', 'WEEK', 'MONTH', 'YEAR'] as const).map(f => (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setBranchSalesPeriod(f)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                              branchSalesPeriod === f
+                                ? 'bg-purple-600 text-white'
+                                : 'bg-purple-50 text-purple-700'
+                            }`}
+                          >
+                            {f === 'TODAY' ? 'Today' : f === 'WEEK' ? 'Week' : f === 'MONTH' ? 'Month' : 'Year'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="text-2xl font-black text-emerald-700">
+                      ₹{branchFilteredSales.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Branch Staff Activity Logs (Login, Logout, Bill Generations) */}
+                <div className="p-4 rounded-2xl border border-purple-100 bg-white space-y-2.5">
+                  <div className="text-xs font-black text-slate-900 flex items-center space-x-1.5">
+                    <Receipt className="w-4 h-4 text-purple-600" />
+                    <span>Staff Activity Logs (Login, Logout &amp; Bill Generations) ({branchActivityLogs.length})</span>
+                  </div>
+                  {branchActivityLogs.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-3 text-center">
+                      No login, logout, or bill generation logs recorded for this branch yet.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 max-h-56 overflow-y-auto">
+                      {branchActivityLogs.map(log => (
+                        <div key={log.id} className="p-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
+                                log.action === 'LOGIN'
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : log.action === 'LOGOUT'
+                                    ? 'bg-rose-100 text-rose-700'
+                                    : 'bg-purple-100 text-purple-700'
+                              }`}
+                            >
+                              {log.action}
+                            </span>
+                            <strong>{log.actor}</strong>
+                            <span className="text-slate-600">{log.detail}</span>
+                          </div>
+                          <span className="font-mono text-[10px] text-slate-500">{log.timestamp}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : branchSelectedDistrict ? (
+              /* LEVEL 3: BRANCHES IN SELECTED DISTRICT */
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {visibleDistrictBranches.map(b => (
+                  <div key={b.id} className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 hover:border-purple-400 transition flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBranchDetail(b)}
+                      className="text-left min-w-0 flex-1 cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">
+                          {b.type || 'BRANCH'}
+                        </span>
+                        <span className="text-sm font-black text-slate-900 truncate">{b.name}</span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {b.manager} • {b.address}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBranchForm({
+                          id: b.id,
+                          type: b.type || 'BRANCH',
+                          name: b.name,
+                          address: b.address,
+                          district: b.district || 'Ahmedabad',
+                          state: b.state || 'Gujarat',
+                          pincode: b.pincode || '380009',
+                          gps: b.gps,
+                          manager: b.manager,
+                          phone: b.phone,
+                          email: b.email || '',
+                        });
+                        setBranchCardTab('ADD');
+                      }}
+                      className="p-2 rounded-xl bg-white border border-purple-200 text-purple-700 cursor-pointer shrink-0"
+                      title="Edit Branch"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : branchSelectedState ? (
+              /* LEVEL 2: DISTRICTS IN SELECTED STATE */
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {branchDistrictGroups.map(([dist, items]) => (
+                  <button
+                    key={dist}
+                    type="button"
+                    onClick={() => setBranchSelectedDistrict(dist)}
+                    className="text-left p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 hover:border-purple-400 transition cursor-pointer flex items-center justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center space-x-1 text-xs font-bold text-purple-700">
+                        <MapPin className="w-3.5 h-3.5" />
+                        <span>District</span>
+                      </div>
+                      <div className="text-base font-black text-slate-900 mt-0.5">{dist}</div>
+                    </div>
+                    <div className="px-3 py-1 rounded-xl bg-white border border-purple-200 text-sm font-black text-purple-700">
+                      {items.length}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            ) : (
+              /* LEVEL 1: STATES */
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {branchStateGroups.map(([st, items]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setBranchSelectedState(st)}
+                    className="text-left p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 hover:border-purple-400 transition cursor-pointer flex items-center justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center space-x-1 text-xs font-bold text-purple-700">
+                        <MapPin className="w-3.5 h-3.5" />
+                        <span>State</span>
+                      </div>
+                      <div className="text-base font-black text-slate-900 mt-0.5">{st}</div>
+                    </div>
+                    <div className="px-3 py-1 rounded-xl bg-white border border-purple-200 text-sm font-black text-purple-700">
+                      {items.length}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }

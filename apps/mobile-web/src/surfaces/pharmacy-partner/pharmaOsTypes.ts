@@ -53,10 +53,15 @@ export interface DocumentExpiryReminder {
 
 export interface PharmacyBranchRecord {
   id: string;
+  type?: 'BRANCH' | 'FRANCHISE';
   name: string;
   address: string;
+  district?: string;
+  state?: string;
+  pincode?: string;
   gps: string;
   phone: string;
+  email?: string;
   manager: string;
   staffCount: number;
   stockCount: number;
@@ -64,6 +69,19 @@ export interface PharmacyBranchRecord {
   monthlySales: number;
   medRouteEnabled: boolean;
   isActive: boolean;
+}
+
+export interface FranchiseRequestItem {
+  id: string;
+  applicantName: string;
+  phone: string;
+  email: string;
+  city: string;
+  district: string;
+  state: string;
+  experienceNote: string;
+  investmentBudget: string;
+  createdAt: string;
 }
 
 export interface PharmacyProfileData {

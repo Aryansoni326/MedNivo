@@ -848,6 +848,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
           activeView={tab}
           staff={staff}
           branches={branches}
+          invoices={invoices}
           notifications={props.notifications}
           settings={props.settings}
           auditLogs={[]}
