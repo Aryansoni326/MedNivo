@@ -126,6 +126,35 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
   const [selectedBranchDetail, setSelectedBranchDetail] = useState<PharmacyBranchRecord | null>(null);
   const [branchSalesPeriod, setBranchSalesPeriod] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'YEAR'>('TODAY');
   const [franchiseRequests] = useState<FranchiseRequestItem[]>([]);
+  const [opsSettings, setOpsSettings] = useState(() => {
+    try {
+      const saved = localStorage.getItem('mednivo_owner_ops_settings');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return {
+      // Owner Admin Security
+      ownerIdleTimeoutMins: 30,
+      dailyWhatsAppDigest: true,
+      requirePinForHighDiscount: true,
+      // Pharmacy Software (POS)
+      strictFefoDispensing: true,
+      allowSplitPayments: true,
+      autoPrintReceipt: false,
+      // Staff Controls
+      requireStaffPosLogin: true,
+      allowStaffPriceEdit: false,
+      allowStaffRefunds: false,
+      maxStaffDiscountPct: 10,
+      // Branches & Franchise
+      allowInterBranchTransfer: true,
+      autoSyncBranchesToDiscover: true,
+      shareCentralCatalog: true,
+      defaultBranchHours: '08:00 AM - 10:00 PM',
+    };
+  });
+  const [ownerNewPassword, setOwnerNewPassword] = useState('');
   const [localSettings, setLocalSettings] = useState<PharmaSettingsState>(settings);
   const [ticketForm, setTicketForm] = useState({ subject: '', priority: 'MEDIUM' as SupportTicketItem['priority'] });
   const [selectedPlan, setSelectedPlan] = useState<'FREE_TRIAL' | 'STARTER' | 'GROWTH' | 'PRO'>('GROWTH');
@@ -1310,32 +1339,181 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
       <form
         onSubmit={e => {
           e.preventDefault();
+          try {
+            localStorage.setItem('mednivo_owner_ops_settings', JSON.stringify(opsSettings));
+            if (ownerNewPassword.trim().length >= 6) {
+              const branchKey = branches[0]?.id || localStorage.getItem('mednivo_active_tenant_branch');
+              if (branchKey) {
+                localStorage.setItem(`mednivo_tenant_pwd_${branchKey}`, ownerNewPassword.trim());
+              }
+              setOwnerNewPassword('');
+            }
+          } catch {
+            // ignore
+          }
           onSaveSettings(localSettings);
+          onShowToast('All Owner, Pharmacy Software, Staff & Branch settings saved!');
         }}
         className="space-y-5"
       >
-        <div className="p-5 rounded-3xl bg-white border border-purple-100 flex items-center justify-between shadow-2xs">
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
           <div>
             <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
               <Settings className="w-5 h-5 text-purple-600" />
-              <span>PharmaOS Settings &amp; Multilingual Configuration</span>
+              <span>Owner, Pharmacy Software, Staff &amp; Branch Settings</span>
             </h1>
-            <p className="text-xs text-slate-500">Invoice prefix, GST/Tax, discount, printer, barcode, expiry rules, reservation hold, EN/HI/GU &amp; backups</p>
+            <p className="text-xs text-slate-500">
+              Centralized governance for Owner Admin security, POS billing rules, staff permissions &amp; multi-branch sync
+            </p>
           </div>
-          <button type="submit" className="px-5 py-2.5 rounded-2xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
+          <button type="submit" className="px-5 py-2.5 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold cursor-pointer shadow-xs">
             Save All Settings
           </button>
         </div>
 
-        <div className="p-5 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 shadow-2xs">
-          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Invoice Prefix</label><input value={localSettings.invoicePrefix} onChange={e => setLocalSettings(p => ({ ...p, invoicePrefix: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" /></div>
-          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Default GST (%)</label><input type="number" value={localSettings.defaultGstPct} onChange={e => setLocalSettings(p => ({ ...p, defaultGstPct: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" /></div>
-          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Default Discount (%)</label><input type="number" value={localSettings.defaultDiscountPct} onChange={e => setLocalSettings(p => ({ ...p, defaultDiscountPct: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" /></div>
-          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Printer Width</label><select value={localSettings.thermalPrinterWidth} onChange={e => setLocalSettings(p => ({ ...p, thermalPrinterWidth: e.target.value as any }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"><option value="80mm">Thermal 80mm</option><option value="58mm">Thermal 58mm</option><option value="A4">A4 Laser</option></select></div>
-          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Expiry Alert Window (Days)</label><input type="number" value={localSettings.expiryAlertDays} onChange={e => setLocalSettings(p => ({ ...p, expiryAlertDays: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" /></div>
-          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Reservation Hold (Minutes)</label><input type="number" value={localSettings.reservationHoldMinutes} onChange={e => setLocalSettings(p => ({ ...p, reservationHoldMinutes: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" /></div>
-          <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Interface Language</label><select value={localSettings.language} onChange={e => setLocalSettings(p => ({ ...p, language: e.target.value as SupportedLanguage }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"><option value="en">English (EN)</option><option value="hi">हिंदी (Hindi)</option><option value="gu">ગુજરાતી (Gujarati)</option></select></div>
-          <div className="sm:col-span-2"><label className="block text-[11px] font-bold text-slate-500 mb-1">MedRoute Webhook URL</label><input value={localSettings.apiWebhookUrl} onChange={e => setLocalSettings(p => ({ ...p, apiWebhookUrl: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" /></div>
+        {/* 1. Owner Admin & Security Controls */}
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 space-y-4 shadow-2xs">
+          <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2 border-b border-purple-50 pb-2.5">
+            <Lock className="w-4 h-4 text-purple-600" />
+            <span>Owner Admin &amp; Security Controls</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 mb-1">Update Owner Admin Password</label>
+              <input
+                type="password"
+                minLength={6}
+                placeholder="New password (min 6 chars)"
+                value={ownerNewPassword}
+                onChange={e => setOwnerNewPassword(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 mb-1">Owner Session Idle Timeout</label>
+              <select
+                value={opsSettings.ownerIdleTimeoutMins}
+                onChange={e => setOpsSettings((p: any) => ({ ...p, ownerIdleTimeoutMins: Number(e.target.value) }))}
+                className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              >
+                <option value={15}>15 Minutes</option>
+                <option value={30}>30 Minutes</option>
+                <option value={60}>60 Minutes</option>
+              </select>
+            </div>
+            <div className="flex flex-col justify-end gap-2">
+              <label className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={opsSettings.dailyWhatsAppDigest}
+                  onChange={e => setOpsSettings((p: any) => ({ ...p, dailyWhatsAppDigest: e.target.checked }))}
+                  className="accent-purple-600"
+                />
+                <span className="font-bold text-slate-700">Daily Sales &amp; Low-Stock Digest</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        {/* 2. Pharmacy Billing Software (POS) & Tax Settings */}
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 space-y-4 shadow-2xs">
+          <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2 border-b border-purple-50 pb-2.5">
+            <Receipt className="w-4 h-4 text-purple-600" />
+            <span>Pharmacy Billing Software (POS) &amp; Tax Rules</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+            <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Invoice Prefix</label><input value={localSettings.invoicePrefix} onChange={e => setLocalSettings(p => ({ ...p, invoicePrefix: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono font-bold" /></div>
+            <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Default GST (%)</label><input type="number" value={localSettings.defaultGstPct} onChange={e => setLocalSettings(p => ({ ...p, defaultGstPct: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold" /></div>
+            <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Default Discount (%)</label><input type="number" value={localSettings.defaultDiscountPct} onChange={e => setLocalSettings(p => ({ ...p, defaultDiscountPct: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold" /></div>
+            <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Printer Width</label><select value={localSettings.thermalPrinterWidth} onChange={e => setLocalSettings(p => ({ ...p, thermalPrinterWidth: e.target.value as any }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"><option value="80mm">Thermal 80mm</option><option value="58mm">Thermal 58mm</option><option value="A4">A4 Laser</option></select></div>
+            <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Expiry Alert Window (Days)</label><input type="number" value={localSettings.expiryAlertDays} onChange={e => setLocalSettings(p => ({ ...p, expiryAlertDays: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold" /></div>
+            <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Reservation Hold (Minutes)</label><input type="number" value={localSettings.reservationHoldMinutes} onChange={e => setLocalSettings(p => ({ ...p, reservationHoldMinutes: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold" /></div>
+            <div><label className="block text-[11px] font-bold text-slate-500 mb-1">Interface Language</label><select value={localSettings.language} onChange={e => setLocalSettings(p => ({ ...p, language: e.target.value as SupportedLanguage }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"><option value="en">English (EN)</option><option value="hi">हिंदी (Hindi)</option><option value="gu">ગુજરાતી (Gujarati)</option></select></div>
+            <div className="flex flex-col justify-end">
+              <label className="flex items-center space-x-2 px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={opsSettings.strictFefoDispensing}
+                  onChange={e => setOpsSettings((p: any) => ({ ...p, strictFefoDispensing: e.target.checked }))}
+                  className="accent-purple-600"
+                />
+                <span className="font-bold text-slate-700">Strict FEFO &amp; Expiry Block</span>
+              </label>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <label className="flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+              <input type="checkbox" checked={opsSettings.allowSplitPayments} onChange={e => setOpsSettings((p: any) => ({ ...p, allowSplitPayments: e.target.checked }))} className="accent-purple-600" />
+              <span className="font-bold text-slate-700">Allow Cash + UPI + Card Split Payments on Counter</span>
+            </label>
+            <label className="flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+              <input type="checkbox" checked={opsSettings.autoPrintReceipt} onChange={e => setOpsSettings((p: any) => ({ ...p, autoPrintReceipt: e.target.checked }))} className="accent-purple-600" />
+              <span className="font-bold text-slate-700">Auto-Print Thermal Receipt on Bill Completion</span>
+            </label>
+          </div>
+        </div>
+
+        {/* 3. Staff & Counter Permissions */}
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 space-y-4 shadow-2xs">
+          <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2 border-b border-purple-50 pb-2.5">
+            <Users className="w-4 h-4 text-purple-600" />
+            <span>Staff &amp; Employee Access Controls</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <label className="flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+              <input type="checkbox" checked={opsSettings.requireStaffPosLogin} onChange={e => setOpsSettings((p: any) => ({ ...p, requireStaffPosLogin: e.target.checked }))} className="accent-purple-600" />
+              <span className="font-bold text-slate-700">Require Staff Login/Logout Logs</span>
+            </label>
+            <label className="flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+              <input type="checkbox" checked={opsSettings.allowStaffPriceEdit} onChange={e => setOpsSettings((p: any) => ({ ...p, allowStaffPriceEdit: e.target.checked }))} className="accent-purple-600" />
+              <span className="font-bold text-slate-700">Allow Staff to Edit Item Prices</span>
+            </label>
+            <label className="flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+              <input type="checkbox" checked={opsSettings.allowStaffRefunds} onChange={e => setOpsSettings((p: any) => ({ ...p, allowStaffRefunds: e.target.checked }))} className="accent-purple-600" />
+              <span className="font-bold text-slate-700">Allow Staff Counter Refunds</span>
+            </label>
+            <div>
+              <label className="block text-[10px] font-bold text-slate-500 mb-1">Max Staff Discount (%)</label>
+              <input
+                type="number"
+                min={0}
+                max={50}
+                value={opsSettings.maxStaffDiscountPct}
+                onChange={e => setOpsSettings((p: any) => ({ ...p, maxStaffDiscountPct: Number(e.target.value) }))}
+                className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* 4. Branches & Franchise Network Controls */}
+        <div className="p-5 rounded-3xl bg-white border border-purple-100 space-y-4 shadow-2xs">
+          <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2 border-b border-purple-50 pb-2.5">
+            <Building2 className="w-4 h-4 text-purple-600" />
+            <span>Branches &amp; Franchise Network Controls</span>
+          </h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <label className="flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+              <input type="checkbox" checked={opsSettings.allowInterBranchTransfer} onChange={e => setOpsSettings((p: any) => ({ ...p, allowInterBranchTransfer: e.target.checked }))} className="accent-purple-600" />
+              <span className="font-bold text-slate-700">Inter-Branch Stock Transfers</span>
+            </label>
+            <label className="flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+              <input type="checkbox" checked={opsSettings.autoSyncBranchesToDiscover} onChange={e => setOpsSettings((p: any) => ({ ...p, autoSyncBranchesToDiscover: e.target.checked }))} className="accent-purple-600" />
+              <span className="font-bold text-slate-700">Sync Branches to MedNivo App</span>
+            </label>
+            <label className="flex items-center space-x-2 px-3 py-2.5 rounded-xl bg-[#FAF8FF] border border-purple-100 cursor-pointer">
+              <input type="checkbox" checked={opsSettings.shareCentralCatalog} onChange={e => setOpsSettings((p: any) => ({ ...p, shareCentralCatalog: e.target.checked }))} className="accent-purple-600" />
+              <span className="font-bold text-slate-700">Share Central Product Catalog</span>
+            </label>
+            <div>
+              <label className="block text-[10px] font-bold text-slate-500 mb-1">Default Branch Hours</label>
+              <input
+                value={opsSettings.defaultBranchHours}
+                onChange={e => setOpsSettings((p: any) => ({ ...p, defaultBranchHours: e.target.value }))}
+                className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+              />
+            </div>
+          </div>
         </div>
       </form>
     );
