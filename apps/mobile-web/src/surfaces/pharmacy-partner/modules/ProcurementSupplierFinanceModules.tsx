@@ -11,6 +11,9 @@ import {
   Sparkles,
   Trash2,
   Bell,
+  Search,
+  AlertTriangle,
+  Clock,
 } from 'lucide-react';
 import {
   FinancialExpenseRecord,
@@ -68,18 +71,27 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
   const ocrInputRef = useRef<HTMLInputElement | null>(null);
   const [poForm, setPoForm] = useState({
     supplierId: suppliers[0]?.id || '',
-    medicineName: medicines[0]?.brandName || 'Augmentin 625 Duo Tablet',
+    customSupplierName: '',
+    medicineName: medicines[0]?.brandName || '',
     quantity: 30,
     freeQuantity: 3,
     purchaseRate: 155,
     discountPct: 5,
     gstPct: 12,
     invoiceNumber: `INV-${Math.floor(10000 + Math.random() * 89999)}`,
-    invoiceDate: '2026-11-29',
+    invoiceDate: new Date().toISOString().slice(0, 10),
     batchNumber: `MN-${Math.floor(4000 + Math.random() * 4999)}`,
     expiryDate: '2028-02-28',
     status: 'ORDERED' as 'DRAFT' | 'ORDERED',
   });
+  const [purchaseCardTab, setPurchaseCardTab] = useState<
+    'CREATE' | 'ORDERS' | 'LOW_STOCK' | 'NEAR_EXPIRY'
+  >('ORDERS');
+  const [poPeriodFilter, setPoPeriodFilter] = useState<
+    'THIS_MONTH' | 'SIX_MONTHS' | 'THIS_YEAR' | 'ALL'
+  >('THIS_MONTH');
+  const [poSearchQuery, setPoSearchQuery] = useState('');
+  const [poDropdownOpen, setPoDropdownOpen] = useState(false);
 
   // Supplier Form State
   const [supForm, setSupForm] = useState({
@@ -129,16 +141,71 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
     const afterDisc = base - (base * poForm.discountPct) / 100;
     const calcTotal = Math.round(afterDisc + (afterDisc * poForm.gstPct) / 100);
 
+    // Low Stock Medicines & Nearby Expiry Batches
+    const stockByMed = new Map<string, number>();
+    batches.forEach(b => {
+      stockByMed.set(b.medicineId, (stockByMed.get(b.medicineId) || 0) + b.quantity);
+    });
+    const lowStockMeds = medicines.filter(
+      m => !m.isArchived && (stockByMed.get(m.id) || 0) <= (m.minStockLevel || 10)
+    );
+    const nowMs = Date.now();
+    const ninetyDaysMs = 90 * 24 * 60 * 60 * 1000;
+    const nearExpiryBatches = batches.filter(b => {
+      const exp = new Date(b.expiryDate).getTime();
+      return Number.isFinite(exp) && exp - nowMs <= ninetyDaysMs;
+    });
+
+    // Period & Search filtering for Purchase Orders
+    const now = new Date();
+    const currentMonth = now.toISOString().slice(0, 7);
+    const currentYear = now.toISOString().slice(0, 4);
+    const sixMonthsAgoMs = now.getTime() - 183 * 24 * 60 * 60 * 1000;
+
+    const periodFilteredPos = purchases.filter(po => {
+      const d = po.invoiceDate || po.date || currentMonth;
+      if (poPeriodFilter === 'THIS_MONTH') return d.startsWith(currentMonth);
+      if (poPeriodFilter === 'SIX_MONTHS') {
+        const t = new Date(d).getTime();
+        return Number.isFinite(t) ? t >= sixMonthsAgoMs : true;
+      }
+      if (poPeriodFilter === 'THIS_YEAR') return d.startsWith(currentYear);
+      return true;
+    });
+
+    const q = poSearchQuery.trim().toLowerCase();
+    const searchedPos = periodFilteredPos.filter(po => {
+      if (!q) return true;
+      return (
+        po.poNumber.toLowerCase().includes(q) ||
+        po.supplierName.toLowerCase().includes(q) ||
+        po.medicineName.toLowerCase().includes(q) ||
+        (po.invoiceDate || po.date || '').toLowerCase().includes(q)
+      );
+    });
+
+    const dropdownSuggestions = q
+      ? purchases
+          .filter(
+            po =>
+              po.poNumber.toLowerCase().includes(q) ||
+              po.supplierName.toLowerCase().includes(q) ||
+              po.medicineName.toLowerCase().includes(q) ||
+              (po.invoiceDate || po.date || '').toLowerCase().includes(q)
+          )
+          .slice(0, 6)
+      : [];
+
     return (
       <div className="space-y-5">
         <div className="p-5 rounded-3xl bg-white border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
           <div>
             <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
               <FileText className="w-5 h-5 text-purple-600" />
-              <span>Purchase Orders, Invoice OCR &amp; Goods Receiving</span>
+              <span>Purchase Orders, Restock &amp; Goods Receiving</span>
             </h1>
             <p className="text-xs text-slate-500">
-              Create/edit POs, free qty, GST calculation, invoice upload + AI OCR, batch/expiry entry, credit notes &amp; payment tracking
+              Create Purchase Orders, inspect Low Stock &amp; Nearby Expiry medicines, and search POs by distributor, date, medicine, or PO ID
             </p>
           </div>
           <div>
@@ -155,6 +222,7 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
                   quantity: 40,
                   freeQuantity: 4,
                 }));
+                setPurchaseCardTab('CREATE');
                 onShowToast(`Purchase Invoice OCR parsed "${file.name}" - review values below`);
                 e.target.value = '';
               }}
@@ -171,86 +239,419 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
           </div>
         </div>
 
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            const sup = suppliers.find(s => s.id === poForm.supplierId) || suppliers[0];
-            onCreatePurchase({
-              id: `po_${Date.now()}`,
-              poNumber: `PO-2026-${Math.floor(1144 + Math.random() * 800)}`,
-              invoiceNumber: poForm.invoiceNumber,
-              invoiceDate: poForm.invoiceDate,
-              supplierId: sup.id,
-              supplierName: sup.companyName,
-              medicineName: poForm.medicineName,
-              quantity: Number(poForm.quantity),
-              freeQuantity: Number(poForm.freeQuantity),
-              purchaseRate: Number(poForm.purchaseRate),
-              discountPct: Number(poForm.discountPct),
-              gstPct: Number(poForm.gstPct),
-              totalAmount: calcTotal,
-              batchNumber: poForm.batchNumber,
-              expiryDate: poForm.expiryDate,
-              paymentStatus: 'PENDING',
-              status: poForm.status,
-            });
-          }}
-          className="p-5 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 shadow-2xs"
-        >
-          <select value={poForm.supplierId} onChange={e => setPoForm(p => ({ ...p, supplierId: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
-            {suppliers.map(s => <option key={s.id} value={s.id}>{s.companyName}</option>)}
-          </select>
-          <select value={poForm.medicineName} onChange={e => setPoForm(p => ({ ...p, medicineName: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
-            {medicines.map(m => <option key={m.id} value={m.brandName}>{m.brandName}</option>)}
-          </select>
-          <input type="number" placeholder="Qty" value={poForm.quantity} onChange={e => setPoForm(p => ({ ...p, quantity: Number(e.target.value) }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <input type="number" placeholder="Free Qty" value={poForm.freeQuantity} onChange={e => setPoForm(p => ({ ...p, freeQuantity: Number(e.target.value) }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <input type="number" placeholder="Purchase Rate ₹" value={poForm.purchaseRate} onChange={e => setPoForm(p => ({ ...p, purchaseRate: Number(e.target.value) }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <input type="number" placeholder="Discount %" value={poForm.discountPct} onChange={e => setPoForm(p => ({ ...p, discountPct: Number(e.target.value) }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <input placeholder="Batch Number" value={poForm.batchNumber} onChange={e => setPoForm(p => ({ ...p, batchNumber: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
-          <input type="date" value={poForm.expiryDate} onChange={e => setPoForm(p => ({ ...p, expiryDate: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <input placeholder="Invoice No" value={poForm.invoiceNumber} onChange={e => setPoForm(p => ({ ...p, invoiceNumber: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
-          <select value={poForm.status} onChange={e => setPoForm(p => ({ ...p, status: e.target.value as any }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
-            <option value="ORDERED">Ordered PO</option>
-            <option value="DRAFT">Save as Draft</option>
-          </select>
-          <div className="px-3 py-2 rounded-xl bg-purple-50 text-purple-800 text-xs font-black flex items-center justify-between">
-            <span>Est. GST Total:</span>
-            <span>₹{calcTotal}</span>
-          </div>
-          <button type="submit" className="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
-            + Create Purchase Order
+        {/* 4 Purchase Hub Cards (1x4 Grid) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <button
+            type="button"
+            onClick={() => setPurchaseCardTab('CREATE')}
+            className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              purchaseCardTab === 'CREATE'
+                ? 'bg-purple-600 border-purple-600 text-white shadow-md'
+                : 'bg-white border-purple-200 hover:border-purple-400 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+                  purchaseCardTab === 'CREATE' ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-700'
+                }`}
+              >
+                <Plus className="w-5 h-5" />
+              </span>
+              <span className={`text-xs font-extrabold ${purchaseCardTab === 'CREATE' ? 'text-purple-100' : 'text-purple-600'}`}>
+                New PO
+              </span>
+            </div>
+            <div className="text-sm font-black">Create Purchase Order</div>
+            <div className={`text-[11px] ${purchaseCardTab === 'CREATE' ? 'text-purple-100' : 'text-slate-500'}`}>
+              Order medicine from distributor
+            </div>
           </button>
-        </form>
 
-        <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-3 shadow-2xs">
-          {purchases.map(po => (
-            <div key={po.id} className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setPurchaseCardTab('ORDERS')}
+            className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              purchaseCardTab === 'ORDERS'
+                ? 'bg-purple-600 border-purple-600 text-white shadow-md'
+                : 'bg-white border-purple-100 hover:border-purple-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+                  purchaseCardTab === 'ORDERS' ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-700'
+                }`}
+              >
+                <FileText className="w-5 h-5" />
+              </span>
+              <span className="text-2xl font-black">{purchases.length}</span>
+            </div>
+            <div className="text-sm font-black">Purchase Orders</div>
+            <div className={`text-[11px] ${purchaseCardTab === 'ORDERS' ? 'text-purple-100' : 'text-slate-500'}`}>
+              Filter by Month / 6M / Year &amp; Search
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPurchaseCardTab('LOW_STOCK')}
+            className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              purchaseCardTab === 'LOW_STOCK'
+                ? 'bg-amber-500 border-amber-500 text-white shadow-md'
+                : 'bg-white border-purple-100 hover:border-amber-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+                  purchaseCardTab === 'LOW_STOCK' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-700'
+                }`}
+              >
+                <AlertTriangle className="w-5 h-5" />
+              </span>
+              <span className="text-2xl font-black">{lowStockMeds.length}</span>
+            </div>
+            <div className="text-sm font-black">Low Stock Medicine</div>
+            <div className={`text-[11px] ${purchaseCardTab === 'LOW_STOCK' ? 'text-amber-50' : 'text-slate-500'}`}>
+              1-click reorder low stock items
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPurchaseCardTab('NEAR_EXPIRY')}
+            className={`text-left p-4 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              purchaseCardTab === 'NEAR_EXPIRY'
+                ? 'bg-rose-600 border-rose-600 text-white shadow-md'
+                : 'bg-white border-purple-100 hover:border-rose-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center ${
+                  purchaseCardTab === 'NEAR_EXPIRY' ? 'bg-white/20 text-white' : 'bg-rose-100 text-rose-700'
+                }`}
+              >
+                <Clock className="w-5 h-5" />
+              </span>
+              <span className="text-2xl font-black">{nearExpiryBatches.length}</span>
+            </div>
+            <div className="text-sm font-black">Nearby Expiry Medicines</div>
+            <div className={`text-[11px] ${purchaseCardTab === 'NEAR_EXPIRY' ? 'text-rose-50' : 'text-slate-500'}`}>
+              Batches expiring within 90 days
+            </div>
+          </button>
+        </div>
+
+        {/* PANEL 1: CREATE PURCHASE ORDER */}
+        {purchaseCardTab === 'CREATE' && (
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              if (!poForm.medicineName.trim()) {
+                onShowToast('Please enter Medicine Name.');
+                return;
+              }
+              const sup = suppliers.find(s => s.id === poForm.supplierId);
+              const distributorName =
+                poForm.customSupplierName.trim() || sup?.companyName || 'Direct Pharma Distributor';
+              onCreatePurchase({
+                id: `po_${Date.now()}`,
+                poNumber: `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`,
+                invoiceNumber: poForm.invoiceNumber,
+                invoiceDate: poForm.invoiceDate,
+                date: poForm.invoiceDate,
+                supplierId: sup?.id || `sup_${Date.now()}`,
+                supplierName: distributorName,
+                medicineName: poForm.medicineName.trim(),
+                quantity: Number(poForm.quantity),
+                freeQuantity: Number(poForm.freeQuantity),
+                purchaseRate: Number(poForm.purchaseRate),
+                discountPct: Number(poForm.discountPct),
+                gstPct: Number(poForm.gstPct),
+                totalAmount: calcTotal,
+                batchNumber: poForm.batchNumber,
+                expiryDate: poForm.expiryDate,
+                paymentStatus: 'PENDING',
+                status: poForm.status,
+              });
+              setPurchaseCardTab('ORDERS');
+              onShowToast(`Purchase Order created for ${poForm.medicineName.trim()}`);
+            }}
+            className="p-5 rounded-3xl bg-white border border-purple-200 space-y-4 shadow-2xs"
+          >
+            <h2 className="text-sm font-black text-slate-900">Create New Purchase Order</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <div>
-                <div className="flex items-center space-x-2">
-                  <span className="font-mono text-xs font-black text-purple-700">{po.poNumber}</span>
-                  <span className="text-xs font-extrabold text-slate-900">{po.medicineName}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">{po.status}</span>
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {po.supplierName} • Inv {po.invoiceNumber} • Qty {po.quantity} (+{po.freeQuantity} free) • Batch {po.batchNumber} • Total ₹{po.totalAmount}
-                </p>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Medicine Name *</label>
+                <input
+                  required
+                  list="mednivo-po-meds"
+                  placeholder="Enter or select medicine..."
+                  value={poForm.medicineName}
+                  onChange={e => setPoForm(p => ({ ...p, medicineName: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"
+                />
+                <datalist id="mednivo-po-meds">
+                  {medicines.map(m => (
+                    <option key={m.id} value={m.brandName} />
+                  ))}
+                </datalist>
               </div>
-              <div className="flex items-center space-x-2 shrink-0">
-                {po.status !== 'RECEIVED' && po.status !== 'CANCELLED' && (
-                  <button type="button" onClick={() => onReceivePurchase(po.id)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">
-                    Confirm Goods Receipt
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Medicine Distributor *</label>
+                <input
+                  placeholder="Distributor / Supplier Name"
+                  list="mednivo-po-suppliers"
+                  value={poForm.customSupplierName || suppliers.find(s => s.id === poForm.supplierId)?.companyName || ''}
+                  onChange={e => setPoForm(p => ({ ...p, customSupplierName: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"
+                />
+                <datalist id="mednivo-po-suppliers">
+                  {suppliers.map(s => (
+                    <option key={s.id} value={s.companyName} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Quantity *</label>
+                <input type="number" min={1} required value={poForm.quantity} onChange={e => setPoForm(p => ({ ...p, quantity: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Free Qty</label>
+                <input type="number" min={0} value={poForm.freeQuantity} onChange={e => setPoForm(p => ({ ...p, freeQuantity: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Purchase Rate (₹)</label>
+                <input type="number" min={1} value={poForm.purchaseRate} onChange={e => setPoForm(p => ({ ...p, purchaseRate: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Discount %</label>
+                <input type="number" min={0} value={poForm.discountPct} onChange={e => setPoForm(p => ({ ...p, discountPct: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Batch Number</label>
+                <input value={poForm.batchNumber} onChange={e => setPoForm(p => ({ ...p, batchNumber: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Expiry Date</label>
+                <input type="date" value={poForm.expiryDate} onChange={e => setPoForm(p => ({ ...p, expiryDate: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Invoice No</label>
+                <input value={poForm.invoiceNumber} onChange={e => setPoForm(p => ({ ...p, invoiceNumber: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">PO Date</label>
+                <input type="date" value={poForm.invoiceDate} onChange={e => setPoForm(p => ({ ...p, invoiceDate: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Status</label>
+                <select value={poForm.status} onChange={e => setPoForm(p => ({ ...p, status: e.target.value as any }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
+                  <option value="ORDERED">Ordered PO</option>
+                  <option value="DRAFT">Save as Draft</option>
+                </select>
+              </div>
+              <div className="flex items-end">
+                <div className="w-full px-3 py-2 rounded-xl bg-purple-50 text-purple-800 text-xs font-black flex items-center justify-between">
+                  <span>Est. Total:</span>
+                  <span>₹{calcTotal}</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button type="submit" className="px-5 py-2.5 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
+                + Submit Purchase Order
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* PANEL 2: PURCHASE ORDERS WITH TIMEFRAME FILTERS + LIVE DROPDOWN SEARCH */}
+        {purchaseCardTab === 'ORDERS' && (
+          <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-purple-50 pb-3">
+              {/* Timeframe Filters */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: 'THIS_MONTH', label: 'This Month' },
+                    { id: 'SIX_MONTHS', label: '6 Months' },
+                    { id: 'THIS_YEAR', label: 'This Year' },
+                    { id: 'ALL', label: 'All POs' },
+                  ] as const
+                ).map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setPoPeriodFilter(f.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer transition ${
+                      poPeriodFilter === f.id
+                        ? 'bg-purple-600 text-white'
+                        : 'bg-[#FAF8FF] border border-purple-100 text-slate-700 hover:border-purple-300'
+                    }`}
+                  >
+                    {f.label}
                   </button>
-                )}
-                {po.status === 'DRAFT' && (
-                  <button type="button" onClick={() => onDeleteDraftPo(po.id)} className="p-1.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                ))}
+              </div>
+
+              {/* Searchbar with Live Dropdown */}
+              <div className="relative w-full lg:w-80">
+                <div className="flex items-center bg-[#FAF8FF] border border-purple-200 rounded-xl px-3 py-2">
+                  <Search className="w-4 h-4 text-purple-500 mr-2 shrink-0" />
+                  <input
+                    type="text"
+                    value={poSearchQuery}
+                    onFocus={() => setPoDropdownOpen(true)}
+                    onBlur={() => setTimeout(() => setPoDropdownOpen(false), 180)}
+                    onChange={e => {
+                      setPoSearchQuery(e.target.value);
+                      setPoDropdownOpen(true);
+                    }}
+                    placeholder="Search PO ID, distributor, date, medicine..."
+                    className="bg-transparent text-xs font-bold text-slate-900 focus:outline-none w-full"
+                  />
+                </div>
+                {poDropdownOpen && dropdownSuggestions.length > 0 && (
+                  <div className="absolute z-30 left-0 right-0 mt-1.5 bg-white border border-purple-200 rounded-2xl shadow-xl overflow-hidden">
+                    {dropdownSuggestions.map(s => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onMouseDown={() => {
+                          setPoSearchQuery(s.poNumber);
+                          setPoPeriodFilter('ALL');
+                          setPoDropdownOpen(false);
+                        }}
+                        className="w-full text-left px-3.5 py-2.5 hover:bg-purple-50 border-b border-purple-50 last:border-b-0 text-xs flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-black text-purple-700 font-mono truncate">
+                            {s.poNumber} • {s.medicineName}
+                          </div>
+                          <div className="text-[10px] text-slate-500 truncate">
+                            {s.supplierName} • {s.invoiceDate || s.date}
+                          </div>
+                        </div>
+                        <span className="font-black text-slate-800 shrink-0">₹{s.totalAmount}</span>
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
-          ))}
-        </div>
+
+            {searchedPos.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-500 font-semibold">
+                No purchase orders found for this filter. Click &ldquo;Create Purchase Order&rdquo; to place one.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {searchedPos.map(po => (
+                  <div key={po.id} className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-black text-purple-700">{po.poNumber}</span>
+                        <span className="text-xs font-extrabold text-slate-900">{po.medicineName}</span>
+                        <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">{po.status}</span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {po.supplierName} • Date {po.invoiceDate || po.date} • Inv {po.invoiceNumber} • Qty {po.quantity} (+{po.freeQuantity} free) • Batch {po.batchNumber} • Total ₹{po.totalAmount}
+                      </p>
+                    </div>
+                    <div className="flex items-center space-x-2 shrink-0">
+                      {po.status !== 'RECEIVED' && po.status !== 'CANCELLED' && (
+                        <button type="button" onClick={() => onReceivePurchase(po.id)} className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer">
+                          Confirm Goods Receipt
+                        </button>
+                      )}
+                      {po.status === 'DRAFT' && (
+                        <button type="button" onClick={() => onDeleteDraftPo(po.id)} className="p-1.5 rounded-xl bg-rose-50 text-rose-600 cursor-pointer">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PANEL 3: LOW STOCK MEDICINES (1-CLICK ORDER) */}
+        {purchaseCardTab === 'LOW_STOCK' && (
+          <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-3 shadow-2xs">
+            <h2 className="text-sm font-black text-slate-900">
+              Low Stock Medicines ({lowStockMeds.length})
+            </h2>
+            {lowStockMeds.length === 0 ? (
+              <p className="text-xs text-slate-500 py-6 text-center">All medicines are currently above their minimum stock levels.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {lowStockMeds.map(med => {
+                  const avail = stockByMed.get(med.id) || 0;
+                  return (
+                    <div key={med.id} className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-amber-200 flex items-center justify-between gap-3 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-black text-slate-900 truncate">{med.brandName}</div>
+                        <div className="text-[11px] text-amber-700 font-bold">
+                          Available: {avail} (Min: {med.minStockLevel || 10})
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPoForm(p => ({ ...p, medicineName: med.brandName, quantity: 50 }));
+                          setPurchaseCardTab('CREATE');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold shrink-0 cursor-pointer"
+                      >
+                        Order Now
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* PANEL 4: NEARBY EXPIRY MEDICINES (1-CLICK REORDER) */}
+        {purchaseCardTab === 'NEAR_EXPIRY' && (
+          <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-3 shadow-2xs">
+            <h2 className="text-sm font-black text-slate-900">
+              Nearby Expiry Medicines ({nearExpiryBatches.length})
+            </h2>
+            {nearExpiryBatches.length === 0 ? (
+              <p className="text-xs text-slate-500 py-6 text-center">No batches expiring within the next 90 days.</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {nearExpiryBatches.map(b => (
+                  <div key={b.id} className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-rose-200 flex items-center justify-between gap-3 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-black text-slate-900 truncate">{b.medicineName}</div>
+                      <div className="text-[11px] text-rose-700 font-bold">
+                        Batch {b.batchNumber} • Exp: {b.expiryDate} • Qty: {b.quantity}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPoForm(p => ({ ...p, medicineName: b.medicineName, quantity: 30 }));
+                        setPurchaseCardTab('CREATE');
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold shrink-0 cursor-pointer"
+                    >
+                      Reorder Batch
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }
