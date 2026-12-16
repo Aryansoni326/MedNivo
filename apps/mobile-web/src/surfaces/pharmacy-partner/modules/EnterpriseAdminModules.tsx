@@ -14,6 +14,10 @@ import {
   Plus,
   Download,
   RefreshCw,
+  UserPlus,
+  X,
+  Phone,
+  Mail,
 } from 'lucide-react';
 import { SupportedLanguage } from '@mednivo/types';
 import {
@@ -80,7 +84,19 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
   onCreateTicket,
   onShowToast,
 }) => {
-  const [staffForm, setStaffForm] = useState({ name: '', mobile: '', role: 'BILLING_STAFF' as StaffRoleId, regNo: '' });
+  const [staffForm, setStaffForm] = useState({
+    employeeId: '',
+    name: '',
+    mobile: '',
+    email: '',
+    role: 'BILLING_STAFF' as StaffRoleId,
+    branchId: branches[0]?.id || '',
+    photoUrl: '',
+    regNo: '',
+  });
+  const [staffCardTab, setStaffCardTab] = useState<'ALL' | 'ADD'>('ALL');
+  const [staffBranchFilter, setStaffBranchFilter] = useState<string>('ALL');
+  const [selectedStaffMember, setSelectedStaffMember] = useState<StaffMemberRecord | null>(null);
   const [branchForm, setBranchForm] = useState({ name: '', address: '', gps: '23.0300, 72.5600', manager: '', phone: '' });
   const [localSettings, setLocalSettings] = useState<PharmaSettingsState>(settings);
   const [ticketForm, setTicketForm] = useState({ subject: '', priority: 'MEDIUM' as SupportTicketItem['priority'] });
@@ -88,73 +104,397 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
   const [notifPrefs, setNotifPrefs] = useState({ whatsapp: true, sms: true, email: true, inApp: true });
 
   if (activeView === 'staff') {
+    const visibleStaff =
+      branches.length > 1 && staffBranchFilter !== 'ALL'
+        ? staff.filter(s => s.branchId === staffBranchFilter)
+        : staff;
+
     return (
       <div className="space-y-5">
         <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs">
           <h1 className="text-lg font-black text-slate-900 flex items-center space-x-2">
             <Users className="w-5 h-5 text-purple-600" />
-            <span>Staff, Pharmacist Credentials &amp; Role Management</span>
+            <span>Staff &amp; Employee Management</span>
           </h1>
-          <p className="text-xs text-slate-500">Add employees, assign RBAC roles, track attendance, sales performance, login history &amp; activation</p>
+          <p className="text-xs text-slate-500">
+            Create new staff with Employee ID, assign roles &amp; branches, and inspect employee profiles
+          </p>
         </div>
 
-        <form
-          onSubmit={e => {
-            e.preventDefault();
-            if (!staffForm.name.trim()) return;
-            onAddStaff({
-              id: `st_${Date.now()}`,
-              name: staffForm.name.trim(),
-              mobile: staffForm.mobile || '+91 98000 11223',
-              role: staffForm.role,
-              pharmacistRegNo: staffForm.regNo || undefined,
-              isActive: true,
-              attendanceToday: 'PRESENT',
-              lastLogin: 'Just added',
-              salesHandledToday: 0,
-            });
-            setStaffForm({ name: '', mobile: '', role: 'BILLING_STAFF', regNo: '' });
-          }}
-          className="p-4 rounded-3xl bg-white border border-purple-100 grid grid-cols-1 sm:grid-cols-5 gap-2.5 shadow-2xs"
-        >
-          <input required placeholder="Employee Name" value={staffForm.name} onChange={e => setStaffForm(p => ({ ...p, name: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <input placeholder="Mobile Number" value={staffForm.mobile} onChange={e => setStaffForm(p => ({ ...p, mobile: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-          <select value={staffForm.role} onChange={e => setStaffForm(p => ({ ...p, role: e.target.value as StaffRoleId }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
-            {ROLE_MATRIX.filter(r => r.role !== 'SUPER_ADMIN').map(r => (
-              <option key={r.role} value={r.role}>{r.title}</option>
-            ))}
-          </select>
-          <input placeholder="Pharmacist Reg No (if RPh)" value={staffForm.regNo} onChange={e => setStaffForm(p => ({ ...p, regNo: e.target.value }))} className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
-          <button type="submit" className="px-4 py-2 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">+ Add Employee</button>
-        </form>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {staff.map(s => (
-            <div key={s.id} className="p-4 rounded-3xl bg-white border border-purple-100 flex items-center justify-between gap-3 shadow-2xs">
-              <div>
-                <div className="flex items-center space-x-2">
-                  <span className="text-sm font-black text-slate-900">{s.name}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">{s.role.replace('_', ' ')}</span>
-                </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {s.mobile} {s.pharmacistRegNo ? `• Reg: ${s.pharmacistRegNo}` : ''} • Last login: {s.lastLogin}
-                </p>
-                <p className="text-[11px] font-bold text-emerald-700 mt-0.5">
-                  Attendance: {s.attendanceToday} • Sales Handled Today: ₹{s.salesHandledToday}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onToggleStaffStatus(s.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer shrink-0 ${
-                  s.isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-200 text-slate-600'
+        {/* 2 Cards: Add Staff & All Staff */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <button
+            type="button"
+            onClick={() => {
+              setStaffCardTab('ADD');
+              setSelectedStaffMember(null);
+            }}
+            className={`text-left p-5 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              staffCardTab === 'ADD'
+                ? 'bg-purple-600 border-purple-600 text-white shadow-md'
+                : 'bg-white border-purple-200 hover:border-purple-400 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center ${
+                  staffCardTab === 'ADD' ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-700'
                 }`}
               >
-                {s.isActive ? 'Active' : 'Deactivated'}
+                <UserPlus className="w-5 h-5" />
+              </span>
+              <span className={`text-xs font-extrabold ${staffCardTab === 'ADD' ? 'text-purple-100' : 'text-purple-600'}`}>
+                New Employee
+              </span>
+            </div>
+            <div className="text-base font-black">Add Staff</div>
+            <div className={`text-xs ${staffCardTab === 'ADD' ? 'text-purple-100' : 'text-slate-500'}`}>
+              Create staff with Emp ID, name, role &amp; contact
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setStaffCardTab('ALL')}
+            className={`text-left p-5 rounded-3xl border transition cursor-pointer shadow-2xs space-y-2 ${
+              staffCardTab === 'ALL'
+                ? 'bg-purple-600 border-purple-600 text-white shadow-md'
+                : 'bg-white border-purple-100 hover:border-purple-300 text-slate-900'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center ${
+                  staffCardTab === 'ALL' ? 'bg-white/20 text-white' : 'bg-purple-100 text-purple-700'
+                }`}
+              >
+                <Users className="w-5 h-5" />
+              </span>
+              <span className="text-2xl font-black">{staff.length}</span>
+            </div>
+            <div className="text-base font-black">All Staff</div>
+            <div className={`text-xs ${staffCardTab === 'ALL' ? 'text-purple-100' : 'text-slate-500'}`}>
+              View employees by branch &amp; inspect details
+            </div>
+          </button>
+        </div>
+
+        {/* ADD STAFF FORM */}
+        {staffCardTab === 'ADD' && (
+          <form
+            onSubmit={e => {
+              e.preventDefault();
+              if (!staffForm.name.trim() || !staffForm.employeeId.trim() || !staffForm.mobile.trim()) {
+                onShowToast('Please enter Employee ID, Staff Name, and Mobile Number.');
+                return;
+              }
+              const targetBranch =
+                branches.find(b => b.id === staffForm.branchId) || branches[0];
+              onAddStaff({
+                id: `st_${Date.now()}`,
+                employeeId: staffForm.employeeId.trim(),
+                name: staffForm.name.trim(),
+                mobile: staffForm.mobile.trim(),
+                email: staffForm.email.trim() || undefined,
+                role: staffForm.role,
+                branchId: targetBranch?.id,
+                branchName: targetBranch?.name,
+                photoUrl: staffForm.photoUrl || undefined,
+                pharmacistRegNo: staffForm.regNo.trim() || undefined,
+                isActive: true,
+                attendanceToday: 'PRESENT',
+                lastLogin: 'Just added',
+                salesHandledToday: 0,
+              });
+              setStaffForm({
+                employeeId: '',
+                name: '',
+                mobile: '',
+                email: '',
+                role: 'BILLING_STAFF',
+                branchId: branches[0]?.id || '',
+                photoUrl: '',
+                regNo: '',
+              });
+              setStaffCardTab('ALL');
+            }}
+            className="p-5 rounded-3xl bg-white border border-purple-200 space-y-4 shadow-2xs"
+          >
+            <h2 className="text-sm font-black text-slate-900">Create New Staff Member</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Employee ID (Emp ID) *</label>
+                <input
+                  required
+                  placeholder="e.g. EMP-101"
+                  value={staffForm.employeeId}
+                  onChange={e => setStaffForm(p => ({ ...p, employeeId: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Staff Name *</label>
+                <input
+                  required
+                  placeholder="Full Name"
+                  value={staffForm.name}
+                  onChange={e => setStaffForm(p => ({ ...p, name: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Staff Role *</label>
+                <select
+                  value={staffForm.role}
+                  onChange={e => setStaffForm(p => ({ ...p, role: e.target.value as StaffRoleId }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                >
+                  {ROLE_MATRIX.filter(r => r.role !== 'SUPER_ADMIN').map(r => (
+                    <option key={r.role} value={r.role}>{r.title}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Mobile Number *</label>
+                <input
+                  required
+                  placeholder="+91 98765 43210"
+                  value={staffForm.mobile}
+                  onChange={e => setStaffForm(p => ({ ...p, mobile: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Email Address</label>
+                <input
+                  type="email"
+                  placeholder="staff@pharmacy.com"
+                  value={staffForm.email}
+                  onChange={e => setStaffForm(p => ({ ...p, email: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                />
+              </div>
+              {branches.length > 1 && (
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">Assign Branch *</label>
+                  <select
+                    value={staffForm.branchId}
+                    onChange={e => setStaffForm(p => ({ ...p, branchId: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-bold"
+                  >
+                    {branches.map(b => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Pharmacist Reg No (Optional)</label>
+                <input
+                  placeholder="If Registered Pharmacist"
+                  value={staffForm.regNo}
+                  onChange={e => setStaffForm(p => ({ ...p, regNo: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Employee Photo (Optional)</label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      setStaffForm(p => ({
+                        ...p,
+                        photoUrl: typeof reader.result === 'string' ? reader.result : '',
+                      }));
+                    };
+                    reader.readAsDataURL(file);
+                  }}
+                  className="w-full px-3 py-1.5 rounded-xl bg-[#FAF8FF] border border-purple-200 text-[11px]"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end">
+              <button type="submit" className="px-5 py-2.5 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
+                + Create Staff Member
               </button>
             </div>
-          ))}
-        </div>
+          </form>
+        )}
+
+        {/* ALL STAFF SECTION (1x3 GRID + BRANCH FILTER IF > 1 BRANCH + DETAIL PANEL) */}
+        {staffCardTab === 'ALL' && (
+          <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-purple-50 pb-3">
+              <div>
+                <h2 className="text-sm font-black text-slate-900">
+                  All Staff ({visibleStaff.length})
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  Click any employee card to view full details
+                </p>
+              </div>
+              {branches.length > 1 && (
+                <select
+                  value={staffBranchFilter}
+                  onChange={e => setStaffBranchFilter(e.target.value)}
+                  className="px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-purple-800"
+                >
+                  <option value="ALL">All Branches ({branches.length})</option>
+                  {branches.map(b => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {visibleStaff.length === 0 ? (
+              <div className="py-10 text-center text-xs text-slate-500 font-semibold">
+                No staff added yet. Click &ldquo;Add Staff&rdquo; above to create your first employee.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {visibleStaff.map(s => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSelectedStaffMember(s)}
+                    className={`text-left p-4 rounded-3xl border transition cursor-pointer flex items-center space-x-3.5 ${
+                      selectedStaffMember?.id === s.id
+                        ? 'bg-purple-50 border-purple-400 shadow-sm'
+                        : 'bg-[#FAF8FF] border-purple-100 hover:border-purple-300'
+                    }`}
+                  >
+                    {s.photoUrl ? (
+                      <img
+                        src={s.photoUrl}
+                        alt={s.name}
+                        className="w-14 h-14 rounded-2xl object-cover border border-purple-200 shrink-0"
+                      />
+                    ) : (
+                      <div className="w-14 h-14 rounded-2xl bg-purple-600 text-white flex items-center justify-center text-lg font-black shrink-0">
+                        {s.name
+                          .split(' ')
+                          .map(n => n[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-sm font-black text-slate-900 truncate">{s.name}</div>
+                      <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">
+                        {s.role.replace(/_/g, ' ')}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Selected Employee Full Detail Card */}
+            {selectedStaffMember && (
+              <div className="mt-4 p-5 rounded-3xl bg-white border-2 border-purple-300 space-y-4 shadow-md">
+                <div className="flex items-start justify-between gap-3 border-b border-purple-100 pb-3">
+                  <div className="flex items-center space-x-3.5">
+                    {selectedStaffMember.photoUrl ? (
+                      <img
+                        src={selectedStaffMember.photoUrl}
+                        alt={selectedStaffMember.name}
+                        className="w-16 h-16 rounded-2xl object-cover border border-purple-200"
+                      />
+                    ) : (
+                      <div className="w-16 h-16 rounded-2xl bg-purple-600 text-white flex items-center justify-center text-xl font-black">
+                        {selectedStaffMember.name
+                          .split(' ')
+                          .map(n => n[0])
+                          .join('')
+                          .slice(0, 2)
+                          .toUpperCase()}
+                      </div>
+                    )}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-black text-slate-900">
+                          {selectedStaffMember.name}
+                        </h3>
+                        {selectedStaffMember.employeeId && (
+                          <span className="px-2.5 py-0.5 rounded-full bg-purple-600 text-white font-mono text-[10px] font-black">
+                            {selectedStaffMember.employeeId}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-bold text-purple-700 mt-0.5">
+                        {selectedStaffMember.role.replace(/_/g, ' ')}
+                        {selectedStaffMember.branchName ? ` • ${selectedStaffMember.branchName}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedStaffMember(null)}
+                    className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-100">
+                    <div className="text-[10px] font-bold text-slate-500 flex items-center space-x-1">
+                      <Phone className="w-3 h-3" />
+                      <span>Mobile</span>
+                    </div>
+                    <div className="font-black text-slate-900 mt-0.5">{selectedStaffMember.mobile}</div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-100">
+                    <div className="text-[10px] font-bold text-slate-500 flex items-center space-x-1">
+                      <Mail className="w-3 h-3" />
+                      <span>Email</span>
+                    </div>
+                    <div className="font-black text-slate-900 mt-0.5 truncate">
+                      {selectedStaffMember.email || 'Not provided'}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-100">
+                    <div className="text-[10px] font-bold text-slate-500">Attendance &amp; Sales Today</div>
+                    <div className="font-black text-emerald-700 mt-0.5">
+                      {selectedStaffMember.attendanceToday} • ₹{selectedStaffMember.salesHandledToday}
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex items-center justify-between">
+                    <div>
+                      <div className="text-[10px] font-bold text-slate-500">Status</div>
+                      <div className="font-black text-slate-900 mt-0.5">
+                        {selectedStaffMember.isActive ? 'ACTIVE' : 'DEACTIVATED'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleStaffStatus(selectedStaffMember.id);
+                        setSelectedStaffMember(prev =>
+                          prev ? { ...prev, isActive: !prev.isActive } : null
+                        );
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer ${
+                        selectedStaffMember.isActive
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-emerald-600 text-white'
+                      }`}
+                    >
+                      {selectedStaffMember.isActive ? 'Deactivate' : 'Activate'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }

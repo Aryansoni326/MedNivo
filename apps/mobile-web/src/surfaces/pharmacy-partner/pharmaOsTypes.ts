@@ -307,9 +307,14 @@ export interface DeliveryOrderRecord {
 
 export interface StaffMemberRecord {
   id: string;
+  employeeId?: string;
   name: string;
   mobile: string;
+  email?: string;
   role: StaffRoleId;
+  branchId?: string;
+  branchName?: string;
+  photoUrl?: string;
   pharmacistRegNo?: string;
   isActive: boolean;
   attendanceToday: 'PRESENT' | 'LEAVE' | 'OFF';
