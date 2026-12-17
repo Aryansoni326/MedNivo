@@ -33,6 +33,8 @@ import {
   Layers,
   Headphones,
   Building2,
+  Power,
+  ArrowLeft,
 } from 'lucide-react';
 import {
   PharmaBatchItem,
@@ -64,6 +66,10 @@ interface PosBillingSalesModulesProps {
   pharmacyProfile?: PharmacyProfileData;
   activeStaffLabel?: string;
   onOpenPharmacyProfile?: () => void;
+  isAcceptingOrders?: boolean;
+  onToggleAcceptingOrders?: (accepting: boolean) => void;
+  isOwnerViewingPos?: boolean;
+  onBackToOwnerAdmin?: () => void;
   medicines: PharmaMedicineItem[];
   batches: PharmaBatchItem[];
   customers: PharmaCustomerRecord[];
@@ -83,6 +89,10 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
   pharmacyProfile,
   activeStaffLabel,
   onOpenPharmacyProfile,
+  isAcceptingOrders = true,
+  onToggleAcceptingOrders,
+  isOwnerViewingPos = false,
+  onBackToOwnerAdmin,
   medicines,
   batches,
   customers,
@@ -101,7 +111,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
   const [posSubTab, setPosSubTab] = useState<
     'COUNTER' | 'CATEGORIES' | 'LIVE_CATALOG' | 'TODAY_BILLS' | 'RETURNS' | 'SUPPORT'
   >('COUNTER');
-  const [counterBox, setCounterBox] = useState<'BILLING' | 'ORDERS' | 'REQUESTS' | 'TODAY_COUNTER'>('BILLING');
+  const [counterBox, setCounterBox] = useState<'BILLING' | 'ORDERS' | 'REQUESTS' | 'TODAY_COUNTER' | null>(null);
   const [activeOtpOrderId, setActiveOtpOrderId] = useState<string | null>(null);
   const [orderFulfilmentFilter, setOrderFulfilmentFilter] = useState<'ALL' | 'DELIVERY' | 'PICKUP'>('ALL');
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
@@ -1068,93 +1078,34 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
     };
 
     return (
-      <div className="flex flex-col md:flex-row min-h-[calc(100vh-5rem)] w-full">
-        {/* LEFT STATIC DESKTOP SOFTWARE SIDEBAR (Fixed, does not move or scroll with main page) */}
-        <aside className="w-full md:w-64 lg:w-72 shrink-0 bg-white text-slate-900 p-4 border-r border-purple-200/80 md:fixed md:top-20 md:left-0 md:bottom-0 md:z-30 flex flex-col justify-between shadow-2xs overflow-y-auto">
-          <div className="space-y-3">
-            {/* Clickable Live Today KPIs */}
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveOtpOrderId(null);
-                  setInvoiceSearchQuery('');
-                  setPosSubTab('TODAY_BILLS');
-                  onShowToast(`Showing all ${todayBillsCount} bills generated today`);
-                }}
-                title="Click to view all bills generated today"
-                className={`w-full text-left p-3.5 rounded-2xl bg-gradient-to-br from-purple-600 to-violet-700 text-white space-y-0.5 shadow-sm cursor-pointer hover:brightness-105 transition ${
-                  posSubTab === 'TODAY_BILLS' ? 'ring-2 ring-purple-300 ring-offset-2' : ''
-                }`}
-              >
-                <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider text-purple-100">
-                  <span>Total Sales Today</span>
-                  <IndianRupee className="w-3.5 h-3.5 text-purple-200" />
+      <div className="flex flex-col md:flex-row min-h-screen w-full">
+        {/* LEFT STATIC DESKTOP SOFTWARE SIDEBAR (Fixed from top-0 to bottom-0, does not move or scroll) */}
+        <aside className="w-full md:w-64 lg:w-72 shrink-0 bg-white text-slate-900 p-4 border-r border-purple-200/80 md:fixed md:top-0 md:left-0 md:bottom-0 md:z-30 flex flex-col justify-between shadow-2xs overflow-y-auto">
+          <div className="space-y-4">
+            {/* Static MedNivo Logo & Pharmacy Brand Header */}
+            <div className="pb-3 border-b border-purple-100 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <img
+                  src="/mednivo-logo.png"
+                  alt="MedNivo"
+                  className="h-8 w-auto object-contain"
+                />
+                <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black tracking-wider">
+                  PHARMAOS
+                </span>
+              </div>
+              <div className="px-1">
+                <div className="text-xs font-black text-slate-900 truncate">
+                  {pharmacyProfile?.pharmacyName || 'MedNivo Pharmacy'}
                 </div>
-                <div className="text-xl font-black tracking-tight">
-                  ₹{todaySalesTotal.toLocaleString('en-IN')}
+                <div className="text-[10px] font-semibold text-slate-500 truncate">
+                  Pharmacy Billing &amp; Counter Software
                 </div>
-                <div className="flex items-center justify-between text-[10px] text-purple-100/95 font-semibold pt-0.5">
-                  <span>Cash • UPI • Card</span>
-                  <span className="underline">View Bills →</span>
-                </div>
-              </button>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveOtpOrderId(null);
-                    setInvoiceSearchQuery('');
-                    setPosSubTab('TODAY_BILLS');
-                  }}
-                  title="Click to inspect today's bills"
-                  className={`p-2.5 rounded-xl text-left border cursor-pointer transition ${
-                    posSubTab === 'TODAY_BILLS'
-                      ? 'bg-purple-50 border-purple-400'
-                      : 'bg-[#FAF8FF] border-purple-200/70 hover:border-purple-400'
-                  }`}
-                >
-                  <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 block">
-                    Bills Today
-                  </span>
-                  <div className="flex items-baseline justify-between mt-0.5">
-                    <span className="text-base font-black text-purple-700">{todayBillsCount}</span>
-                    <span className="text-[9px] font-bold text-purple-600">Open →</span>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveOtpOrderId(null);
-                    setLiveCatalogCat('ALL');
-                    setLiveStockFilter('LOW_OUT');
-                    setPosSubTab('LIVE_CATALOG');
-                    onShowToast(`Showing ${lowStockCount} low / out-of-stock item(s)`);
-                  }}
-                  title="Click to inspect low stock items"
-                  className={`p-2.5 rounded-xl text-left border cursor-pointer transition ${
-                    posSubTab === 'LIVE_CATALOG' && liveStockFilter === 'LOW_OUT'
-                      ? 'bg-amber-50 border-amber-400'
-                      : 'bg-[#FAF8FF] border-purple-200/70 hover:border-amber-400'
-                  }`}
-                >
-                  <span className="text-[9px] font-extrabold uppercase tracking-wider text-slate-500 block">
-                    Low Stock
-                  </span>
-                  <div className="flex items-baseline justify-between mt-0.5">
-                    <span className={`text-base font-black ${lowStockCount > 0 ? 'text-amber-600' : 'text-emerald-700'}`}>
-                      {lowStockCount}
-                    </span>
-                    <span className="text-[9px] font-bold text-amber-700">Check →</span>
-                  </div>
-                </button>
               </div>
             </div>
 
             {/* Sidebar Navigation Menu */}
-            <div className="space-y-1 pt-2 border-t border-purple-100">
+            <div className="space-y-1">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-1.5 pb-1">
                 Pharmacy Software
               </div>
@@ -1238,7 +1189,17 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
           </div>
 
           {/* Bottom Staff / Owner Profile */}
-          <div className="pt-3 mt-3 border-t border-purple-100 shrink-0">
+          <div className="pt-3 mt-3 border-t border-purple-100 shrink-0 space-y-2">
+            {isOwnerViewingPos && onBackToOwnerAdmin && (
+              <button
+                type="button"
+                onClick={onBackToOwnerAdmin}
+                className="w-full px-3 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 text-xs font-extrabold flex items-center justify-center space-x-1.5 transition cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Owner Admin</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onOpenPharmacyProfile?.()}
@@ -1260,103 +1221,40 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
         </aside>
 
         {/* MAIN RIGHT WORKSPACE */}
-        <div className="flex-1 min-w-0 w-full md:ml-64 lg:ml-72 p-3.5 sm:p-4 space-y-3">
-          {/* Executive Software Header Bar */}
+        <div className="flex-1 min-w-0 w-full md:ml-64 lg:ml-72 p-4 sm:p-5 space-y-4">
+          {/* Greetings Header for Employee / Owner */}
           {!activeOtpOrder && (
-            <div className="px-4 py-3 rounded-2xl bg-white border border-purple-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+            <div className="px-5 py-4 rounded-2xl bg-white border border-purple-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-purple-600">
-                  {posSubTab === 'COUNTER'
-                    ? 'Dashboard - Create Bill, Confirm Orders, Request Orders & Today\'s Counter'
-                    : posSubTab === 'CATEGORIES'
-                      ? 'Store Categories & Product Classification'
-                      : posSubTab === 'TODAY_BILLS'
-                        ? 'All Bills Generated Today & PDF Archives'
-                        : posSubTab === 'LIVE_CATALOG'
-                          ? 'Inventory Check & Owner-Synced Catalog'
-                          : posSubTab === 'RETURNS'
-                            ? 'Returns, Exchanges & Stock Restock'
-                            : 'Customer Support & Directory'}
-                </span>
-                <h1 className="text-base font-black text-slate-900">
-                  {posSubTab === 'COUNTER'
-                    ? 'Pharmacy Software Dashboard'
-                    : posSubTab === 'CATEGORIES'
-                      ? 'Medicine Categories'
-                      : posSubTab === 'TODAY_BILLS'
-                        ? `Bills (${todayBillsCount}) & Invoice Search`
-                        : posSubTab === 'LIVE_CATALOG'
-                          ? liveStockFilter === 'LOW_OUT'
-                            ? `Low & Out-of-Stock Inventory (${lowStockCount})`
-                            : 'Medicine Inventory & Live Store Catalog'
-                          : posSubTab === 'RETURNS'
-                            ? 'Returns & Refunds'
-                            : 'Customer Support & Directory'}
+                <div className="text-[11px] font-extrabold uppercase tracking-wider text-purple-600">
+                  {pharmacyProfile?.pharmacyName || 'MedNivo PharmaOS'} -{' '}
+                  {new Date().toLocaleDateString('en-IN', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </div>
+                <h1 className="text-lg sm:text-xl font-black text-slate-900 mt-0.5">
+                  {new Date().getHours() < 12
+                    ? 'Good Morning'
+                    : new Date().getHours() < 17
+                      ? 'Good Afternoon'
+                      : 'Good Evening'}
+                  , {activeStaffLabel || pharmacyProfile?.ownerName || 'Team'}
                 </h1>
               </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-[11px] font-extrabold">
-                <div className="inline-flex items-center rounded-xl bg-[#FAF8FF] border border-purple-200 p-0.5">
+              <div className="flex items-center gap-2">
+                {isOwnerViewingPos && onBackToOwnerAdmin && (
                   <button
                     type="button"
-                    onClick={() => setPrintMode('A4')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
-                      printMode === 'A4' ? 'bg-purple-600 text-white' : 'text-slate-600'
-                    }`}
+                    onClick={onBackToOwnerAdmin}
+                    className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold inline-flex items-center space-x-1.5 shadow-xs cursor-pointer"
                   >
-                    A4
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Back to Owner Admin</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setPrintMode('THERMAL')}
-                    className={`px-2 py-1 rounded-lg text-[10px] font-black cursor-pointer ${
-                      printMode === 'THERMAL' ? 'bg-purple-600 text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    80mm
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleOpenGstTaxInvoice}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white inline-flex items-center space-x-1.5 shadow-xs cursor-pointer"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>GST Tax Invoice</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBillingCustomerMode('WALKIN_MANUAL');
-                    setPosSubTab('COUNTER');
-                    setCounterBox('BILLING');
-                    onShowToast('Switched to Walk-in / Manual Bill mode');
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white inline-flex items-center space-x-1.5 shadow-xs cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5" />
-                  <span>+ Walk-In Manual Bill</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPosSubTab('COUNTER');
-                    setCounterBox('ORDERS');
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 cursor-pointer"
-                >
-                  {pendingOrdersCount} Confirm Orders
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLiveStockFilter('ALL');
-                    setPosSubTab('LIVE_CATALOG');
-                  }}
-                  className="px-3 py-1.5 rounded-xl bg-[#FAF8FF] hover:bg-purple-50 border border-purple-200 text-slate-700 cursor-pointer"
-                >
-                  Stock ({medicines.length})
-                </button>
+                )}
               </div>
             </div>
           )}
@@ -1506,112 +1404,175 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
             </div>
           ) : (
             <>
-              {/* SUB-TAB 1: ZERO-SCROLL POS BILLING TERMINAL WITH 4 GRADIENT LAUNCHER CARDS */}
+              {/* SUB-TAB 1: PHARMACY SOFTWARE DASHBOARD */}
               {posSubTab === 'COUNTER' && (
-                <div className="space-y-3">
-                  {/* 4 GRADIENT CLICKABLE ACTION CARDS (FULL TITLES, NO TRUNCATION) */}
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="space-y-4">
+                  {/* SERVICE ON/OFF CONTROL BAR: ACCEPT ORDERS (CHECK IN) / CLOSE PHARMACY (CHECK OUT) */}
+                  <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center space-x-3">
+                      <div
+                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                          isAcceptingOrders
+                            ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                            : 'bg-rose-50 text-rose-600 border border-rose-200'
+                        }`}
+                      >
+                        <Power className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center space-x-2">
+                          <span className="text-sm font-black text-slate-900">
+                            Store Order Service Status
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
+                              isAcceptingOrders
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-rose-100 text-rose-800'
+                            }`}
+                          >
+                            {isAcceptingOrders ? 'LIVE - Accepting Orders' : 'CLOSED - Not Accepting Orders'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {isAcceptingOrders
+                            ? 'Your pharmacy is Checked In. Patients can search & place medicine orders on Mobile App and Website.'
+                            : 'Your pharmacy is Checked Out. Medicine order service is paused on Mobile App and Website.'}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => onToggleAcceptingOrders?.(true)}
+                        disabled={isAcceptingOrders}
+                        className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                          isAcceptingOrders
+                            ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-200 cursor-default'
+                            : 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200'
+                        }`}
+                      >
+                        Accept Orders (Check In)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleAcceptingOrders?.(false)}
+                        disabled={!isAcceptingOrders}
+                        className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                          !isAcceptingOrders
+                            ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-200 cursor-default'
+                            : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200'
+                        }`}
+                      >
+                        Close Pharmacy (Check Out)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 4 MODERN PROFESSIONAL DASHBOARD CARDS (1 x 4 GRID) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <button
                       type="button"
-                      onClick={() => setCounterBox('BILLING')}
-                      className={`p-3 rounded-2xl text-left transition cursor-pointer bg-gradient-to-br from-purple-600 to-violet-700 text-white space-y-2 ${
+                      onClick={() => setCounterBox(prev => (prev === 'BILLING' ? null : 'BILLING'))}
+                      className={`p-5 rounded-2xl text-left bg-white border transition cursor-pointer flex flex-col justify-between space-y-4 ${
                         counterBox === 'BILLING'
-                          ? 'ring-2 ring-purple-400 ring-offset-2 shadow-md'
-                          : 'opacity-90 hover:opacity-100 shadow-xs'
+                          ? 'border-purple-500 ring-2 ring-purple-200 shadow-md'
+                          : 'border-slate-200/90 hover:border-purple-300 hover:shadow-sm'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                          <ShoppingCart className="w-4 h-4 text-white" />
+                        <div className="w-10 h-10 rounded-xl bg-purple-50 border border-purple-100 flex items-center justify-center shrink-0">
+                          <ShoppingCart className="w-5 h-5 text-purple-600" />
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-white text-purple-700 text-[10px] font-black shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[11px] font-extrabold border border-purple-100">
                           {cart.length} items
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-black leading-tight">Create Bill</div>
-                        <div className="text-[10px] text-purple-100 font-medium mt-0.5">
-                          Search &amp; Manual Bill
+                        <div className="text-base font-black text-slate-900">Create Bill</div>
+                        <div className="text-xs text-slate-500 font-medium mt-1">
+                          Walk-in &amp; Counter Billing
                         </div>
                       </div>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setCounterBox('ORDERS')}
-                      className={`p-3 rounded-2xl text-left transition cursor-pointer bg-gradient-to-br from-blue-600 to-indigo-700 text-white space-y-2 ${
+                      onClick={() => setCounterBox(prev => (prev === 'ORDERS' ? null : 'ORDERS'))}
+                      className={`p-5 rounded-2xl text-left bg-white border transition cursor-pointer flex flex-col justify-between space-y-4 ${
                         counterBox === 'ORDERS'
-                          ? 'ring-2 ring-blue-400 ring-offset-2 shadow-md'
-                          : 'opacity-90 hover:opacity-100 shadow-xs'
+                          ? 'border-blue-500 ring-2 ring-blue-200 shadow-md'
+                          : 'border-slate-200/90 hover:border-blue-300 hover:shadow-sm'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                          <KeyRound className="w-4 h-4 text-white" />
+                        <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+                          <KeyRound className="w-5 h-5 text-blue-600" />
                         </div>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border ${
                             pendingOrdersCount > 0
-                              ? 'bg-amber-300 text-slate-950'
-                              : 'bg-white text-blue-700'
+                              ? 'bg-amber-50 text-amber-800 border-amber-200'
+                              : 'bg-blue-50 text-blue-700 border-blue-100'
                           }`}
                         >
                           {pendingOrdersCount} Active
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-black leading-tight">Confirm Orders</div>
-                        <div className="text-[10px] text-blue-100 font-medium mt-0.5">
-                          App / Web &amp; OTP
+                        <div className="text-base font-black text-slate-900">Confirm Orders</div>
+                        <div className="text-xs text-slate-500 font-medium mt-1">
+                          App / Web &amp; OTP Pickup
                         </div>
                       </div>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setCounterBox('REQUESTS')}
-                      className={`p-3 rounded-2xl text-left transition cursor-pointer bg-gradient-to-br from-emerald-600 to-teal-700 text-white space-y-2 ${
+                      onClick={() => setCounterBox(prev => (prev === 'REQUESTS' ? null : 'REQUESTS'))}
+                      className={`p-5 rounded-2xl text-left bg-white border transition cursor-pointer flex flex-col justify-between space-y-4 ${
                         counterBox === 'REQUESTS'
-                          ? 'ring-2 ring-emerald-400 ring-offset-2 shadow-md'
-                          : 'opacity-90 hover:opacity-100 shadow-xs'
+                          ? 'border-emerald-500 ring-2 ring-emerald-200 shadow-md'
+                          : 'border-slate-200/90 hover:border-emerald-300 hover:shadow-sm'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                          <Radio className="w-4 h-4 text-white" />
+                        <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center shrink-0">
+                          <Radio className="w-5 h-5 text-emerald-600" />
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-white text-emerald-700 text-[10px] font-black shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-extrabold border border-emerald-100">
                           {pendingHitlCount} Pending
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-black leading-tight">Request Orders</div>
-                        <div className="text-[10px] text-emerald-100 font-medium mt-0.5">
-                          Staff HITL Verify
+                        <div className="text-base font-black text-slate-900">Request Orders</div>
+                        <div className="text-xs text-slate-500 font-medium mt-1">
+                          Staff HITL Verification
                         </div>
                       </div>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setCounterBox('TODAY_COUNTER')}
-                      className={`p-3 rounded-2xl text-left transition cursor-pointer bg-gradient-to-br from-amber-500 to-orange-600 text-white space-y-2 ${
+                      onClick={() => setCounterBox(prev => (prev === 'TODAY_COUNTER' ? null : 'TODAY_COUNTER'))}
+                      className={`p-5 rounded-2xl text-left bg-white border transition cursor-pointer flex flex-col justify-between space-y-4 ${
                         counterBox === 'TODAY_COUNTER'
-                          ? 'ring-2 ring-amber-400 ring-offset-2 shadow-md'
-                          : 'opacity-90 hover:opacity-100 shadow-xs'
+                          ? 'border-amber-500 ring-2 ring-amber-200 shadow-md'
+                          : 'border-slate-200/90 hover:border-amber-300 hover:shadow-sm'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                          <Receipt className="w-4 h-4 text-white" />
+                        <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center shrink-0">
+                          <Receipt className="w-5 h-5 text-amber-600" />
                         </div>
-                        <span className="px-2 py-0.5 rounded-full bg-white text-orange-700 text-[10px] font-black shrink-0">
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-extrabold border border-amber-100">
                           {todayBillsCount} Bills
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-black leading-tight">Today&apos;s Counter</div>
-                        <div className="text-[10px] text-amber-100 font-medium mt-0.5">
+                        <div className="text-base font-black text-slate-900">Today&apos;s Counter</div>
+                        <div className="text-xs text-slate-500 font-medium mt-1">
                           All Today&apos;s Bills
                         </div>
                       </div>

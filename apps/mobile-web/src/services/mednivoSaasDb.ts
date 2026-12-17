@@ -1966,3 +1966,15 @@ export function verifyOtpAndFinalizeCustomerOrderInSaasDb(
 
   return { ok: true, order: updatedOrder };
 }
+
+/** Toggle whether a pharmacy branch is Checked In (Accepting Orders) or Checked Out (Closed) on Mobile App & Website */
+export function setPharmacyAcceptingOrders(branchId: string, isAccepting: boolean): void {
+  updateSaasDb(prev => ({
+    ...prev,
+    tenants: prev.tenants.map(t =>
+      t.branchId === branchId
+        ? { ...t, isActive: isAccepting, updatedAt: new Date().toISOString() }
+        : t
+    ),
+  }));
+}

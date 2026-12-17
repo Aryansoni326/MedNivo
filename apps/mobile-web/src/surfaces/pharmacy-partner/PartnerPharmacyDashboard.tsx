@@ -61,6 +61,7 @@ import {
   getBranchOwnedSaasProducts,
   resolveCoordinatesFromLocation,
   SaasProductRecord,
+  setPharmacyAcceptingOrders,
   useMedNivoSaasDb,
 } from '../../services/mednivoSaasDb';
 import { PharmacyProfileModule } from './modules/PharmacyProfileModule';
@@ -768,62 +769,8 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
 
   return (
     <div className="min-h-screen bg-[#FAF8FF] text-slate-900 flex flex-col font-sans">
-      {/* Owner-only return bar when Owner is viewing Pharmacy Software */}
-      {activePortal === 'POS_SOFTWARE' && isOwnerViewingPos && (
-        <div className="bg-purple-900 text-white px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs">
-          <span className="font-bold text-purple-100">
-            Viewing Pharmacy Billing Software as Owner
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              try {
-                sessionStorage.removeItem('mednivo_owner_viewing_pos');
-              } catch {
-                // ignore
-              }
-              setUnlockedPortals(prev =>
-                prev.includes('OWNER_ADMIN') ? prev : [...prev, 'OWNER_ADMIN']
-              );
-              navigatePortalRoute('OWNER_ADMIN');
-            }}
-            className="px-3.5 py-1.5 rounded-xl bg-white text-purple-900 hover:bg-purple-100 text-xs font-extrabold cursor-pointer transition"
-          >
-            ← Back to Owner Admin
-          </button>
-        </div>
-      )}
-
-      {/* Static Top Navbar for Pharmacy Software (POS) Only - Removed from all Admin Panels */}
-      {activePortal === 'POS_SOFTWARE' && (
-        <PartnerTopNavbar
-          storeName={profile.pharmacyName}
-          licenseLabel={activeTenant.isVerified ? 'Form 20/21 Verified' : 'Pending Verification'}
-          locationText={profile.gpsLocation}
-          onOpenLocationPicker={() => setIsLocationPickerOpen(true)}
-          searchQuery={searchQuery}
-          onSearchQueryChange={setSearchQuery}
-          onSubmitSearch={q => {
-            if (q.trim()) showToast(`Searching shared DB for "${q.trim()}"`);
-          }}
-          onOpenVoiceSearch={() => setIsVoiceModalOpen(true)}
-          onOpenCameraScan={() => setIsCameraModalOpen(true)}
-          notifications={notifications}
-          onSelectNotification={n => {
-            setNotifications(prev => prev.map(x => (x.id === n.id ? { ...x, read: true } : x)));
-          }}
-          matchingMissions={matchingMissions}
-          matchingMedicines={matchingMedicines}
-          onSelectMedicineHit={med => setSearchQuery(med.brandName)}
-          onSelectMissionHit={m => setSearchQuery(m.missionId)}
-          onOpenPharmacyProfile={() => setShowProfilePage(true)}
-          onNavigateModule={() => setShowProfilePage(false)}
-          isProfileActive={showProfilePage}
-        />
-      )}
-
       {toastMsg && (
-        <div className="fixed top-24 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-purple-700 text-white text-xs font-extrabold shadow-lg flex items-center space-x-1.5 whitespace-nowrap">
+        <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-purple-700 text-white text-xs font-extrabold shadow-lg flex items-center space-x-1.5 whitespace-nowrap">
           <CheckCircle2 className="w-3.5 h-3.5" />
           <span>{toastMsg}</span>
         </div>
@@ -920,6 +867,27 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
                 : staff.find(s => s.id === activePosStaffId)?.name || profile.ownerName
             }
             onOpenPharmacyProfile={() => setShowProfilePage(true)}
+            isAcceptingOrders={activeTenant.isActive}
+            onToggleAcceptingOrders={accepting => {
+              setPharmacyAcceptingOrders(activeTenant.branchId, accepting);
+              showToast(
+                accepting
+                  ? 'Checked In: Pharmacy is now LIVE & Accepting Orders on Mobile App & Website'
+                  : 'Checked Out: Pharmacy Closed & no longer accepting orders'
+              );
+            }}
+            isOwnerViewingPos={isOwnerViewingPos}
+            onBackToOwnerAdmin={() => {
+              try {
+                sessionStorage.removeItem('mednivo_owner_viewing_pos');
+              } catch {
+                // ignore
+              }
+              setUnlockedPortals(prev =>
+                prev.includes('OWNER_ADMIN') ? prev : [...prev, 'OWNER_ADMIN']
+              );
+              navigatePortalRoute('OWNER_ADMIN');
+            }}
             medicines={medicines}
             batches={batches}
             customers={syncedCustomers}
