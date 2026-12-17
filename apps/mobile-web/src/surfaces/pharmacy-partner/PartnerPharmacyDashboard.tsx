@@ -709,8 +709,16 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
     showToast(`Scanned "${cleanQuery}"`);
   };
 
+  const isOwnerViewingPos = (() => {
+    try {
+      return sessionStorage.getItem('mednivo_owner_viewing_pos') === '1';
+    } catch {
+      return false;
+    }
+  })();
   const hasConfiguredPosStaff = staff.some(s => s.email && s.billingPassword && s.isActive);
-  const needsPosLogin = activePortal === 'POS_SOFTWARE' && hasConfiguredPosStaff && !activePosStaffId;
+  const needsPosLogin =
+    activePortal === 'POS_SOFTWARE' && hasConfiguredPosStaff && !activePosStaffId && !isOwnerViewingPos;
 
   // Dedicated Login Screen when accessing /SuperAdmin, /SuperStaffAdmin, /OwnerAdmin, or POS_SOFTWARE with staff credentials
   if (needsPosLogin || (activePortal !== 'POS_SOFTWARE' && !unlockedPortals.includes(activePortal))) {
@@ -761,6 +769,32 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
 
   return (
     <div className="min-h-screen bg-[#FAF8FF] text-slate-900 flex flex-col font-sans">
+      {/* Owner-only return bar when Owner is viewing Pharmacy Software */}
+      {activePortal === 'POS_SOFTWARE' && isOwnerViewingPos && (
+        <div className="bg-purple-900 text-white px-4 sm:px-6 py-2 flex items-center justify-between gap-3 text-xs">
+          <span className="font-bold text-purple-100">
+            Viewing Pharmacy Billing Software as Owner
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              try {
+                sessionStorage.removeItem('mednivo_owner_viewing_pos');
+              } catch {
+                // ignore
+              }
+              setUnlockedPortals(prev =>
+                prev.includes('OWNER_ADMIN') ? prev : [...prev, 'OWNER_ADMIN']
+              );
+              navigatePortalRoute('OWNER_ADMIN');
+            }}
+            className="px-3.5 py-1.5 rounded-xl bg-white text-purple-900 hover:bg-purple-100 text-xs font-extrabold cursor-pointer transition"
+          >
+            ← Back to Owner Admin
+          </button>
+        </div>
+      )}
+
       {/* Static Top Navbar for Pharmacy Software (POS) Only - Removed from all Admin Panels */}
       {activePortal === 'POS_SOFTWARE' && (
         <PartnerTopNavbar

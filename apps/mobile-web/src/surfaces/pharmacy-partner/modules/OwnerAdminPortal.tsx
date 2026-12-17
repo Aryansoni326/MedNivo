@@ -392,6 +392,22 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
                 <span>{t.label}</span>
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  sessionStorage.setItem('mednivo_owner_viewing_pos', '1');
+                } catch {
+                  // ignore
+                }
+                setMobileSidebarOpen(false);
+                props.onSwitchToPosBilling();
+              }}
+              className="w-full px-3.5 py-2.5 rounded-2xl text-xs font-extrabold flex items-center space-x-2.5 cursor-pointer transition text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200"
+            >
+              <Receipt className="w-4 h-4" />
+              <span>Pharmacy Software</span>
+            </button>
           </nav>
         </div>
 
@@ -451,7 +467,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
           <div className="p-4 rounded-3xl bg-white border border-purple-100 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-black text-slate-900">
-                {profile.pharmacyName} — Owner Account &amp; Profile
+                {profile.pharmacyName} - Owner Account &amp; Profile
               </h2>
               <p className="text-xs text-slate-500">
                 Manage pharmacy license details, store timings, and Owner Admin session.
@@ -495,7 +511,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
                     {greeting}, <span className="text-purple-700">{profile.ownerName}</span>!
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Welcome back to <strong>{profile.pharmacyName}</strong> — here is your live store overview.
+                    Welcome back to <strong>{profile.pharmacyName}</strong> - here is your live store overview.
                   </p>
                 </div>
                 <span className="px-3 py-1.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 text-[11px] font-bold text-purple-700 self-start sm:self-auto">

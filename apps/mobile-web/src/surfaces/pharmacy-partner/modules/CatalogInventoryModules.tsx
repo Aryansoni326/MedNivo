@@ -932,7 +932,7 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
               expiryDate: '2028-06-30',
             },
           ]);
-          onShowToast(`Loaded ${file.name} — review or add bill items below and click Save to Inventory.`);
+          onShowToast(`Loaded ${file.name} - review or add bill items below and click Save to Inventory.`);
         }
       } finally {
         setBillExtracting(false);

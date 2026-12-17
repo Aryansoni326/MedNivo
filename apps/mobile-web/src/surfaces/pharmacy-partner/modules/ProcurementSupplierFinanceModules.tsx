@@ -1124,7 +1124,7 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
             <div className="flex items-center justify-between border-b border-purple-50 pb-2.5">
               <h2 className="text-sm font-black text-slate-900">
                 {selectedFinancePanel === 'ONLINE'
-                  ? `Online Cash Transactions — UPI (${upiCount}) & Card (${cardCount})`
+                  ? `Online Cash Transactions - UPI (${upiCount}) & Card (${cardCount})`
                   : selectedFinancePanel === 'CASH'
                     ? `Today's Cash Transactions (${todayCashInvoices.length})`
                     : `Today's Expenses (${todayExpenses.length})`}
