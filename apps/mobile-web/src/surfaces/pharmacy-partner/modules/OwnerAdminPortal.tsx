@@ -476,9 +476,35 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
         </div>
       )}
 
-      {/* Owner Dashboard: 1x4 Main Cards + Recent Orders + Day/Week/Month/Year Analytics */}
+      {/* Owner Dashboard: Greeting + 1x4 Main Cards + Recent Orders + Day/Week/Month/Year Analytics */}
       {tab === 'overview' && (
         <div className="space-y-5">
+          {(() => {
+            const hr = new Date().getHours();
+            const greeting = hr < 12 ? 'Good Morning' : hr < 17 ? 'Good Afternoon' : 'Good Evening';
+            const todayLabel = new Date().toLocaleDateString('en-IN', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            });
+            return (
+              <div className="px-5 py-4 rounded-3xl bg-white border border-purple-100 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-base sm:text-lg font-black text-slate-900">
+                    {greeting}, <span className="text-purple-700">{profile.ownerName}</span>!
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Welcome back to <strong>{profile.pharmacyName}</strong> — here is your live store overview.
+                  </p>
+                </div>
+                <span className="px-3 py-1.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 text-[11px] font-bold text-purple-700 self-start sm:self-auto">
+                  {todayLabel}
+                </span>
+              </div>
+            );
+          })()}
+
           {/* 4 Main KPI Cards in 1x4 Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <div className="p-5 rounded-3xl bg-white border border-purple-100 shadow-2xs space-y-2">
