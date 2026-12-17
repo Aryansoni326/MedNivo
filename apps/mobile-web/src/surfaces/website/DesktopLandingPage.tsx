@@ -1031,22 +1031,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={
-                    isOwnerConfigured
-                      ? openOwnerLoginStep
-                      : savedRegistration?.status === 'APPROVED'
-                        ? openOwnerSetupStep
-                        : openRegisterPharmacyPage
-                  }
+                  onClick={openRegisterPharmacyPage}
                   className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
                 >
-                  <span>
-                    {isOwnerConfigured
-                      ? 'Your Owner Admin'
-                      : savedRegistration?.status === 'APPROVED'
-                        ? 'Login with Pharmacy'
-                        : 'Register Pharmacy'}
-                  </span>
+                  <span>Register Pharmacy</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </>
@@ -1899,21 +1887,11 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <div className="flex flex-nowrap sm:flex-wrap items-center justify-center sm:justify-start gap-2 sm:gap-3.5 pt-0.5 sm:pt-1">
               <button
                 type="button"
-                onClick={
-                  audience === 'patient'
-                    ? onGetYourMedicine
-                    : isOwnerConfigured
-                      ? openOwnerLoginStep
-                      : onOpenPartnerPortal
-                }
+                onClick={audience === 'patient' ? onGetYourMedicine : onOpenPartnerPortal}
                 className="px-3.5 py-2 sm:px-6 sm:py-3 rounded-xl sm:rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-black text-[12px] sm:text-sm flex items-center space-x-1.5 sm:space-x-2 shadow-lg shadow-purple-600/25 transition active:scale-98 cursor-pointer whitespace-nowrap"
               >
                 <span>
-                  {audience === 'patient'
-                    ? 'Get Your Medicine'
-                    : isOwnerConfigured
-                      ? 'Your Owner Admin'
-                      : 'Open Partner Pharmacy Desk'}
+                  {audience === 'patient' ? 'Get Your Medicine' : 'Open Partner Pharmacy Desk'}
                 </span>
                 <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </button>
