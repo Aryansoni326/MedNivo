@@ -716,9 +716,8 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
       return false;
     }
   })();
-  const hasConfiguredPosStaff = staff.some(s => s.email && s.billingPassword && s.isActive);
   const needsPosLogin =
-    activePortal === 'POS_SOFTWARE' && hasConfiguredPosStaff && !activePosStaffId && !isOwnerViewingPos;
+    activePortal === 'POS_SOFTWARE' && !activePosStaffId && !isOwnerViewingPos;
 
   // Dedicated Login Screen when accessing /SuperAdmin, /SuperStaffAdmin, /OwnerAdmin, or POS_SOFTWARE with staff credentials
   if (needsPosLogin || (activePortal !== 'POS_SOFTWARE' && !unlockedPortals.includes(activePortal))) {
@@ -915,6 +914,12 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
             activeView="pos"
             branchId={activeTenant.branchId}
             pharmacyProfile={profile}
+            activeStaffLabel={
+              activePosStaffId === 'OWNER_STAFF' || isOwnerViewingPos
+                ? `${profile.ownerName} (Owner)`
+                : staff.find(s => s.id === activePosStaffId)?.name || profile.ownerName
+            }
+            onOpenPharmacyProfile={() => setShowProfilePage(true)}
             medicines={medicines}
             batches={batches}
             customers={syncedCustomers}

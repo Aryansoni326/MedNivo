@@ -29,6 +29,10 @@ import {
   MapPin,
   Smartphone,
   Globe,
+  LayoutDashboard,
+  Layers,
+  Headphones,
+  Building2,
 } from 'lucide-react';
 import {
   PharmaBatchItem,
@@ -58,6 +62,8 @@ interface PosBillingSalesModulesProps {
   activeView: 'pos' | 'returns' | 'customers';
   branchId?: string;
   pharmacyProfile?: PharmacyProfileData;
+  activeStaffLabel?: string;
+  onOpenPharmacyProfile?: () => void;
   medicines: PharmaMedicineItem[];
   batches: PharmaBatchItem[];
   customers: PharmaCustomerRecord[];
@@ -75,6 +81,8 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
   activeView,
   branchId = 'branch_01',
   pharmacyProfile,
+  activeStaffLabel,
+  onOpenPharmacyProfile,
   medicines,
   batches,
   customers,
@@ -89,11 +97,11 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
 }) => {
   const [saasDb] = useMedNivoSaasDb();
 
-  // Professional POS Sub-Views (Default open: POS Billing Terminal 'COUNTER')
+  // Professional POS Sub-Views (Default open: Dashboard 'COUNTER')
   const [posSubTab, setPosSubTab] = useState<
-    'COUNTER' | 'ORDERS' | 'TODAY_BILLS' | 'LIVE_CATALOG' | 'RETURNS' | 'CUSTOMERS'
+    'COUNTER' | 'CATEGORIES' | 'LIVE_CATALOG' | 'TODAY_BILLS' | 'RETURNS' | 'SUPPORT'
   >('COUNTER');
-  const [counterBox, setCounterBox] = useState<'BILLING' | 'ORDERS' | 'REQUESTS' | 'DRAFTS'>('BILLING');
+  const [counterBox, setCounterBox] = useState<'BILLING' | 'ORDERS' | 'REQUESTS' | 'TODAY_COUNTER'>('BILLING');
   const [activeOtpOrderId, setActiveOtpOrderId] = useState<string | null>(null);
   const [orderFulfilmentFilter, setOrderFulfilmentFilter] = useState<'ALL' | 'DELIVERY' | 'PICKUP'>('ALL');
   const [otpInputs, setOtpInputs] = useState<Record<string, string>>({});
@@ -1061,8 +1069,8 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
 
     return (
       <div className="flex flex-col md:flex-row min-h-[calc(100vh-5rem)] w-full">
-        {/* LEFT STATIC DESKTOP SOFTWARE SIDEBAR (Pinned below top navbar, no redundant pharmacy profile) */}
-        <aside className="w-full md:w-64 lg:w-72 shrink-0 bg-white text-slate-900 p-4 space-y-3 border-r border-purple-200/80 md:sticky md:top-20 md:h-[calc(100vh-5rem)] md:overflow-y-auto flex flex-col justify-between shadow-2xs">
+        {/* LEFT STATIC DESKTOP SOFTWARE SIDEBAR (Fixed, does not move or scroll with main page) */}
+        <aside className="w-full md:w-64 lg:w-72 shrink-0 bg-white text-slate-900 p-4 border-r border-purple-200/80 md:fixed md:top-20 md:left-0 md:bottom-0 md:z-30 flex flex-col justify-between shadow-2xs overflow-y-auto">
           <div className="space-y-3">
             {/* Clickable Live Today KPIs */}
             <div className="space-y-2">
@@ -1148,34 +1156,33 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
             {/* Sidebar Navigation Menu */}
             <div className="space-y-1 pt-2 border-t border-purple-100">
               <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-1.5 pb-1">
-                Counter &amp; Store Modules
+                Pharmacy Software
               </div>
 
               {(
                 [
                   {
                     id: 'COUNTER' as const,
-                    label: 'POS Billing Terminal',
-                    icon: ShoppingCart,
+                    label: 'Dashboard',
+                    icon: LayoutDashboard,
                     badge: cart.length > 0 ? `${cart.length} in cart` : undefined,
                   },
                   {
-                    id: 'ORDERS' as const,
-                    label: 'Orders & OTP Delivery',
-                    icon: KeyRound,
-                    badge: pendingOrdersCount > 0 ? `${pendingOrdersCount}` : undefined,
-                    badgeAlert: pendingOrdersCount > 0,
+                    id: 'CATEGORIES' as const,
+                    label: 'Medicine Categories',
+                    icon: Layers,
+                    badge: `${new Set(liveAppWebProducts.map(p => p.category || 'General')).size}`,
                   },
                   {
                     id: 'LIVE_CATALOG' as const,
-                    label: 'Inventory & Store Catalog',
+                    label: 'Medicine Inventory',
                     icon: Store,
                     badge: `${liveAppWebProducts.length}`,
                   },
                   {
                     id: 'TODAY_BILLS' as const,
-                    label: "Today's Invoice Search",
-                    icon: Search,
+                    label: 'Bills',
+                    icon: Receipt,
                     badge: `${todayBillsCount}`,
                   },
                   {
@@ -1185,9 +1192,9 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                     badge: `${returns.length}`,
                   },
                   {
-                    id: 'CUSTOMERS' as const,
-                    label: 'Customer Directory',
-                    icon: Users,
+                    id: 'SUPPORT' as const,
+                    label: 'Customer Support',
+                    icon: Headphones,
                     badge: `${customers.length}`,
                   },
                 ]
@@ -1218,9 +1225,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                         className={`px-1.5 py-0.5 rounded-full text-[10px] font-black shrink-0 ${
                           isActive
                             ? 'bg-white/20 text-white'
-                            : item.badgeAlert
-                              ? 'bg-amber-400 text-slate-950'
-                              : 'bg-purple-100 text-purple-700'
+                            : 'bg-purple-100 text-purple-700'
                         }`}
                       >
                         {item.badge}
@@ -1231,41 +1236,62 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
               })}
             </div>
           </div>
+
+          {/* Bottom Staff / Owner Profile */}
+          <div className="pt-3 mt-3 border-t border-purple-100 shrink-0">
+            <button
+              type="button"
+              onClick={() => onOpenPharmacyProfile?.()}
+              className="w-full p-2.5 rounded-2xl bg-[#FAF8FF] hover:bg-purple-50 border border-purple-200/80 flex items-center space-x-2.5 text-left transition cursor-pointer"
+            >
+              <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0">
+                <Building2 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-black text-slate-900 truncate">
+                  {activeStaffLabel || pharmacyProfile?.ownerName || 'Staff / Owner'}
+                </div>
+                <div className="text-[10px] font-semibold text-slate-500 truncate">
+                  {pharmacyProfile?.pharmacyName || 'MedNivo PharmaOS'} - Profile &amp; Logout
+                </div>
+              </div>
+            </button>
+          </div>
         </aside>
 
         {/* MAIN RIGHT WORKSPACE */}
-        <div className="flex-1 min-w-0 w-full p-3.5 sm:p-4 space-y-3">
+        <div className="flex-1 min-w-0 w-full md:ml-64 lg:ml-72 p-3.5 sm:p-4 space-y-3">
           {/* Executive Software Header Bar */}
           {!activeOtpOrder && (
             <div className="px-4 py-3 rounded-2xl bg-white border border-purple-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider text-purple-600">
                   {posSubTab === 'COUNTER'
-                    ? 'Billing Counter • Orders, Requests & Active Register'
-                    : posSubTab === 'ORDERS'
-                      ? 'Customer App & Website Fulfilment'
+                    ? 'Dashboard - Create Bill, Confirm Orders, Request Orders & Today\'s Counter'
+                    : posSubTab === 'CATEGORIES'
+                      ? 'Store Categories & Product Classification'
                       : posSubTab === 'TODAY_BILLS'
                         ? 'All Bills Generated Today & PDF Archives'
                         : posSubTab === 'LIVE_CATALOG'
                           ? 'Inventory Check & Owner-Synced Catalog'
                           : posSubTab === 'RETURNS'
                             ? 'Returns, Exchanges & Stock Restock'
-                            : 'Customer CRM & Walk-in Directory'}
+                            : 'Customer Support & Directory'}
                 </span>
                 <h1 className="text-base font-black text-slate-900">
                   {posSubTab === 'COUNTER'
-                    ? 'POS Billing Terminal, Orders & Draft Bills'
-                    : posSubTab === 'ORDERS'
-                      ? 'Orders, Reservations & 4-Digit OTP Verification'
+                    ? 'Pharmacy Software Dashboard'
+                    : posSubTab === 'CATEGORIES'
+                      ? 'Medicine Categories'
                       : posSubTab === 'TODAY_BILLS'
-                        ? `All Bills Generated Today (${todayBillsCount}) & Invoice Search`
+                        ? `Bills (${todayBillsCount}) & Invoice Search`
                         : posSubTab === 'LIVE_CATALOG'
                           ? liveStockFilter === 'LOW_OUT'
                             ? `Low & Out-of-Stock Inventory (${lowStockCount})`
-                            : 'Inventory Stock Check & Live Store Catalog'
+                            : 'Medicine Inventory & Live Store Catalog'
                           : posSubTab === 'RETURNS'
-                            ? 'Sales Return & Refund Management'
-                            : 'Customer CRM & Order History'}
+                            ? 'Returns & Refunds'
+                            : 'Customer Support & Directory'}
                 </h1>
               </div>
 
@@ -1313,10 +1339,13 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setPosSubTab('ORDERS')}
+                  onClick={() => {
+                    setPosSubTab('COUNTER');
+                    setCounterBox('ORDERS');
+                  }}
                   className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 cursor-pointer"
                 >
-                  {pendingOrdersCount} Pending Orders
+                  {pendingOrdersCount} Confirm Orders
                 </button>
                 <button
                   type="button"
@@ -1500,7 +1529,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-black leading-tight">Counter Billing</div>
+                        <div className="text-xs font-black leading-tight">Create Bill</div>
                         <div className="text-[10px] text-purple-100 font-medium mt-0.5">
                           Search &amp; Manual Bill
                         </div>
@@ -1531,7 +1560,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-black leading-tight">Orders &amp; Reservations</div>
+                        <div className="text-xs font-black leading-tight">Confirm Orders</div>
                         <div className="text-[10px] text-blue-100 font-medium mt-0.5">
                           App / Web &amp; OTP
                         </div>
@@ -1556,7 +1585,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-black leading-tight">Medicine Requests</div>
+                        <div className="text-xs font-black leading-tight">Request Orders</div>
                         <div className="text-[10px] text-emerald-100 font-medium mt-0.5">
                           Staff HITL Verify
                         </div>
@@ -1565,25 +1594,25 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
 
                     <button
                       type="button"
-                      onClick={() => setCounterBox('DRAFTS')}
+                      onClick={() => setCounterBox('TODAY_COUNTER')}
                       className={`p-3 rounded-2xl text-left transition cursor-pointer bg-gradient-to-br from-amber-500 to-orange-600 text-white space-y-2 ${
-                        counterBox === 'DRAFTS'
+                        counterBox === 'TODAY_COUNTER'
                           ? 'ring-2 ring-amber-400 ring-offset-2 shadow-md'
                           : 'opacity-90 hover:opacity-100 shadow-xs'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-                          <FileText className="w-4 h-4 text-white" />
+                          <Receipt className="w-4 h-4 text-white" />
                         </div>
                         <span className="px-2 py-0.5 rounded-full bg-white text-orange-700 text-[10px] font-black shrink-0">
-                          {branchDraftBills.length} Drafts
+                          {todayBillsCount} Bills
                         </span>
                       </div>
                       <div>
-                        <div className="text-xs font-black leading-tight">Draft Bills</div>
+                        <div className="text-xs font-black leading-tight">Today&apos;s Counter</div>
                         <div className="text-[10px] text-amber-100 font-medium mt-0.5">
-                          Convert to Final Bill
+                          All Today&apos;s Bills
                         </div>
                       </div>
                     </button>
@@ -1709,48 +1738,63 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                     </div>
                   )}
 
-                  {/* ACTIVE BOX 4: DRAFT RESERVATION BILLS (NO SCROLL NEEDED) */}
-                  {counterBox === 'DRAFTS' && (
+                  {/* ACTIVE BOX 4: TODAY'S COUNTER (ALL TODAY'S BILLS) */}
+                  {counterBox === 'TODAY_COUNTER' && (
                     <div className="bg-white border border-purple-200/80 rounded-2xl p-5 space-y-3 shadow-2xs">
                       <div className="border-b border-purple-100 pb-2.5 flex items-center justify-between">
                         <div>
                           <h2 className="text-sm font-black text-slate-900 flex items-center space-x-2">
-                            <FileText className="w-4 h-4 text-amber-600" />
-                            <span>Draft Reservation Bills</span>
+                            <Receipt className="w-4 h-4 text-amber-600" />
+                            <span>Today&apos;s Counter - All Bills Generated Today</span>
                           </h2>
                           <p className="text-[11px] text-slate-500">
-                            Convert reserved drafts directly into final numbered GST Tax Invoices
+                            Live counter log of all invoices generated today across walk-in and MedNivo orders
                           </p>
                         </div>
                         <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">
-                          {branchDraftBills.length} Drafts
+                          {todayBillsCount} Bills Today
                         </span>
                       </div>
-                      {branchDraftBills.length === 0 ? (
+                      {filteredInvoices.length === 0 ? (
                         <div className="p-6 rounded-2xl bg-[#FAF8FF] text-center text-xs font-semibold text-slate-500">
-                          No open draft bills right now.
+                          No bills generated today yet. Create a bill from Create Bill to see it here.
                         </div>
                       ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                          {branchDraftBills.map(draft => (
-                            <div key={`term_${draft.id}`} className="p-3.5 rounded-2xl bg-amber-50/60 border border-amber-200 flex items-center justify-between gap-3 text-xs">
-                              <div className="min-w-0">
-                                <div className="font-mono font-black text-amber-900">
-                                  {draft.draftNumber} • {draft.customerAlias} ({draft.customerPhone})
-                                </div>
-                                <div className="text-[11px] text-slate-600 truncate">
-                                  {draft.items.map(it => `${it.medicineName} × ${it.quantity}`).join(', ')} • ₹{draft.grandTotal}
-                                </div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleFinalizeDraftAndPrint(draft)}
-                                className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
-                              >
-                                Print Final Bill
-                              </button>
-                            </div>
-                          ))}
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-xs">
+                            <thead>
+                              <tr className="text-[10px] uppercase tracking-wider text-slate-400 border-b border-purple-50">
+                                <th className="py-2 pr-3">Invoice No</th>
+                                <th className="py-2 px-3">Time</th>
+                                <th className="py-2 px-3">Customer</th>
+                                <th className="py-2 px-3">Payment</th>
+                                <th className="py-2 px-3">Amount</th>
+                                <th className="py-2 pl-3 text-right">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-purple-50">
+                              {filteredInvoices.map(inv => (
+                                <tr key={`today_cnt_${inv.id}`} className="hover:bg-purple-50/40">
+                                  <td className="py-2.5 pr-3 font-mono font-black text-purple-700">
+                                    {inv.invoiceNumber.replace(/^MN-/, '')}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-slate-600">{inv.date}</td>
+                                  <td className="py-2.5 px-3 font-bold text-slate-900">{inv.customerName}</td>
+                                  <td className="py-2.5 px-3 text-slate-600">{inv.paymentMode}</td>
+                                  <td className="py-2.5 px-3 font-black text-slate-900">₹{inv.grandTotal}</td>
+                                  <td className="py-2.5 pl-3 text-right">
+                                    <button
+                                      type="button"
+                                      onClick={() => handlePrintInvoice(inv)}
+                                      className="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 font-extrabold text-[11px] cursor-pointer"
+                                    >
+                                      View / Print
+                                    </button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
                         </div>
                       )}
                     </div>
@@ -2234,8 +2278,62 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
             </div>
           )}
 
-          {/* DEDICATED ORDERS & OTP DELIVERY TAB */}
-          {posSubTab === 'ORDERS' && renderOrdersCard()}
+        {/* SUB-TAB: MEDICINE CATEGORIES */}
+        {posSubTab === 'CATEGORIES' && (
+          <div className="bg-white border border-purple-100 rounded-3xl p-5 space-y-4 shadow-2xs">
+            <div className="flex items-center justify-between border-b border-purple-50 pb-3">
+              <div>
+                <h2 className="text-sm font-black text-slate-900">Medicine Categories</h2>
+                <p className="text-[11px] text-slate-500">
+                  Live categories synced with your pharmacy inventory
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPosSubTab('LIVE_CATALOG')}
+                className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 text-xs font-extrabold cursor-pointer"
+              >
+                Open Medicine Inventory
+              </button>
+            </div>
+            {liveAppWebProducts.length === 0 ? (
+              <div className="p-6 rounded-2xl bg-[#FAF8FF] text-center text-xs font-semibold text-slate-500">
+                No medicines in inventory yet. Add stock in Owner Admin or Medicine Inventory to auto-populate categories.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {Array.from(
+                  liveAppWebProducts.reduce((acc, p) => {
+                    const cat = p.category || 'General';
+                    const existing = acc.get(cat) || { count: 0, stock: 0 };
+                    acc.set(cat, { count: existing.count + 1, stock: existing.stock + p.stock });
+                    return acc;
+                  }, new Map<string, { count: number; stock: number }>())
+                ).map(([cat, stats]) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => {
+                      setLiveStockFilter('ALL');
+                      setPosSubTab('LIVE_CATALOG');
+                    }}
+                    className="p-4 rounded-2xl bg-[#FAF8FF] hover:bg-purple-50 border border-purple-200/80 text-left transition cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-black text-slate-900">{cat}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black">
+                        {stats.count} SKUs
+                      </span>
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 mt-1">
+                      Total Units in Stock: {stats.stock}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* SUB-TAB 2: TODAY'S BILLS & INVOICE SEARCH */}
         {posSubTab === 'TODAY_BILLS' && (
@@ -2687,7 +2785,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
         )}
 
         {posSubTab === 'RETURNS' && renderReturnsSection()}
-        {posSubTab === 'CUSTOMERS' && renderCustomersSection()}
+        {posSubTab === 'SUPPORT' && renderCustomersSection()}
 
             </>
           )}

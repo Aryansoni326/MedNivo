@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Lock, ShieldCheck, KeyRound, ArrowRight, ArrowLeft, Store } from 'lucide-react';
 import { RegisteredPharmacyTenant } from '../../services/mednivoSaasDb';
+import { mednivoApi } from '../../api-client/mednivoApi';
 
 export type MedNivoPortalType =
   | 'POS_SOFTWARE'
@@ -119,13 +120,14 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
     setError(null);
   }, [portal]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const u = username.trim().toLowerCase();
 
-    // Check Owner-created Staff Billing Software Credentials for POS_SOFTWARE
+    // Check Owner-created Staff Billing Software Credentials OR Owner Admin Credentials for POS_SOFTWARE
     if (portal === 'POS_SOFTWARE') {
       const targetBranch = tenants[0]?.branchId || localStorage.getItem('mednivo_active_tenant_branch') || 'no_approved_pharmacy';
+      let hasAnyStaffCreds = false;
       try {
         const raw = localStorage.getItem(`mednivo_staff_accounts_${targetBranch}`);
         if (raw) {
@@ -136,7 +138,8 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
             isActive?: boolean;
           }>;
           const staffWithCreds = staffList.filter(s => s.email && s.billingPassword);
-          if (staffWithCreds.length > 0) {
+          hasAnyStaffCreds = staffWithCreds.length > 0;
+          if (hasAnyStaffCreds) {
             const matched = staffWithCreds.find(
               s =>
                 s.isActive !== false &&
@@ -148,13 +151,42 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
               onAuthenticated(portal, targetBranch, matched.id);
               return;
             }
-            setError('Invalid employee email or password for Pharmacy Billing Software.');
-            return;
           }
         }
       } catch {
         // ignore parse errors
       }
+
+      // Also allow Owner Admin credentials (localStorage or PostgreSQL) to login to Pharmacy Software
+      try {
+        const localOwnerEmail = (localStorage.getItem(`mednivo_tenant_email_${targetBranch}`) || '').toLowerCase();
+        const localOwnerPwd = localStorage.getItem(`mednivo_tenant_pwd_${targetBranch}`) || '';
+        if (localOwnerEmail && localOwnerPwd && localOwnerEmail === u && localOwnerPwd === password) {
+          setError(null);
+          onAuthenticated(portal, targetBranch, 'OWNER_STAFF');
+          return;
+        }
+      } catch {
+        // ignore
+      }
+
+      try {
+        const res = await mednivoApi.ownerLogin({ email: u, password });
+        if (res?.verified) {
+          setError(null);
+          onAuthenticated(portal, res.pharmacyId, 'OWNER_STAFF');
+          return;
+        }
+      } catch {
+        // fall through to error
+      }
+
+      setError(
+        hasAnyStaffCreds
+          ? 'Invalid employee or Owner Admin email/password for Pharmacy Billing Software.'
+          : 'Invalid Owner Admin email or password for Pharmacy Billing Software.'
+      );
+      return;
     }
 
     // Check if logging in as a specific registered pharmacy tenant in Owner Admin
