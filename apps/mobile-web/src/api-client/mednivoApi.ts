@@ -543,6 +543,18 @@ class MedNivoApiClient {
       body: JSON.stringify({ name }),
     });
   }
+
+  async ownerLogin(payload: { email: string; password: string }): Promise<{
+    verified: boolean;
+    pharmacyId: string;
+    ownerName: string;
+    ownerEmail: string;
+  }> {
+    return this.request('/pharmacies/owner-login', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
 }
 
 export interface ValidationChecklistItem {

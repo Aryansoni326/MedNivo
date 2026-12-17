@@ -48,7 +48,8 @@ function getInitialWebsiteAudience(): 'patient' | 'pharmacy' {
     hostname === 'pharmacy.mednivo.com' ||
     hostname.startsWith('pharmacy.') ||
     pathname === '/pharmacy' ||
-    pathname === '/pharmacy/register'
+    pathname === '/pharmacy/register' ||
+    pathname === '/pharmacy/login'
   ) {
     return 'pharmacy';
   }
@@ -58,7 +59,12 @@ function getInitialWebsiteAudience(): 'patient' | 'pharmacy' {
 function getInitialRegisterPageOpen(): boolean {
   if (typeof window === 'undefined') return false;
   const pathname = window.location.pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  return pathname === '/pharmacy/register' || pathname === '/register';
+  return (
+    pathname === '/pharmacy/register' ||
+    pathname === '/register' ||
+    pathname === '/pharmacy/login' ||
+    pathname === '/login'
+  );
 }
 
 export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
@@ -133,9 +139,14 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
     ownerEmail: '',
     ownerPassword: '',
   });
-  const [ownerLoginOpen, setOwnerLoginOpen] = useState(false);
+  const [ownerLoginOpen, setOwnerLoginOpen] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    const p = window.location.pathname.toLowerCase().replace(/\/+$/, '');
+    return p === '/pharmacy/login';
+  });
   const [ownerLoginBusy, setOwnerLoginBusy] = useState(false);
   const [ownerLoginError, setOwnerLoginError] = useState('');
+  const [ownerNotRegistered, setOwnerNotRegistered] = useState(false);
   const [ownerLoginForm, setOwnerLoginForm] = useState({
     email: '',
     password: '',
@@ -152,13 +163,10 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
   })();
 
   const openOwnerLoginStep = () => {
-    if (!savedRegistration) {
-      onOpenPartnerPortal();
-      return;
-    }
     setOwnerLoginError('');
+    setOwnerNotRegistered(false);
     setOwnerLoginForm({
-      email: savedRegistration.email || '',
+      email: savedRegistration?.email || '',
       password: '',
     });
     setOwnerSetupOpen(false);
@@ -167,21 +175,27 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       setRegisterModalOpen(true);
     }
     if (typeof window !== 'undefined') {
+      const targetPath = window.location.hostname.toLowerCase().startsWith('pharmacy.')
+        ? '/login'
+        : '/pharmacy/login';
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, '', targetPath);
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
   const handleOwnerLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!savedRegistration) return;
     setOwnerLoginError('');
+    setOwnerNotRegistered(false);
     if (!ownerLoginForm.email.trim() || !ownerLoginForm.password) {
       setOwnerLoginError('Please enter your Owner Admin email and password.');
       return;
     }
     setOwnerLoginBusy(true);
     try {
-      const res = await mednivoApi.verifyPharmacyOwnerLogin(savedRegistration.id, {
+      const res = await mednivoApi.ownerLogin({
         email: ownerLoginForm.email.trim(),
         password: ownerLoginForm.password,
       });
@@ -196,7 +210,11 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
       }
       onOpenPartnerPortal();
     } catch (err: any) {
-      setOwnerLoginError(err?.message || 'Invalid Owner Admin email or password.');
+      const msg = err?.message || 'Invalid Owner Admin email or password.';
+      setOwnerLoginError(msg);
+      if (/not registered|register your pharmacy/i.test(msg)) {
+        setOwnerNotRegistered(true);
+      }
     } finally {
       setOwnerLoginBusy(false);
     }
@@ -321,6 +339,8 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
   const openRegisterPharmacyPage = () => {
     setRegisterError('');
     setRegisterSuccess(null);
+    setOwnerLoginOpen(false);
+    setOwnerSetupOpen(false);
     setRegisterModalOpen(true);
     if (typeof window !== 'undefined') {
       const hostname = window.location.hostname.toLowerCase();
@@ -990,31 +1010,47 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
           </nav>
 
           {/* Right Primary CTA */}
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={
-                audience === 'patient'
-                  ? onGetYourMedicine
-                  : isOwnerConfigured
-                    ? openOwnerLoginStep
-                    : savedRegistration?.status === 'APPROVED'
-                      ? openOwnerSetupStep
-                      : openRegisterPharmacyPage
-              }
-              className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
-            >
-              <span>
-                {audience === 'patient'
-                  ? 'Get Your Medicine'
-                  : isOwnerConfigured
-                    ? 'Your Owner Admin'
-                    : savedRegistration?.status === 'APPROVED'
-                      ? 'Login with Pharmacy'
-                      : 'Register Pharmacy'}
-              </span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            {audience === 'patient' ? (
+              <button
+                type="button"
+                onClick={onGetYourMedicine}
+                className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
+              >
+                <span>Get Your Medicine</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={openOwnerLoginStep}
+                  className="px-4 py-2.5 rounded-xl bg-white border-2 border-purple-200 hover:border-purple-400 text-purple-700 text-sm font-extrabold transition cursor-pointer"
+                >
+                  Login
+                </button>
+                <button
+                  type="button"
+                  onClick={
+                    isOwnerConfigured
+                      ? openOwnerLoginStep
+                      : savedRegistration?.status === 'APPROVED'
+                        ? openOwnerSetupStep
+                        : openRegisterPharmacyPage
+                  }
+                  className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
+                >
+                  <span>
+                    {isOwnerConfigured
+                      ? 'Your Owner Admin'
+                      : savedRegistration?.status === 'APPROVED'
+                        ? 'Login with Pharmacy'
+                        : 'Register Pharmacy'}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </>
+            )}
           </div>
         </div>
       </header>
@@ -1040,93 +1076,138 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
             <div className="bg-white rounded-3xl border border-purple-200 shadow-xl shadow-purple-900/10 overflow-hidden">
               <div className="bg-gradient-to-r from-[#581C87] via-[#7E22CE] to-[#9333EA] px-6 sm:px-8 py-6 text-white">
                 <h1 className="text-2xl sm:text-3xl font-bold text-white">
-                  {savedRegistration?.status === 'APPROVED'
-                    ? 'Pharmacy Approved & Live on MedNivo'
-                    : 'Register Your Pharmacy'}
+                  {ownerLoginOpen
+                    ? 'Owner Admin Login'
+                    : savedRegistration?.status === 'APPROVED'
+                      ? 'Pharmacy Approved & Live on MedNivo'
+                      : 'Register Your Pharmacy'}
                 </h1>
                 <p className="text-xs sm:text-sm text-purple-100 mt-1">
-                  {savedRegistration?.status === 'APPROVED'
-                    ? 'Your pharmacy verification is complete. Launch MedNivo PharmaOS to manage inventory, billing, and live patient orders.'
-                    : 'Submit your store, drug license, and GST details to join the verified MedNivo network.'}
+                  {ownerLoginOpen
+                    ? 'Sign in with your Owner Admin email and password to manage your pharmacy.'
+                    : savedRegistration?.status === 'APPROVED'
+                      ? 'Your pharmacy verification is complete. Launch MedNivo PharmaOS to manage inventory, billing, and live patient orders.'
+                      : 'Submit your store, drug license, and GST details to join the verified MedNivo network.'}
                 </p>
               </div>
 
               <div className="p-6 sm:p-8">
-                {savedRegistration?.status === 'APPROVED' ? (
-                  ownerLoginOpen ? (
-                    <form onSubmit={handleOwnerLoginSubmit} className="space-y-5">
-                      <div className="space-y-1">
-                        <span className="inline-flex items-center px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
-                          OWNER ADMIN LOGIN • {savedRegistration.id}
-                        </span>
-                        <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
-                          Sign In to Your Owner Admin
-                        </h2>
-                        <p className="text-xs sm:text-sm text-slate-600">
-                          Enter your Owner Admin email and password for{' '}
-                          <strong className="text-slate-900">{savedRegistration.pharmacyName}</strong>.
-                        </p>
+                {ownerLoginOpen ? (
+                  <form onSubmit={handleOwnerLoginSubmit} className="space-y-5">
+                    <div className="space-y-1">
+                      <span className="inline-flex items-center px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">
+                        OWNER ADMIN LOGIN{savedRegistration ? ` • ${savedRegistration.id}` : ''}
+                      </span>
+                      <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                        Sign In to Your Owner Admin
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-600">
+                        Enter your Owner Admin email and password
+                        {savedRegistration ? (
+                          <>
+                            {' '}for <strong className="text-slate-900">{savedRegistration.pharmacyName}</strong>
+                          </>
+                        ) : (
+                          '.'
+                        )}
+                      </p>
+                    </div>
+
+                    {ownerLoginError && (
+                      <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm space-y-2.5">
+                        <div className="font-semibold">{ownerLoginError}</div>
+                        {ownerNotRegistered && (
+                          <div className="flex flex-wrap items-center gap-3 pt-1">
+                            <button
+                              type="button"
+                              onClick={openRegisterPharmacyPage}
+                              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold inline-flex items-center space-x-1.5 cursor-pointer"
+                            >
+                              <span>Register Your Pharmacy</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                            <a
+                              href="/pharmacy/register"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                openRegisterPharmacyPage();
+                              }}
+                              className="text-xs font-bold text-purple-700 underline hover:text-purple-900"
+                            >
+                              Go to Register Pharmacy Page →
+                            </a>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Owner Admin Email <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="email"
+                          required
+                          placeholder="owner@pharmacy.com"
+                          value={ownerLoginForm.email}
+                          onChange={(e) =>
+                            setOwnerLoginForm((p) => ({ ...p, email: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                        />
                       </div>
 
-                      {ownerLoginError && (
-                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs sm:text-sm font-semibold">
-                          {ownerLoginError}
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                            Owner Admin Email <span className="text-rose-500">*</span>
-                          </label>
-                          <input
-                            type="email"
-                            required
-                            placeholder="owner@pharmacy.com"
-                            value={ownerLoginForm.email}
-                            onChange={(e) =>
-                              setOwnerLoginForm((p) => ({ ...p, email: e.target.value }))
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
-                          />
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1.5">
-                            Owner Admin Password <span className="text-rose-500">*</span>
-                          </label>
-                          <input
-                            type="password"
-                            required
-                            placeholder="Enter your Owner Admin password"
-                            value={ownerLoginForm.password}
-                            onChange={(e) =>
-                              setOwnerLoginForm((p) => ({ ...p, password: e.target.value }))
-                            }
-                            className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
-                          />
-                        </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Owner Admin Password <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          placeholder="Enter your Owner Admin password"
+                          value={ownerLoginForm.password}
+                          onChange={(e) =>
+                            setOwnerLoginForm((p) => ({ ...p, password: e.target.value }))
+                          }
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-purple-200 focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 outline-none text-sm text-slate-900"
+                        />
                       </div>
+                    </div>
 
-                      <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
-                        <button
-                          type="button"
-                          onClick={navigateToPharmacyWebsite}
-                          className="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-purple-300 text-slate-700 text-sm font-bold transition cursor-pointer"
-                        >
-                          Back to Pharmacy Website
-                        </button>
-                        <button
-                          type="submit"
-                          disabled={ownerLoginBusy}
-                          className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-extrabold flex items-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
-                        >
-                          <span>{ownerLoginBusy ? 'Verifying...' : 'Open Owner Admin'}</span>
-                          <ArrowRight className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </form>
-                  ) : ownerSetupOpen ? (
+                    <div className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-slate-600 font-medium">
+                        Haven&apos;t registered your pharmacy yet?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={openRegisterPharmacyPage}
+                        className="font-extrabold text-purple-700 hover:text-purple-900 underline cursor-pointer"
+                      >
+                        Register Your Pharmacy →
+                      </button>
+                    </div>
+
+                    <div className="pt-3 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={navigateToPharmacyWebsite}
+                        className="px-4 py-2.5 rounded-xl border border-slate-200 hover:border-purple-300 text-slate-700 text-sm font-bold transition cursor-pointer"
+                      >
+                        Back to Pharmacy Website
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={ownerLoginBusy}
+                        className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-extrabold flex items-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
+                      >
+                        <span>{ownerLoginBusy ? 'Verifying...' : 'Open Owner Admin'}</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </form>
+                ) : savedRegistration?.status === 'APPROVED' ? (
+                  ownerSetupOpen ? (
                     <form onSubmit={handleOwnerSetupSubmit} className="space-y-5">
                       <div className="space-y-1">
                         <span className="inline-flex items-center px-3 py-1 rounded-full bg-purple-100 text-purple-800 text-xs font-bold">

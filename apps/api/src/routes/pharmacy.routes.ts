@@ -1213,6 +1213,53 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
     });
     return reply.status(201).send({ distributor });
   });
+
+  app.post('/pharmacies/owner-login', async (request, reply) => {
+    const schema = z.object({
+      email: z.string().trim().email(),
+      password: z.string().min(1).max(100),
+    });
+    const body = schema.parse(request.body);
+    const emailNormalized = body.email.toLowerCase();
+
+    const staff = await prisma.pharmacyStaff.findFirst({
+      where: {
+        staffRole: 'owner',
+        isActive: true,
+        user: { email: emailNormalized },
+      },
+      include: { user: true },
+    });
+
+    if (!staff) {
+      return reply.status(404).send({
+        error: 'NOT_REGISTERED',
+        message: 'You have not registered your pharmacy yet. Please register your pharmacy first.',
+      });
+    }
+
+    if (!staff.user?.passwordHash) {
+      return reply.status(401).send({
+        error: 'INVALID_CREDENTIALS',
+        message: 'Invalid Owner Admin email or password.',
+      });
+    }
+
+    const valid = await bcrypt.compare(body.password, staff.user.passwordHash);
+    if (!valid) {
+      return reply.status(401).send({
+        error: 'INVALID_CREDENTIALS',
+        message: 'Invalid Owner Admin email or password.',
+      });
+    }
+
+    return reply.status(200).send({
+      verified: true,
+      pharmacyId: staff.pharmacyId,
+      ownerName: staff.user.fullName,
+      ownerEmail: staff.user.email,
+    });
+  });
 }
 
 function cityCoordinatesFor(city: string): { lat: number; lng: number } {
