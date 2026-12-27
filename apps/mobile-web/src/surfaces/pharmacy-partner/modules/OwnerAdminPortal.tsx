@@ -77,6 +77,7 @@ interface OwnerAdminPortalProps {
   onSaveProfile: (updated: PharmacyProfileData) => void;
   onOpenLocationPicker: () => void;
   onAddMedicine: (m: PharmaMedicineItem, initialQty?: number) => void;
+  onBulkAddMedicines?: (entries: Array<{ med: PharmaMedicineItem; initialQty: number }>) => void;
   onUpdateMedicine: (m: PharmaMedicineItem) => void;
   onArchiveMedicine: (id: string) => void;
   onSyncCentralCatalogue: () => void;
@@ -753,6 +754,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
           categories={props.categories}
           batches={batches}
           onAddMedicine={props.onAddMedicine}
+          onBulkAddMedicines={props.onBulkAddMedicines}
           onUpdateMedicine={props.onUpdateMedicine}
           onArchiveMedicine={props.onArchiveMedicine}
           onSyncCentralCatalogue={props.onSyncCentralCatalogue}

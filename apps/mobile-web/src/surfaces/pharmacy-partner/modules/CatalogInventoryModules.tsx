@@ -80,6 +80,7 @@ interface CatalogInventoryModulesProps {
   categories: PharmaCategoryItem[];
   batches: PharmaBatchItem[];
   onAddMedicine: (med: PharmaMedicineItem, initialQty?: number) => void;
+  onBulkAddMedicines?: (entries: Array<{ med: PharmaMedicineItem; initialQty: number }>) => void;
   onUpdateMedicine: (med: PharmaMedicineItem) => void;
   onArchiveMedicine: (id: string) => void;
   onSyncCentralCatalogue: () => void;
@@ -98,6 +99,7 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
   categories,
   batches,
   onAddMedicine,
+  onBulkAddMedicines,
   onUpdateMedicine,
   onArchiveMedicine,
   onSyncCentralCatalogue,
@@ -135,6 +137,7 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
       sellingPrice: number;
       batchNumber: string;
       expiryDate: string;
+      imageUrl?: string;
     }>
   >([]);
   const [editingStockBatch, setEditingStockBatch] = useState<PharmaBatchItem | null>(null);
@@ -735,10 +738,11 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
         sellingPrice: number;
         batchNumber?: string;
         expiryDate?: string;
+        imageUrl?: string;
       }>,
       sourceLabel: string
     ) => {
-      let addedCount = 0;
+      const batchEntries: Array<{ med: PharmaMedicineItem; initialQty: number }> = [];
       rows.forEach((row, idx) => {
         const cleanName = row.brandName.trim();
         if (!cleanName) return;
@@ -751,10 +755,10 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
         const newMedId = `med_inv_${Date.now()}_${idx}`;
         const mrpVal = Math.max(1, Number(row.mrp) || 50);
         const sellVal = Math.max(1, Number(row.sellingPrice) || Math.round(mrpVal * 0.9));
-        const qtyVal = Math.max(1, Number(row.quantity) || 10);
+        const qtyVal = Math.max(1, Number(row.quantity) || 1);
 
-        onAddMedicine(
-          {
+        batchEntries.push({
+          med: {
             id: newMedId,
             brandName: cleanName,
             genericComposition: row.genericComposition?.trim() || cleanName,
@@ -775,15 +779,21 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
             description: `${cleanName} (${finalCat})`,
             categoryName: finalCat,
             hsnCode: '30049099',
+            imageUrl: row.imageUrl,
             minStockLevel: 10,
             maxStockLevel: 200,
           },
-          qtyVal
-        );
-        addedCount++;
+          initialQty: qtyVal,
+        });
       });
+
+      if (onBulkAddMedicines) {
+        onBulkAddMedicines(batchEntries);
+      } else {
+        batchEntries.forEach(({ med, initialQty }) => onAddMedicine(med, initialQty));
+      }
       onShowToast(
-        `Added & auto-categorized ${addedCount} item(s) from ${sourceLabel} into ${pharmacyName || 'Pharmacy'} Inventory!`
+        `Published ${batchEntries.length} item(s) from ${sourceLabel} into ${pharmacyName || 'Pharmacy'} Inventory!`
       );
     };
 
@@ -825,6 +835,9 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
         const sellIdx = findCol(/sell|price|sp/, 5);
         const batchIdx = findCol(/batch/, 6);
         const expIdx = findCol(/exp|expiry/, 7);
+        const imageIdx = hasHeader
+          ? firstRowStr.findIndex(h => /image|img|photo|pic|url|thumbnail/.test(h))
+          : -1;
 
         const dataRows = hasHeader ? nonEmptyRows.slice(1) : nonEmptyRows;
         const parsedRows = dataRows
@@ -843,6 +856,8 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
             const sellingPrice = Math.max(1, parseNum(cols[sellIdx], Math.round(mrp * 0.9)));
             const batchNumber = String(cols[batchIdx] ?? '').trim() || `XL-${2600 + idx}`;
             const expiryDate = String(cols[expIdx] ?? '').trim() || '2028-06-30';
+            const rawImg = imageIdx >= 0 ? String(cols[imageIdx] ?? '').trim() : '';
+            const imageUrl = /^(https?:\/\/|data:image\/)/i.test(rawImg) ? rawImg : undefined;
             const auto = autoCategorizeProduct(brandName, rawComp);
             return {
               id: `xl_${Date.now()}_${idx}`,
@@ -856,6 +871,7 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
               sellingPrice,
               batchNumber,
               expiryDate,
+              imageUrl,
             };
           })
           .filter((r): r is NonNullable<typeof r> => r !== null);

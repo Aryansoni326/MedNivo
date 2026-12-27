@@ -627,12 +627,12 @@ export function toConsumerWellnessProduct(
     description:
       baseMatch?.description ||
       `${prod.genericComposition} (${prod.strength}) - ${prod.storageConditions}`,
-    images:
-      baseMatch?.images?.length
+    images: prod.imageUrl
+      ? [prod.imageUrl]
+      : baseMatch?.images?.length
         ? baseMatch.images
         : [
-            prod.imageUrl ||
-              'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=400&q=80',
+            'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&w=400&q=80',
           ],
     rxRequired: prod.rxRequired,
     providerPharmacyId: branchId,
@@ -645,7 +645,14 @@ export function toConsumerWellnessProduct(
 
 export function getAllActiveSaasProducts(db: MedNivoSaasDbState): SaasProductRecord[] {
   const archived = new Set(db.archivedProductIds);
-  return [...db.customProducts, ...getBaseSaasCatalog()].filter(p => !archived.has(p.id));
+  const byId = new Map<string, SaasProductRecord>();
+  db.customProducts.forEach(p => {
+    if (!archived.has(p.id)) byId.set(p.id, p);
+  });
+  getBaseSaasCatalog().forEach(p => {
+    if (!archived.has(p.id) && !byId.has(p.id)) byId.set(p.id, p);
+  });
+  return Array.from(byId.values());
 }
 
 /** Strict Owner-Admin scoped catalog for a single pharmacy branch */
