@@ -56,13 +56,45 @@ function mergeSaasStates(local: MedNivoSaasDbState, remote: MedNivoSaasDbState):
     ...(primary.invoicesByBranch || {}),
   };
 
+  const mergedArchivedIds = Array.from(
+    new Set([...(primary.archivedProductIds || []), ...(secondary.archivedProductIds || [])])
+  );
+  const archivedSet = new Set(mergedArchivedIds);
+
+  // Merge branchStocks per branchId and per productId using newest entry.updatedAt
+  const mergedBranchStocks: Record<string, Record<string, BranchStockEntry>> = {};
+  const allBranchIds = new Set([
+    ...Object.keys(secondary.branchStocks || {}),
+    ...Object.keys(primary.branchStocks || {}),
+  ]);
+  allBranchIds.forEach(bId => {
+    const pMap = primary.branchStocks?.[bId] || {};
+    const sMap = secondary.branchStocks?.[bId] || {};
+    const combined: Record<string, BranchStockEntry> = {};
+    const allProdIds = new Set([...Object.keys(sMap), ...Object.keys(pMap)]);
+    allProdIds.forEach(prodId => {
+      if (archivedSet.has(prodId)) return;
+      const pEntry = pMap[prodId];
+      const sEntry = sMap[prodId];
+      if (pEntry && sEntry) {
+        combined[prodId] = (pEntry.updatedAt || '') >= (sEntry.updatedAt || '') ? pEntry : sEntry;
+      } else if (pEntry) {
+        combined[prodId] = pEntry;
+      } else if (sEntry) {
+        combined[prodId] = sEntry;
+      }
+    });
+    mergedBranchStocks[bId] = combined;
+  });
+
   return {
     ...primary,
     tenants: Array.from(tenantMap.values()),
-    customProducts: mergeById(primary.customProducts, secondary.customProducts),
-    archivedProductIds: Array.from(
-      new Set([...(primary.archivedProductIds || []), ...(secondary.archivedProductIds || [])])
+    customProducts: mergeById(primary.customProducts, secondary.customProducts).filter(
+      p => !archivedSet.has(p.id)
     ),
+    archivedProductIds: mergedArchivedIds,
+    branchStocks: mergedBranchStocks,
     missions: mergeById(primary.missions, secondary.missions),
     reservations: mergeById(primary.reservations, secondary.reservations),
     multiOrders: mergeById(primary.multiOrders, secondary.multiOrders),
@@ -75,13 +107,23 @@ function mergeSaasStates(local: MedNivoSaasDbState, remote: MedNivoSaasDbState):
   };
 }
 
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPushState: MedNivoSaasDbState | null = null;
+
 async function pushSaasDbToRemote(state: MedNivoSaasDbState): Promise<void> {
   if (typeof window === 'undefined') return;
-  try {
-    await mednivoApi.saveSaasState(state);
-  } catch {
-    // Keep memory state; API sync retries on next mutation or reconnect
-  }
+  pendingPushState = state;
+  if (pushTimer) clearTimeout(pushTimer);
+  pushTimer = setTimeout(async () => {
+    const toSend = pendingPushState;
+    pushTimer = null;
+    if (!toSend) return;
+    try {
+      await mednivoApi.saveSaasState(toSend);
+    } catch {
+      // Keep memory state; API sync retries on next mutation or reconnect
+    }
+  }, 120);
 }
 
 async function pullSaasDbFromRemote(onUpdated: (state: MedNivoSaasDbState) => void): Promise<void> {
@@ -93,13 +135,22 @@ async function pullSaasDbFromRemote(onUpdated: (state: MedNivoSaasDbState) => vo
     }
     const local = loadSaasDb();
     const merged = mergeSaasStates(local, data);
+    const localStockCount = Object.values(local.branchStocks || {}).reduce(
+      (sum, m) => sum + Object.keys(m || {}).length,
+      0
+    );
+    const mergedStockCount = Object.values(merged.branchStocks || {}).reduce(
+      (sum, m) => sum + Object.keys(m || {}).length,
+      0
+    );
     const countsChanged =
       (merged.customerOrders?.length || 0) !== (local.customerOrders?.length || 0) ||
       merged.draftBills.length !== local.draftBills.length ||
       merged.reservations.length !== local.reservations.length ||
       merged.customerRequests.length !== local.customerRequests.length ||
       merged.tenants.length !== local.tenants.length ||
-      merged.customProducts.length !== local.customProducts.length;
+      merged.customProducts.length !== local.customProducts.length ||
+      mergedStockCount !== localStockCount;
     const remoteHasNewerStamp = Boolean(data.updatedAt && data.updatedAt !== lastRemoteUpdatedAt);
 
     if (countsChanged || remoteHasNewerStamp) {
@@ -393,7 +444,7 @@ function buildInitialSaasDb(): MedNivoSaasDbState {
     draftBills: [],
     customerOrders: [],
     invoicesByBranch: {},
-    updatedAt: new Date().toISOString(),
+    updatedAt: '1970-01-01T00:00:00.000Z',
   };
 }
 
