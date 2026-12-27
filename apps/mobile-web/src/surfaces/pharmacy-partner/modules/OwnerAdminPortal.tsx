@@ -76,7 +76,7 @@ interface OwnerAdminPortalProps {
   settings: PharmaSettingsState;
   onSaveProfile: (updated: PharmacyProfileData) => void;
   onOpenLocationPicker: () => void;
-  onAddMedicine: (m: PharmaMedicineItem) => void;
+  onAddMedicine: (m: PharmaMedicineItem, initialQty?: number) => void;
   onUpdateMedicine: (m: PharmaMedicineItem) => void;
   onArchiveMedicine: (id: string) => void;
   onSyncCentralCatalogue: () => void;

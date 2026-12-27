@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Pill,
   Plus,
@@ -785,52 +786,86 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
       );
     };
 
-    const handleExcelOrCsvUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleExcelOrCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const text = String(reader.result || '');
-        const lines = text
-          .split(/\r?\n/)
-          .map(l => l.trim())
-          .filter(Boolean);
-        if (lines.length === 0) {
+      setBillExtracting(true);
+      try {
+        const buffer = await file.arrayBuffer();
+        const workbook = XLSX.read(buffer, { type: 'array' });
+        const firstSheetName = workbook.SheetNames[0];
+        if (!firstSheetName) {
+          onShowToast('Uploaded Excel/CSV file has no sheets.');
+          return;
+        }
+        const sheet = workbook.Sheets[firstSheetName];
+        const rawRows = XLSX.utils.sheet_to_json<Array<string | number>>(sheet, { header: 1, defval: '' });
+        const nonEmptyRows = rawRows.filter(r => Array.isArray(r) && r.some(c => String(c ?? '').trim() !== ''));
+        if (nonEmptyRows.length === 0) {
           onShowToast('Uploaded sheet is empty.');
           return;
         }
-        const parsedRows: Array<{
-          brandName: string;
-          genericComposition?: string;
-          strength?: string;
-          quantity: number;
-          mrp: number;
-          sellingPrice: number;
-        }> = [];
-        lines.forEach((line, i) => {
-          const cols = line.split(/[,;\t]/).map(c => c.replace(/^"|"$/g, '').trim());
-          if (i === 0 && /name|product|medicine|item/i.test(cols[0] || '')) return;
-          if (!cols[0]) return;
-          const mrp = Number(cols[4] || cols[2]) || 45;
-          const sell = Number(cols[5]) || Math.round(mrp * 0.9);
-          const qty = Number(cols[3] || cols[1]) || 20;
-          parsedRows.push({
-            brandName: cols[0],
-            genericComposition: cols[1] && Number.isNaN(Number(cols[1])) ? cols[1] : cols[0],
-            strength: cols[2] && Number.isNaN(Number(cols[2])) ? cols[2] : 'Standard',
-            quantity: qty,
-            mrp,
-            sellingPrice: sell,
-          });
-        });
+
+        const firstRowStr = nonEmptyRows[0].map(c => String(c ?? '').trim().toLowerCase());
+        const hasHeader = firstRowStr.some(h => /name|medicine|product|item|brand|salt|qty|mrp/.test(h));
+        const findCol = (patterns: RegExp, fallbackIdx: number) => {
+          if (!hasHeader) return fallbackIdx;
+          const idx = firstRowStr.findIndex(h => patterns.test(h));
+          return idx >= 0 ? idx : fallbackIdx;
+        };
+
+        const nameIdx = findCol(/brand|medicine|product|item|name/, 0);
+        const compIdx = findCol(/comp|salt|generic/, 1);
+        const strIdx = findCol(/strength|dose|mg/, 2);
+        const qtyIdx = findCol(/qty|quantity|stock|units/, 3);
+        const mrpIdx = findCol(/mrp|rate/, 4);
+        const sellIdx = findCol(/sell|price|sp/, 5);
+        const batchIdx = findCol(/batch/, 6);
+        const expIdx = findCol(/exp|expiry/, 7);
+
+        const dataRows = hasHeader ? nonEmptyRows.slice(1) : nonEmptyRows;
+        const parsedRows = dataRows
+          .map((cols, idx) => {
+            const brandName = String(cols[nameIdx] ?? '').trim();
+            if (!brandName) return null;
+            const rawComp = String(cols[compIdx] ?? '').trim();
+            const rawStr = String(cols[strIdx] ?? '').trim();
+            const qty = Math.max(1, Number(cols[qtyIdx]) || 20);
+            const mrp = Math.max(1, Number(cols[mrpIdx]) || 50);
+            const sellingPrice = Math.max(1, Number(cols[sellIdx]) || Math.round(mrp * 0.9));
+            const batchNumber = String(cols[batchIdx] ?? '').trim() || `XL-${2600 + idx}`;
+            const expiryDate = String(cols[expIdx] ?? '').trim() || '2028-06-30';
+            const auto = autoCategorizeProduct(brandName, rawComp);
+            return {
+              id: `xl_${Date.now()}_${idx}`,
+              brandName,
+              genericComposition: rawComp && Number.isNaN(Number(rawComp)) ? rawComp : brandName,
+              strength: rawStr && Number.isNaN(Number(rawStr)) ? rawStr : 'Standard',
+              dosageForm: auto.dosageForm,
+              categoryName: auto.categoryName,
+              quantity: qty,
+              mrp,
+              sellingPrice,
+              batchNumber,
+              expiryDate,
+            };
+          })
+          .filter((r): r is NonNullable<typeof r> => r !== null);
+
         if (parsedRows.length === 0) {
-          onShowToast('No valid medicine rows found. Format: Name,Composition,Strength,Qty,MRP,SellingPrice');
+          onShowToast('No valid medicine rows found. Include columns like Name, Composition, Strength, Qty, MRP, SellingPrice.');
           return;
         }
-        addParsedItemsToInventory(parsedRows, file.name);
-      };
-      reader.readAsText(file);
-      e.target.value = '';
+        setExtractedBillRows(parsedRows);
+        onShowToast(
+          `Extracted ${parsedRows.length} medicine(s) from ${file.name}. Review & click "Publish Medicines to Live Stock"!`
+        );
+      } catch {
+        onShowToast(`Could not parse ${file.name}. Please upload a valid .xlsx, .xls, or .csv file.`);
+      } finally {
+        setBillExtracting(false);
+        e.target.value = '';
+      }
     };
 
     const handlePurchaseBillUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -840,6 +875,55 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
       try {
         if (file.type.startsWith('text/') || /\.(csv|txt|tsv)$/i.test(file.name)) {
           const text = await file.text();
+          let apiItems: Array<{
+            brandName?: string;
+            genericComposition?: string;
+            strength?: string;
+            dosageForm?: string;
+            quantity?: number;
+            mrp?: number;
+            sellingPrice?: number;
+            batchNumber?: string;
+            expiryDate?: string;
+          }> = [];
+          try {
+            const resp = await fetch(`${getApiBaseUrl()}/purchase-bills/ocr`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ textFallback: text }),
+            });
+            if (resp.ok) {
+              const data = await resp.json();
+              if (Array.isArray(data?.ocr?.items)) apiItems = data.ocr.items;
+            }
+          } catch {
+            // fallback to structured text line parser below
+          }
+
+          if (apiItems.length > 0) {
+            const mapped = apiItems.map((it, idx) => {
+              const name = it.brandName || `Bill Item ${idx + 1}`;
+              const auto = autoCategorizeProduct(name, it.genericComposition || '', (it.dosageForm as DosageForm) || 'TABLET');
+              const mrp = Math.max(1, Number(it.mrp) || 60);
+              return {
+                id: `bill_${Date.now()}_${idx}`,
+                brandName: name,
+                genericComposition: it.genericComposition || name,
+                strength: it.strength || 'Standard',
+                dosageForm: auto.dosageForm,
+                categoryName: auto.categoryName,
+                quantity: Math.max(1, Number(it.quantity) || 20),
+                mrp,
+                sellingPrice: Math.max(1, Number(it.sellingPrice) || Math.round(mrp * 0.9)),
+                batchNumber: it.batchNumber || `PB-${2600 + idx}`,
+                expiryDate: it.expiryDate || '2028-03-31',
+              };
+            });
+            setExtractedBillRows(mapped);
+            onShowToast(`OCR extracted ${mapped.length} item(s) from ${file.name}. Click "Publish Medicines to Live Stock"!`);
+            return;
+          }
+
           const lines = text
             .split(/\r?\n/)
             .map(l => l.trim())
@@ -867,72 +951,88 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
               };
             });
           setExtractedBillRows(rows);
-          onShowToast(`Extracted ${rows.length} item(s) from ${file.name} with MedNivo Auto-Categorization.`);
+          onShowToast(`Extracted ${rows.length} item(s) from ${file.name}. Review & click "Publish Medicines to Live Stock"!`);
           return;
         }
 
-        // Image / PDF purchase bill -> try API extraction if available, else open editable extraction preview
+        // Image / PDF purchase bill -> call Gemini Purchase Bill OCR endpoint
         const dataUrl = await new Promise<string>((resolve) => {
           const reader = new FileReader();
           reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
           reader.readAsDataURL(file);
         });
 
-        let apiItems: Array<{ name?: string; strength?: string; form?: string; quantity?: number }> = [];
+        let apiItems: Array<{
+          brandName?: string;
+          genericComposition?: string;
+          strength?: string;
+          dosageForm?: string;
+          quantity?: number;
+          mrp?: number;
+          sellingPrice?: number;
+          batchNumber?: string;
+          expiryDate?: string;
+        }> = [];
+        let ocrErrorMsg = '';
         try {
-          const resp = await fetch(`${getApiBaseUrl()}/prescriptions/extract`, {
+          const resp = await fetch(`${getApiBaseUrl()}/purchase-bills/ocr`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ imageBase64: dataUrl, fileName: file.name }),
+            body: JSON.stringify({
+              imageBase64: dataUrl,
+              mimeType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+            }),
           });
-          if (resp.ok) {
-            const data = await resp.json();
-            if (Array.isArray(data?.items)) apiItems = data.items;
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok && Array.isArray(data?.ocr?.items)) {
+            apiItems = data.ocr.items;
+          } else {
+            ocrErrorMsg = data?.message || 'OCR could not extract line items from this file.';
           }
         } catch {
-          // fallback to editable bill preview below
+          ocrErrorMsg = 'Could not reach OCR server. Check API connection.';
         }
 
         if (apiItems.length > 0) {
           const mapped = apiItems.map((it, idx) => {
-            const name = it.name || `Bill Item ${idx + 1}`;
-            const auto = autoCategorizeProduct(name, '', (it.form as DosageForm) || 'TABLET');
+            const name = it.brandName || `Bill Item ${idx + 1}`;
+            const auto = autoCategorizeProduct(name, it.genericComposition || '', (it.dosageForm as DosageForm) || 'TABLET');
+            const mrp = Math.max(1, Number(it.mrp) || 65);
             return {
               id: `bill_${Date.now()}_${idx}`,
               brandName: name,
-              genericComposition: name,
+              genericComposition: it.genericComposition || name,
               strength: it.strength || 'Standard',
               dosageForm: auto.dosageForm,
               categoryName: auto.categoryName,
-              quantity: Number(it.quantity) || 20,
-              mrp: 65,
-              sellingPrice: 58,
-              batchNumber: `PB-${2600 + idx}`,
-              expiryDate: '2028-03-31',
+              quantity: Math.max(1, Number(it.quantity) || 20),
+              mrp,
+              sellingPrice: Math.max(1, Number(it.sellingPrice) || Math.round(mrp * 0.9)),
+              batchNumber: it.batchNumber || `PB-${2600 + idx}`,
+              expiryDate: it.expiryDate || '2028-03-31',
             };
           });
           setExtractedBillRows(mapped);
-          onShowToast(`Extracted ${mapped.length} item(s) from ${file.name} & auto-categorized!`);
+          onShowToast(
+            `OCR extracted ${mapped.length} item(s) from ${file.name}! Click "Publish Medicines to Live Stock" to make them live.`
+          );
         } else {
-          // Provide pre-filled editable row derived from bill so owner can confirm/add rows immediately
-          const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim() || 'Dolo 650';
-          const auto = autoCategorizeProduct(baseName);
           setExtractedBillRows([
             {
               id: `bill_${Date.now()}_0`,
-              brandName: baseName,
-              genericComposition: baseName,
+              brandName: '',
+              genericComposition: '',
               strength: 'Standard',
-              dosageForm: auto.dosageForm,
-              categoryName: auto.categoryName,
-              quantity: 25,
-              mrp: 85,
-              sellingPrice: 76,
+              dosageForm: 'TABLET',
+              categoryName: 'Tablet',
+              quantity: 20,
+              mrp: 50,
+              sellingPrice: 45,
               batchNumber: `PB-${Math.floor(2600 + Math.random() * 300)}`,
               expiryDate: '2028-06-30',
             },
           ]);
-          onShowToast(`Loaded ${file.name} - review or add bill items below and click Save to Inventory.`);
+          onShowToast(ocrErrorMsg || `No line items detected in ${file.name} - enter items below and click Publish Medicines.`);
         }
       } finally {
         setBillExtracting(false);
@@ -1043,10 +1143,10 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
               <div>
                 <h2 className="text-sm font-black text-purple-900 flex items-center space-x-1.5">
                   <Sparkles className="w-4 h-4 text-purple-600" />
-                  <span>Extracted Purchase Bill Items (MedNivo Auto-Categorized)</span>
+                  <span>Extracted Items Review (MedNivo Auto-Categorized)</span>
                 </h2>
                 <p className="text-[11px] text-slate-500">
-                  Review extracted medicines/products, adjust quantities or prices if needed, and save to inventory.
+                  Review extracted medicines/products, adjust quantities or prices if needed, and publish to live stock on App &amp; Website.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1077,12 +1177,18 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
                 <button
                   type="button"
                   onClick={() => {
-                    addParsedItemsToInventory(extractedBillRows, 'Purchase Bill');
+                    const validRows = extractedBillRows.filter(r => r.brandName.trim().length > 0);
+                    if (validRows.length === 0) {
+                      onShowToast('Enter at least one valid medicine name before publishing.');
+                      return;
+                    }
+                    addParsedItemsToInventory(validRows, 'Purchase Bill / Excel');
                     setExtractedBillRows([]);
                   }}
-                  className="px-4 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold cursor-pointer"
+                  className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center space-x-1.5 shadow-sm cursor-pointer"
                 >
-                  Save All to Inventory
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Publish Medicines to Live Stock</span>
                 </button>
                 <button
                   type="button"
