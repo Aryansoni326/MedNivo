@@ -128,6 +128,7 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
   );
   const [storeSearch, setStoreSearch] = useState('');
   const [selectedStoreCategory, setSelectedStoreCategory] = useState<string>('ALL');
+  const [showCameraOptions, setShowCameraOptions] = useState(false);
   const [rxUploadBanner, setRxUploadBanner] = useState<string | null>(null);
   const [uploadedRxFile, setUploadedRxFile] = useState<{
     name: string;
@@ -381,157 +382,117 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
 
   return (
     <div className="flex-1 overflow-y-auto bg-[#FAF8FF] text-slate-900 p-4 space-y-4">
-      {/* Header */}
-      <div className="flex items-center space-x-3">
+      {/* Compact Store Header with Camera Icon on Right Top Corner */}
+      <div className="relative flex items-center justify-between gap-3">
+        <div className="flex items-center space-x-3 min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back"
+            className="w-9 h-9 rounded-2xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="min-w-0">
+            <h1 className="text-base font-black text-slate-900 truncate">
+              {activePharmacy.name}
+            </h1>
+            <p className="text-[11px] text-slate-500 font-semibold truncate">
+              {activePharmacy.address} • {activePharmacy.distanceDisplay} away
+            </p>
+          </div>
+        </div>
+
         <button
           type="button"
-          onClick={onBack}
-          aria-label="Back"
-          className="w-9 h-9 rounded-2xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 cursor-pointer"
+          onClick={() => setShowCameraOptions(v => !v)}
+          aria-label="Camera & Upload Prescription"
+          title="Click Photo or Upload Photo"
+          className="w-10 h-10 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white flex items-center justify-center shadow-sm shrink-0 cursor-pointer transition"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <Camera className="w-5 h-5" />
         </button>
-        <div className="min-w-0">
-          <h1 className="text-base font-black text-slate-900 truncate">
-            {activePharmacy.name}
-          </h1>
-          <p className="text-[11px] text-purple-600 font-semibold truncate">
-            {activePharmacy.branchName} • {activePharmacy.distanceDisplay} away • Delivery {activeEta.deliveryMins}m / Pickup {activeEta.pickupMins}m
-          </p>
-        </div>
-      </div>
 
-      {/* Store Overview Banner */}
-      <div className="p-4 rounded-3xl bg-white border border-purple-200 space-y-3 shadow-xs">
-        <div className="flex items-start justify-between gap-2">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-purple-100 text-[11px] font-bold text-purple-700">
-                <Star className="w-3 h-3 text-amber-400 fill-amber-400" />
-                <span>{activePharmacy.googleRating} Google Rating</span>
-              </span>
-              {activePharmacy.offerBadge && (
-                <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-700 text-[10px] font-extrabold">
-                  <Tag className="w-3 h-3" />
-                  <span>{activePharmacy.offerBadge}</span>
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-slate-600 pt-1">
-              {activePharmacy.address}
-            </p>
-            <div className="grid grid-cols-2 gap-2.5 pt-2">
-              <div className="px-3 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center space-x-2">
-                <Truck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-emerald-600">
-                    Home Delivery
-                  </span>
-                  <span className="text-xs font-black text-emerald-800">
-                    {activeEta.deliveryMins} mins
-                  </span>
-                </div>
-              </div>
-              <div className="px-3 py-2 rounded-2xl bg-purple-50 border border-purple-200 flex items-center space-x-2">
-                <Clock className="w-4 h-4 text-purple-600 shrink-0" />
-                <div>
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-purple-600">
-                    Counter Pickup
-                  </span>
-                  <span className="text-xs font-black text-purple-800">
-                    Ready in {activeEta.pickupMins} mins
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Upload or Click Photo to Check Stock & Order from This Pharmacy */}
-        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-purple-600 to-violet-600 text-white space-y-2.5 shadow-md shadow-purple-500/20">
-          <div>
-            <h3 className="text-xs font-black">
-              Upload or Click Photo to Check Availability &amp; Order
-            </h3>
-            <p className="text-[10px] opacity-90">
-              Checks live inventory at {activePharmacy.name} ({activePharmacy.branchName})
-            </p>
-          </div>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".pdf,application/pdf,image/*,.doc,.docx"
-            onChange={handleDeviceFileSelected}
-            className="hidden"
-          />
-
-          <div className="grid grid-cols-2 gap-2">
+        {showCameraOptions && (
+          <div className="absolute right-0 top-12 z-40 w-52 p-2 rounded-2xl bg-white border border-purple-200 shadow-xl space-y-1.5">
             <button
               type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="py-2.5 px-3 rounded-xl bg-white text-purple-700 font-extrabold text-[11px] flex items-center justify-center space-x-1.5 shadow-xs hover:bg-purple-50 transition cursor-pointer"
+              onClick={() => {
+                setShowCameraOptions(false);
+                setRxUploadBanner(`Opening camera for ${activePharmacy.name}...`);
+                onOpenCameraScan();
+              }}
+              className="w-full px-3 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center space-x-2 cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Upload File / PDF</span>
+              <Camera className="w-4 h-4" />
+              <span>Click Photo</span>
             </button>
             <button
               type="button"
               onClick={() => {
-                setRxUploadBanner(`Opening camera for ${activePharmacy.name}...`);
-                onOpenCameraScan();
+                setShowCameraOptions(false);
+                fileInputRef.current?.click();
               }}
-              className="py-2.5 px-3 rounded-xl bg-black/25 text-white font-extrabold text-[11px] flex items-center justify-center space-x-1.5 border border-white/25 hover:bg-black/35 transition cursor-pointer"
+              className="w-full px-3 py-2.5 rounded-xl bg-[#FAF8FF] hover:bg-purple-50 border border-purple-200 text-purple-700 text-xs font-extrabold flex items-center space-x-2 cursor-pointer"
             >
-              <Camera className="w-3.5 h-3.5" />
-              <span>Click Photo</span>
+              <Upload className="w-4 h-4" />
+              <span>Upload Photo</span>
             </button>
           </div>
+        )}
+      </div>
 
-          {uploadedRxFile && (
-            <div className="p-2.5 rounded-xl bg-white text-slate-900 flex items-center justify-between gap-2 shadow-xs">
-              <div className="flex items-center space-x-2 min-w-0">
-                {uploadedRxFile.previewUrl ? (
-                  <img
-                    src={uploadedRxFile.previewUrl}
-                    alt={uploadedRxFile.name}
-                    className="w-9 h-9 rounded-lg object-cover border border-purple-200 shrink-0"
-                  />
-                ) : (
-                  <div className="w-9 h-9 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
-                    <FileText className="w-4 h-4" />
-                  </div>
-                )}
-                <div className="min-w-0">
-                  <p className="text-[11px] font-extrabold truncate">{uploadedRxFile.name}</p>
-                  <p className="text-[10px] text-emerald-700 font-bold">
-                    {uploadedRxFile.isPdf ? 'PDF' : 'File'} • {uploadedRxFile.sizeLabel}
-                  </p>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,.pdf,application/pdf,.doc,.docx"
+        onChange={handleDeviceFileSelected}
+        className="hidden"
+      />
+
+      {uploadedRxFile && (
+        <div className="p-4 rounded-3xl bg-white border border-purple-200 space-y-2.5 shadow-xs">
+          <div className="p-2.5 rounded-xl bg-[#FAF8FF] text-slate-900 flex items-center justify-between gap-2">
+            <div className="flex items-center space-x-2 min-w-0">
+              {uploadedRxFile.previewUrl ? (
+                <img
+                  src={uploadedRxFile.previewUrl}
+                  alt={uploadedRxFile.name}
+                  className="w-9 h-9 rounded-lg object-cover border border-purple-200 shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center shrink-0">
+                  <FileText className="w-4 h-4" />
                 </div>
+              )}
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold truncate">{uploadedRxFile.name}</p>
+                <p className="text-[10px] text-emerald-700 font-bold">
+                  {uploadedRxFile.isPdf ? 'PDF' : 'Photo'} • {uploadedRxFile.sizeLabel}
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setUploadedRxFile(null);
-                  setRxUploadBanner(null);
-                  onClearPharmacyScan?.();
-                }}
-                aria-label="Remove uploaded file"
-                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
-          )}
-
+            <button
+              type="button"
+              onClick={() => {
+                setUploadedRxFile(null);
+                setRxUploadBanner(null);
+                onClearPharmacyScan?.();
+              }}
+              aria-label="Remove uploaded file"
+              className="p-1 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
           {rxUploadBanner && (
-            <div className="flex items-center space-x-1.5 text-[10px] font-bold bg-black/20 px-2.5 py-1.5 rounded-lg">
+            <div className="flex items-center space-x-1.5 text-[10px] font-bold bg-purple-50 text-purple-800 px-2.5 py-1.5 rounded-lg">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span className="truncate">{rxUploadBanner}</span>
             </div>
           )}
         </div>
-      </div>
+      )}
 
       {/* Uploaded / Clicked Photo Stock Result Section */}
       {uploadedRxFile && (
