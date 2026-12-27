@@ -127,6 +127,7 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
     10
   );
   const [storeSearch, setStoreSearch] = useState('');
+  const [selectedStoreCategory, setSelectedStoreCategory] = useState<string>('ALL');
   const [rxUploadBanner, setRxUploadBanner] = useState<string | null>(null);
   const [uploadedRxFile, setUploadedRxFile] = useState<{
     name: string;
@@ -314,12 +315,20 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
     locationText
   );
 
-  const pharmacyProducts = branchOwnedCatalog.filter(
-    p =>
+  const storeCategories = Array.from(
+    new Set(branchOwnedCatalog.map(p => p.categoryName || 'Medicines'))
+  );
+
+  const pharmacyProducts = branchOwnedCatalog.filter(p => {
+    const matchesCat =
+      selectedStoreCategory === 'ALL' ||
+      (p.categoryName || 'Medicines') === selectedStoreCategory;
+    const matchesSearch =
       !storeSearch.trim() ||
       p.name.toLowerCase().includes(storeSearch.toLowerCase()) ||
-      p.categoryName.toLowerCase().includes(storeSearch.toLowerCase())
-  );
+      p.categoryName.toLowerCase().includes(storeSearch.toLowerCase());
+    return matchesCat && matchesSearch;
+  });
 
   // Uploaded / clicked photo product availability check against THIS particular pharmacy
   const checkedProduct = uploadedRxFile?.detectedProduct || null;
@@ -673,6 +682,42 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
           className="w-full py-2.5 px-2 bg-transparent text-xs font-semibold text-slate-900 focus:outline-none"
         />
       </div>
+
+      {/* Store Categories Navbar */}
+      {storeCategories.length > 0 && (
+        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => setSelectedStoreCategory('ALL')}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold shrink-0 border transition cursor-pointer ${
+              selectedStoreCategory === 'ALL'
+                ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                : 'bg-white text-slate-700 border-purple-200 hover:border-purple-400'
+            }`}
+          >
+            All ({branchOwnedCatalog.length})
+          </button>
+          {storeCategories.map(cat => {
+            const count = branchOwnedCatalog.filter(
+              p => (p.categoryName || 'Medicines') === cat
+            ).length;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedStoreCategory(cat)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold shrink-0 border transition cursor-pointer ${
+                  selectedStoreCategory === cat
+                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                    : 'bg-white text-slate-700 border-purple-200 hover:border-purple-400'
+                }`}
+              >
+                {cat} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Pharmacy Products Grid */}
       <div className="space-y-2.5">

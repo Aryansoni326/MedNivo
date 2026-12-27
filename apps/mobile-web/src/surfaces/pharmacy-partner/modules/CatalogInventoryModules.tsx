@@ -818,7 +818,9 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
         const nameIdx = findCol(/brand|medicine|product|item|name/, 0);
         const compIdx = findCol(/comp|salt|generic/, 1);
         const strIdx = findCol(/strength|dose|mg/, 2);
-        const qtyIdx = findCol(/qty|quantity|stock|units/, 3);
+        const qtyIdx = hasHeader
+          ? firstRowStr.findIndex(h => /qty|quantity|stock|units|strip|pack/.test(h))
+          : 3;
         const mrpIdx = findCol(/mrp|rate/, 4);
         const sellIdx = findCol(/sell|price|sp/, 5);
         const batchIdx = findCol(/batch/, 6);
@@ -836,7 +838,7 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
               const parsed = Number(cleaned);
               return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
             };
-            const qty = Math.max(1, Math.round(parseNum(cols[qtyIdx], 1)));
+            const qty = qtyIdx >= 0 ? Math.max(1, Math.round(parseNum(cols[qtyIdx], 1))) : 1;
             const mrp = Math.max(1, parseNum(cols[mrpIdx], 50));
             const sellingPrice = Math.max(1, parseNum(cols[sellIdx], Math.round(mrp * 0.9)));
             const batchNumber = String(cols[batchIdx] ?? '').trim() || `XL-${2600 + idx}`;

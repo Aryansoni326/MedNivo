@@ -21,7 +21,12 @@ export const ALL_MEDICAL_CONCERNS: MedicalConcernItem[] = [
     label: 'Diabetes Care',
     subtitle: 'Insulin, Metformin & Glucometers',
     imageUrl: 'https://images.unsplash.com/photo-1593491205049-7f032d28cf5c?auto=format&fit=crop&w=400&q=80',
-    keywords: ['diabet', 'sugar', 'glycomet', 'metformin', 'insulin', 'glargine', 'sitagliptin'],
+    keywords: [
+      'diabet', 'sugar', 'glycomet', 'metformin', 'glimepiride', 'amaryl', 'gluconorm',
+      'insulin', 'glargine', 'sitagliptin', 'janumet', 'vildagliptin', 'galvus',
+      'dapagliflozin', 'forxiga', 'empagliflozin', 'jardiance', 'gliclazide',
+      'pioglitazone', 'voglibose', 'teneligliptin', 'glucometer', 'accu-chek',
+    ],
     categoryIds: ['medicine'],
   },
   {
@@ -29,7 +34,12 @@ export const ALL_MEDICAL_CONCERNS: MedicalConcernItem[] = [
     label: 'Heart & Blood Pressure',
     subtitle: 'Cardiac, BP & Cholesterol Care',
     imageUrl: 'https://images.unsplash.com/photo-1559757175-5700dde675bc?auto=format&fit=crop&w=400&q=80',
-    keywords: ['heart', 'bp', 'telma', 'telmisartan', 'rosuvastatin', 'atorvastatin', 'cardiac', 'clexane'],
+    keywords: [
+      'heart', 'bp', 'telma', 'telmisartan', 'amlodipine', 'amlogard', 'stamlo',
+      'losartan', 'ramipril', 'atenolol', 'metoprolol', 'betaloc', 'bisoprolol',
+      'atorvastatin', 'rosuvastatin', 'ecosprin', 'clopilet', 'clopidogrel',
+      'aspirin', 'cardiac', 'clexane', 'hypertension', 'cholesterol',
+    ],
     categoryIds: ['medicine', 'healthcare'],
   },
   {
@@ -37,7 +47,12 @@ export const ALL_MEDICAL_CONCERNS: MedicalConcernItem[] = [
     label: 'Stomach & Digestion',
     subtitle: 'Acidity, Antacids & Probiotics',
     imageUrl: 'https://images.unsplash.com/photo-1505576399279-565b52d4ac71?auto=format&fit=crop&w=400&q=80',
-    keywords: ['stomach', 'gastric', 'pan', 'pantoprazole', 'acidity', 'digene', 'reflux'],
+    keywords: [
+      'stomach', 'gastric', 'pan ', 'pan-', 'pan40', 'pantoprazole', 'omeprazole',
+      'rabeprazole', 'esomeprazole', 'domperidone', 'ondansetron', 'acidity',
+      'digene', 'gelusil', 'eno', 'reflux', 'probiotic', 'econorm', 'cremaffin',
+      'dulcoflex', 'loperamide', 'rantac',
+    ],
     categoryIds: ['medicine'],
   },
   {
@@ -45,7 +60,11 @@ export const ALL_MEDICAL_CONCERNS: MedicalConcernItem[] = [
     label: 'Pain Relief & Fever',
     subtitle: 'Tablets, Sprays & Muscle Care',
     imageUrl: 'https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?auto=format&fit=crop&w=400&q=80',
-    keywords: ['pain', 'fever', 'dolo', 'paracetamol', 'crocin', 'volini', 'combiflam', 'kombiflam', 'nsaid'],
+    keywords: [
+      'pain', 'fever', 'dolo', 'paracetamol', 'crocin', 'calpol', 'volini',
+      'combiflam', 'kombiflam', 'ibuprofen', 'diclofenac', 'voveran', 'zerodol',
+      'aceclofenac', 'nimesulide', 'naproxen', 'nsaid',
+    ],
     categoryIds: ['medicine', 'healthcare'],
   },
   {
@@ -85,7 +104,11 @@ export const ALL_MEDICAL_CONCERNS: MedicalConcernItem[] = [
     label: 'Respiratory & Asthma',
     subtitle: 'Inhalers, Cough & Nebulizers',
     imageUrl: 'https://images.unsplash.com/photo-1584362917165-526a968579e8?auto=format&fit=crop&w=400&q=80',
-    keywords: ['asthma', 'montair', 'inhaler', 'cough', 'allegra', 'allergy', 'nasal', 'respirat'],
+    keywords: [
+      'asthma', 'montair', 'montelukast', 'inhaler', 'cough', 'allegra',
+      'fexofenadine', 'levocetirizine', 'cetirizine', 'allergy', 'nasal',
+      'respirat', 'ascoril', 'benadryl', 'grilinctus', 'asthalin', 'budecort', 'foracort',
+    ],
     categoryIds: ['medicine'],
   },
   {
@@ -93,7 +116,11 @@ export const ALL_MEDICAL_CONCERNS: MedicalConcernItem[] = [
     label: 'Infection & Antibiotics',
     subtitle: 'Prescribed Antibacterials & Rx',
     imageUrl: 'https://images.unsplash.com/photo-1587854692152-cbe660dbde88?auto=format&fit=crop&w=400&q=80',
-    keywords: ['augmentin', 'azithral', 'azithromycin', 'amoxicillin', 'antibiotic', 'antibacterial'],
+    keywords: [
+      'augmentin', 'moxikind', 'clavam', 'amoxicillin', 'clavulan', 'azithral',
+      'azee', 'azithromycin', 'ciplox', 'ciprofloxacin', 'ofloxacin', 'cefixime',
+      'taxim', 'cefuroxime', 'doxycycline', 'metronidazole', 'flagyl', 'antibiotic', 'antibacterial',
+    ],
     categoryIds: ['medicine'],
   },
   {
@@ -334,15 +361,16 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
       prod.brand,
       prod.genericSalt,
       prod.description,
-      prod.categoryId,
+      prod.categoryName,
       prod.medicineSubCategoryId || '',
     ]
       .join(' ')
       .toLowerCase();
-    return (
-      activeConcern.categoryIds.includes(prod.categoryId) ||
-      activeConcern.keywords.some(kw => haystack.includes(kw.toLowerCase()))
-    );
+    const keywordMatch = activeConcern.keywords.some(kw => haystack.includes(kw.toLowerCase()));
+    const specificWellnessCatMatch = activeConcern.categoryIds
+      .filter(cid => cid !== 'medicine' && cid !== 'healthcare' && cid !== 'nutrition')
+      .includes(prod.categoryId);
+    return keywordMatch || specificWellnessCatMatch;
   });
 
   const displayedProducts = matchedProducts.filter(
