@@ -1729,113 +1729,40 @@ export function App() {
 
           {/* 2-Pane Desktop Body: Persistent Static Left Sidebar (Home, Nearby, Orders, Voice, Request) + Scrollable Main Workspace */}
           <div className="flex-1 min-h-0 flex w-full max-w-7xl 2xl:max-w-[1440px] mx-auto overflow-hidden">
-            {/* Left Sidebar (Static Floating-Rail Workspace Sidebar, Never Scrolls) */}
-            <aside className="hidden md:flex w-64 shrink-0 bg-[#FAF8FF]/70 border-r border-purple-100/90 flex-col justify-between p-4 h-full overflow-y-auto">
-              <div className="space-y-5">
-                {/* Primary Navigation Card */}
-                <div className="bg-white rounded-3xl border border-purple-100/90 p-2.5 shadow-2xs space-y-1">
-                  <span className="px-3 pt-1 pb-1.5 text-[10px] font-black uppercase tracking-widest text-slate-400 block">
-                    Discover
-                  </span>
-                  {sidebarNavItems.map(item => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={item.onClick}
-                      className={`w-full px-3 py-2.5 rounded-2xl flex items-center justify-between text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                        item.isActive
-                          ? 'bg-purple-600 text-white shadow-md shadow-purple-500/20'
-                          : 'text-slate-700 hover:bg-purple-50/80 hover:text-purple-700'
-                      }`}
-                    >
-                      <span className="flex items-center space-x-2.5">
-                        <span
-                          className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
-                            item.isActive ? 'bg-white/20 text-white' : 'bg-purple-50 text-purple-600'
-                          }`}
-                        >
-                          {item.icon}
-                        </span>
-                        <span>{item.label}</span>
-                      </span>
-                      {item.badge !== undefined && item.badge > 0 && (
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-black ${
-                            item.isActive ? 'bg-white text-purple-700' : 'bg-purple-600 text-white'
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Quick Care & Prescription Card */}
-                <div className="bg-white rounded-3xl border border-purple-100/90 p-3 shadow-2xs space-y-2">
-                  <span className="px-1 text-[10px] font-black uppercase tracking-widest text-slate-400 block">
-                    Quick Care
-                  </span>
+            {/* Left Sidebar (Compact Icon Dock, Highlights & Scales Up on Hover) */}
+            <aside className="hidden md:flex w-20 shrink-0 bg-white/95 border-r border-purple-100 flex-col items-center py-6 px-2 h-full overflow-visible z-20">
+              <div className="flex flex-col items-center space-y-4">
+                {sidebarNavItems.map(item => (
                   <button
+                    key={item.id}
                     type="button"
-                    onClick={() => setIsCameraOpen(true)}
-                    className="w-full px-3 py-2.5 rounded-2xl bg-gradient-to-r from-purple-600 to-violet-600 hover:brightness-105 text-white text-xs font-extrabold flex items-center justify-between shadow-sm cursor-pointer transition"
+                    onClick={item.onClick}
+                    aria-label={item.label}
+                    className={`group relative w-12 h-12 rounded-2xl flex items-center justify-center transition-all duration-200 cursor-pointer ${
+                      item.isActive
+                        ? 'bg-purple-600 text-white shadow-lg shadow-purple-500/30 scale-110'
+                        : 'bg-[#FAF8FF] text-slate-600 border border-purple-100 hover:scale-125 hover:bg-purple-600 hover:text-white hover:border-purple-600 hover:shadow-xl hover:shadow-purple-500/30'
+                    }`}
                   >
-                    <span className="flex items-center space-x-2">
-                      <Camera className="w-4 h-4" />
-                      <span>Upload Prescription</span>
+                    <span className="transition-transform duration-200 group-hover:scale-110">
+                      {item.icon}
                     </span>
-                    <span className="text-[10px] bg-white/20 px-1.5 py-0.5 rounded-md">AI</span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span
+                        className={`absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-black flex items-center justify-center shadow-sm ${
+                          item.isActive
+                            ? 'bg-white text-purple-700'
+                            : 'bg-purple-600 text-white group-hover:bg-white group-hover:text-purple-700'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                    <span className="pointer-events-none opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 absolute left-16 px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold whitespace-nowrap shadow-xl transition-all duration-150 z-50">
+                      {item.label}
+                    </span>
                   </button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('wishlist')}
-                      className="p-2.5 rounded-2xl bg-[#FAF8FF] hover:bg-purple-50 border border-purple-100 text-left transition cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between">
-                        <Heart className="w-3.5 h-3.5 text-purple-600" />
-                        <span className="text-[10px] font-black text-purple-700">{wishlistIds.length}</span>
-                      </div>
-                      <div className="text-[11px] font-extrabold text-slate-800 mt-1">Saved</div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('cart')}
-                      className="p-2.5 rounded-2xl bg-[#FAF8FF] hover:bg-purple-50 border border-purple-100 text-left transition cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between">
-                        <ShoppingCart className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-[10px] font-black text-emerald-700">{totalCartCount}</span>
-                      </div>
-                      <div className="text-[11px] font-extrabold text-slate-800 mt-1">Cart</div>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Bottom Live Sync & Help Footer */}
-              <div className="space-y-2 pt-3">
-                <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200/80">
-                  <div className="flex items-center space-x-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                    <span className="text-[11px] font-black text-emerald-900">Live Pharmacy Sync</span>
-                  </div>
-                  <p className="text-[10px] font-semibold text-emerald-700 mt-0.5 leading-snug">
-                    Verified nearby shelf stock updated in real time.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigateTo('help')}
-                  className="w-full px-3 py-2.5 rounded-2xl bg-white hover:bg-purple-50 border border-purple-100 text-xs font-extrabold text-slate-700 hover:text-purple-700 flex items-center justify-between transition cursor-pointer"
-                >
-                  <span className="flex items-center space-x-2">
-                    <HelpCircle className="w-4 h-4 text-purple-600" />
-                    <span>Help &amp; Support</span>
-                  </span>
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                </button>
+                ))}
               </div>
             </aside>
 

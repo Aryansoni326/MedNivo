@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Search, Plus, Heart, Mic } from 'lucide-react';
-import { ALL_CATALOG_PRODUCTS, WellnessProduct, getLocalizedProduct } from '../../../data/wellnessCatalog';
-import { getBackendProductsForConcern } from '../../../utils/productMatcher';
+import { WellnessProduct, getLocalizedProduct } from '../../../data/wellnessCatalog';
+import {
+  getAllConsumerStockedProducts,
+  useMedNivoSaasDb,
+} from '../../../services/mednivoSaasDb';
 
 export interface MedicalConcernItem {
   id: string;
@@ -234,7 +237,9 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
   onOpenRequest,
   onOpenVoiceSearch,
 }) => {
+  const [saasDb] = useMedNivoSaasDb();
   const [search, setSearch] = useState('');
+  const liveStockedProducts = getAllConsumerStockedProducts(saasDb);
 
   const activeConcern = selectedConcernId
     ? ALL_MEDICAL_CONCERNS.find(c => c.id === selectedConcernId) || null
@@ -322,14 +327,25 @@ export const MobileConcernsScreen: React.FC<MobileConcernsScreenProps> = ({
     );
   }
 
-  // Filter medicines/products from backend MEDICINE_CATALOGUE + wellness catalog for the selected medical concern
-  const matchedProducts = getBackendProductsForConcern(
-    activeConcern.id,
-    activeConcern.keywords,
-    activeConcern.categoryIds
-  );
+  // Filter strictly from live medicines/products stocked by registered & verified pharmacies
+  const matchedProducts = liveStockedProducts.filter(prod => {
+    const haystack = [
+      prod.name,
+      prod.brand,
+      prod.genericSalt,
+      prod.description,
+      prod.categoryId,
+      prod.medicineSubCategoryId || '',
+    ]
+      .join(' ')
+      .toLowerCase();
+    return (
+      activeConcern.categoryIds.includes(prod.categoryId) ||
+      activeConcern.keywords.some(kw => haystack.includes(kw.toLowerCase()))
+    );
+  });
 
-  const displayedProducts = (matchedProducts.length > 0 ? matchedProducts : ALL_CATALOG_PRODUCTS.slice(0, 8)).filter(
+  const displayedProducts = matchedProducts.filter(
     prod => {
       if (!search.trim()) return true;
       const loc = getLocalizedProduct(prod, langCode);

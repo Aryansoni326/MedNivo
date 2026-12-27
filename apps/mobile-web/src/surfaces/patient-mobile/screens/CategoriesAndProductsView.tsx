@@ -228,7 +228,7 @@ export const CategoriesAndProductsView: React.FC<CategoriesAndProductsViewProps>
           }`}
         >
           {subCategories.map(sub => {
-            const itemsInSub = ALL_CATALOG_PRODUCTS.filter(
+            const itemsInSub = allCatalogWithCustom.filter(
               p => p.categoryId === activeCat.id && p.medicineSubCategoryId === sub.id
             );
             return (

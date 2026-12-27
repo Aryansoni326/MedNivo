@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Search, Plus, Mic, Heart } from 'lucide-react';
-import { ALL_CATALOG_PRODUCTS, WellnessProduct, getLocalizedProduct } from '../../../data/wellnessCatalog';
+import { WellnessProduct, getLocalizedProduct } from '../../../data/wellnessCatalog';
+import {
+  getAllConsumerStockedProducts,
+  useMedNivoSaasDb,
+} from '../../../services/mednivoSaasDb';
 import { getDisplayProductImage } from './MobileConcernsScreen';
 
 interface MobileCommonMedicinesScreenProps {
@@ -26,8 +30,10 @@ export const MobileCommonMedicinesScreen: React.FC<MobileCommonMedicinesScreenPr
   onViewProduct,
   onOpenVoiceSearch,
 }) => {
+  const [saasDb] = useMedNivoSaasDb();
   const [query, setQuery] = useState('');
   const [filterSub, setFilterSub] = useState<string>('all');
+  const liveProducts = getAllConsumerStockedProducts(saasDb);
 
   const subFilters = [
     { id: 'all', label: 'All Medicines' },
@@ -38,7 +44,7 @@ export const MobileCommonMedicinesScreen: React.FC<MobileCommonMedicinesScreenPr
     { id: 'cardiac-bp', label: 'Heart & BP' },
   ];
 
-  const items = ALL_CATALOG_PRODUCTS.filter(prod => {
+  const items = liveProducts.filter(prod => {
     if (filterSub !== 'all' && prod.medicineSubCategoryId !== filterSub) return false;
     if (query.trim()) {
       const q = query.toLowerCase();
