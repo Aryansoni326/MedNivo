@@ -286,16 +286,22 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
 
             <div>
               <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                {portal === 'OWNER_ADMIN' ? 'Owner Username / Pharmacy ID / Name' : 'Username'}
+                {portal === 'POS_SOFTWARE'
+                  ? 'Staff / Owner Email'
+                  : portal === 'OWNER_ADMIN'
+                    ? 'Owner Email / Pharmacy ID'
+                    : 'Username'}
               </label>
               <input
                 type="text"
                 required
                 autoFocus
                 placeholder={
-                  portal === 'OWNER_ADMIN'
-                    ? 'e.g. MedNivo Owner Admin or branch_02'
-                    : `Enter ${cfg.defaultUser}`
+                  portal === 'POS_SOFTWARE'
+                    ? 'Enter staff or owner email'
+                    : portal === 'OWNER_ADMIN'
+                      ? 'Enter owner email or pharmacy ID'
+                      : 'Enter username'
                 }
                 value={username}
                 onChange={e => setUsername(e.target.value)}
@@ -341,43 +347,6 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
               <span>Sign In to {cfg.label}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
-
-            <div className="p-3 rounded-2xl bg-[#FAF8FF] border border-purple-200/80 space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-purple-700">
-                  Demo / Judge Access
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUsername(cfg.defaultUser);
-                    setPassword(cfg.defaultPass);
-                    setError(null);
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-800 text-[10px] font-extrabold cursor-pointer transition"
-                >
-                  Auto-Fill Credentials
-                </button>
-              </div>
-              <div className="text-[11px] text-slate-600 font-mono space-y-0.5">
-                <div>
-                  User: <strong className="text-slate-900">{cfg.defaultUser}</strong>
-                </div>
-                <div>
-                  Pass: <strong className="text-slate-900">{cfg.defaultPass}</strong>
-                </div>
-              </div>
-              <div className="pt-1.5 border-t border-purple-100 flex flex-wrap items-center gap-2 text-[10px] font-extrabold text-purple-700">
-                <span className="text-slate-400 font-bold">Portals:</span>
-                <a href="/OwnerAdmin" className="hover:underline">OwnerAdmin</a>
-                <span className="text-slate-300">•</span>
-                <a href="/SuperStaffAdmin" className="hover:underline">SuperStaffAdmin</a>
-                <span className="text-slate-300">•</span>
-                <a href="/SuperAdmin" className="hover:underline">SuperAdmin</a>
-                <span className="text-slate-300">•</span>
-                <a href="/" className="hover:underline">POS Desk</a>
-              </div>
-            </div>
 
             {portal === 'OWNER_ADMIN' && onRegisterPharmacy && (
               <button
