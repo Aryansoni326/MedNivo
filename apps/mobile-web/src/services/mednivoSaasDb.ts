@@ -593,7 +593,9 @@ export function toConsumerWellnessProduct(
   tenants?: RegisteredPharmacyTenant[],
   overrideDistanceMeters?: number
 ): WellnessProduct {
-  const baseMatch = ALL_CATALOG_PRODUCTS.find(wp => wp.id === prod.id);
+  const baseMatch = ALL_CATALOG_PRODUCTS.find(
+    wp => wp.id === prod.id && wp.name.toLowerCase() === prod.brandName.toLowerCase()
+  );
   const effectivePrice = overridePrice ?? prod.sellingPrice;
   const effectiveMrp = prod.mrp || baseMatch?.mrp || effectivePrice;
   const discountPercent =

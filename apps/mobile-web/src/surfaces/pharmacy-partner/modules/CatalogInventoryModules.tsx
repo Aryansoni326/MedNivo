@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { TwinSquareLoader } from '../../../shared/components/TwinSquareLoader';
+import { extractXlsxImagesByRow } from '../../../utils/xlsxImageExtractor';
 import {
   Pill,
   Plus,
@@ -803,6 +804,7 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
       setBillExtracting(true);
       try {
         const buffer = await file.arrayBuffer();
+        const embeddedImagesByRow = await extractXlsxImagesByRow(buffer);
         const workbook = XLSX.read(buffer, { type: 'array' });
         const firstSheetName = workbook.SheetNames[0];
         if (!firstSheetName) {
@@ -811,13 +813,16 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
         }
         const sheet = workbook.Sheets[firstSheetName];
         const rawRows = XLSX.utils.sheet_to_json<Array<string | number>>(sheet, { header: 1, defval: '' });
-        const nonEmptyRows = rawRows.filter(r => Array.isArray(r) && r.some(c => String(c ?? '').trim() !== ''));
-        if (nonEmptyRows.length === 0) {
+        const indexedRows = rawRows
+          .map((cols, excelRowIdx) => ({ cols, excelRowIdx }))
+          .filter(r => Array.isArray(r.cols) && r.cols.some(c => String(c ?? '').trim() !== ''));
+        if (indexedRows.length === 0) {
           onShowToast('Uploaded sheet is empty.');
           return;
         }
 
-        const firstRowStr = nonEmptyRows[0].map(c => String(c ?? '').trim().toLowerCase());
+        const headerRowEntry = indexedRows[0];
+        const firstRowStr = headerRowEntry.cols.map(c => String(c ?? '').trim().toLowerCase());
         const hasHeader = firstRowStr.some(h => /name|medicine|product|item|brand|salt|qty|mrp/.test(h));
         const findCol = (patterns: RegExp, fallbackIdx: number) => {
           if (!hasHeader) return fallbackIdx;
@@ -839,9 +844,9 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
           ? firstRowStr.findIndex(h => /image|img|photo|pic|url|thumbnail/.test(h))
           : -1;
 
-        const dataRows = hasHeader ? nonEmptyRows.slice(1) : nonEmptyRows;
+        const dataRows = hasHeader ? indexedRows.slice(1) : indexedRows;
         const parsedRows = dataRows
-          .map((cols, idx) => {
+          .map(({ cols, excelRowIdx }, idx) => {
             const brandName = String(cols[nameIdx] ?? '').trim();
             if (!brandName) return null;
             const rawComp = String(cols[compIdx] ?? '').trim();
@@ -856,8 +861,31 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
             const sellingPrice = Math.max(1, parseNum(cols[sellIdx], Math.round(mrp * 0.9)));
             const batchNumber = String(cols[batchIdx] ?? '').trim() || `XL-${2600 + idx}`;
             const expiryDate = String(cols[expIdx] ?? '').trim() || '2028-06-30';
-            const rawImg = imageIdx >= 0 ? String(cols[imageIdx] ?? '').trim() : '';
-            const imageUrl = /^(https?:\/\/|data:image\/)/i.test(rawImg) ? rawImg : undefined;
+
+            // Extract image from: (1) image column value or hyperlink, (2) any URL cell in row, (3) embedded XLSX drawing image
+            let urlFromSheet = '';
+            const checkCellForUrl = (colIndex: number) => {
+              if (colIndex < 0) return '';
+              const cellAddr = XLSX.utils.encode_cell({ r: excelRowIdx, c: colIndex });
+              const cellObj = sheet[cellAddr] as { l?: { Target?: string }; v?: unknown } | undefined;
+              const linkTarget = String(cellObj?.l?.Target ?? '').trim();
+              if (/^(https?:\/\/|data:image\/)/i.test(linkTarget)) return linkTarget;
+              const val = String(cols[colIndex] ?? '').trim();
+              if (/^(https?:\/\/|data:image\/)/i.test(val)) return val;
+              return '';
+            };
+            urlFromSheet = checkCellForUrl(imageIdx);
+            if (!urlFromSheet) {
+              for (let c = 0; c < cols.length; c++) {
+                const candidate = checkCellForUrl(c);
+                if (candidate) {
+                  urlFromSheet = candidate;
+                  break;
+                }
+              }
+            }
+            const imageUrl = urlFromSheet || embeddedImagesByRow.get(excelRowIdx);
+
             const auto = autoCategorizeProduct(brandName, rawComp);
             return {
               id: `xl_${Date.now()}_${idx}`,
@@ -1232,22 +1260,31 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
             <div className="space-y-2">
               {extractedBillRows.map((row, idx) => (
                 <div key={row.id} className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-2.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 text-xs items-center">
-                  <input
-                    placeholder="Medicine / Product Name *"
-                    value={row.brandName}
-                    onChange={e => {
-                      const val = e.target.value;
-                      const auto = autoCategorizeProduct(val);
-                      setExtractedBillRows(prev =>
-                        prev.map((r, i) =>
-                          i === idx
-                            ? { ...r, brandName: val, genericComposition: val, categoryName: auto.categoryName, dosageForm: auto.dosageForm }
-                            : r
-                        )
-                      );
-                    }}
-                    className="col-span-2 px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 font-bold"
-                  />
+                  <div className="col-span-2 flex items-center space-x-2">
+                    {row.imageUrl && (
+                      <img
+                        src={row.imageUrl}
+                        alt={row.brandName || 'Medicine'}
+                        className="w-9 h-9 rounded-xl object-cover border border-purple-200 shrink-0 bg-white"
+                      />
+                    )}
+                    <input
+                      placeholder="Medicine / Product Name *"
+                      value={row.brandName}
+                      onChange={e => {
+                        const val = e.target.value;
+                        const auto = autoCategorizeProduct(val);
+                        setExtractedBillRows(prev =>
+                          prev.map((r, i) =>
+                            i === idx
+                              ? { ...r, brandName: val, genericComposition: val, categoryName: auto.categoryName, dosageForm: auto.dosageForm }
+                              : r
+                          )
+                        );
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-xl bg-white border border-purple-200 font-bold"
+                    />
+                  </div>
                   <select
                     value={row.categoryName}
                     onChange={e =>
