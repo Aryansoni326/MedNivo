@@ -349,9 +349,14 @@ export const ProductPageScreen: React.FC<ProductPageScreenProps> = ({
                     >
                       <Minus className="w-3.5 h-3.5" />
                     </button>
-                    <span className="text-sm font-black px-2 min-w-[26px] text-center">
-                      {quantity}
-                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      value={quantity}
+                      onChange={e => setQuantity(Math.max(1, Math.round(Number(e.target.value) || 1)))}
+                      aria-label="Exact quantity"
+                      className="w-12 text-sm font-black text-center bg-transparent focus:outline-none"
+                    />
                     <button
                       type="button"
                       onClick={() => setQuantity(q => q + 1)}

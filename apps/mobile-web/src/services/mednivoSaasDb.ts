@@ -607,6 +607,13 @@ export function toConsumerWellnessProduct(
   const branch = SEEDED_BRANCHES.find(b => b.id === branchId);
   const providerName = liveTenant?.pharmacyName || branch?.branchName || 'MedNivo Partner Pharmacy';
   const distM = overrideDistanceMeters ?? liveTenant?.distanceMeters ?? 650;
+  const packMatch = (prod.packSize || '').match(/(\d+)\s*(?:tab|cap|unit|strip|pc)/i);
+  const parsedUnits = packMatch ? Number(packMatch[1]) : 0;
+  const isStripForm = prod.dosageForm === 'TABLET' || prod.dosageForm === 'CAPSULE';
+  const unitsPerPack =
+    baseMatch?.unitsPerPack ??
+    (parsedUnits > 1 ? parsedUnits : isStripForm ? 10 : 1);
+
   return {
     id: prod.id,
     name: prod.brandName || baseMatch?.name || 'MedNivo Product',
@@ -625,7 +632,9 @@ export function toConsumerWellnessProduct(
     discountPercent,
     rating: baseMatch?.rating ?? 4.8,
     reviewCount: baseMatch?.reviewCount ?? 42,
-    packSize: prod.packSize || baseMatch?.packSize || '1 Pack',
+    packSize: prod.packSize || baseMatch?.packSize || (unitsPerPack > 1 ? `${unitsPerPack} ${prod.dosageForm === 'CAPSULE' ? 'Capsules' : 'Tablets'}` : '1 Pack'),
+    unitsPerPack,
+    dosageForm: prod.dosageForm,
     description:
       baseMatch?.description ||
       `${prod.genericComposition} (${prod.strength}) - ${prod.storageConditions}`,
