@@ -387,7 +387,7 @@ export function App() {
 
   // Wishlist & Cart State
   const [wishlistIds, setWishlistIds] = useState<string[]>(
-    initial.savedSession.wishlistIds || ['wp_soap_01', 'wp_skin_01']
+    initial.savedSession.wishlistIds || []
   );
   const [cartItems, setCartItems] = useState<CartItemEntry[]>(initial.savedSession.cartItems || []);
   const [fulfillmentMode, setFulfillmentMode] = useState<'delivery' | 'pickup'>(

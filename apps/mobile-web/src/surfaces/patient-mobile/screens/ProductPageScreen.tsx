@@ -23,11 +23,13 @@ import {
 import { CONCERN_MEDICINE_PHOTOS, getDisplayProductImage } from './MobileConcernsScreen';
 
 export function getProductGalleryImages(product: WellnessProduct): string[] {
-  const validHttp = (product.images || []).filter(url => typeof url === 'string' && url.startsWith('http'));
-  const primary = validHttp[0] || getDisplayProductImage(product, 0);
+  const validImages = (product.images || []).filter(
+    url => typeof url === 'string' && (url.startsWith('http') || url.startsWith('data:image/'))
+  );
+  const primary = validImages[0] || getDisplayProductImage(product, 0);
   const seed = product.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
 
-  const pool = [...validHttp];
+  const pool = [...validImages];
   for (let i = 0; i < CONCERN_MEDICINE_PHOTOS.length && pool.length < 4; i++) {
     const candidate = CONCERN_MEDICINE_PHOTOS[(seed + i) % CONCERN_MEDICINE_PHOTOS.length];
     if (!pool.includes(candidate)) {

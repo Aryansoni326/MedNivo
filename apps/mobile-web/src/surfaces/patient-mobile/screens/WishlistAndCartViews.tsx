@@ -13,13 +13,16 @@ import {
   Store,
 } from 'lucide-react';
 import {
-  ALL_CATALOG_PRODUCTS,
   WellnessProduct,
   getLocalizedProduct,
   supportsUnitPurchase,
   getEffectiveUnitPricing,
   calculateFulfillmentCharges,
 } from '../../../data/wellnessCatalog';
+import {
+  getAllConsumerStockedProducts,
+  useMedNivoSaasDb,
+} from '../../../services/mednivoSaasDb';
 import { ProductRecommendationCard } from '../components/ProductRecommendationCard';
 
 export interface CartItemEntry {
@@ -55,7 +58,9 @@ export const WishlistView: React.FC<WishlistViewProps> = ({
   onViewProduct,
   embedded = false,
 }) => {
-  const wishlistedProducts = ALL_CATALOG_PRODUCTS.filter(p => wishlistIds.includes(p.id));
+  const [saasDb] = useMedNivoSaasDb();
+  const liveProducts = getAllConsumerStockedProducts(saasDb);
+  const wishlistedProducts = liveProducts.filter(p => wishlistIds.includes(p.id));
 
   return (
     <div className={embedded ? 'p-4 space-y-4 text-slate-900' : 'flex-1 overflow-y-auto bg-[#FAF8FF] text-slate-900 p-4 space-y-4'}>
