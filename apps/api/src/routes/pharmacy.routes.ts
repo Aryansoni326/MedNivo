@@ -1240,16 +1240,16 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
 
     if (!staff.user?.passwordHash) {
       return reply.status(401).send({
-        error: 'INVALID_CREDENTIALS',
-        message: 'Invalid Owner Admin email or password.',
+        error: 'WRONG_PASSWORD',
+        message: 'Incorrect password. Please check your password and try again.',
       });
     }
 
     const valid = await bcrypt.compare(body.password, staff.user.passwordHash);
     if (!valid) {
       return reply.status(401).send({
-        error: 'INVALID_CREDENTIALS',
-        message: 'Invalid Owner Admin email or password.',
+        error: 'WRONG_PASSWORD',
+        message: 'Incorrect password. Please check your password and try again.',
       });
     }
 

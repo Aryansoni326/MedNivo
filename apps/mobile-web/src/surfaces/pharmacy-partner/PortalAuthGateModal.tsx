@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Lock, ShieldCheck, KeyRound, ArrowRight, ArrowLeft, Store } from 'lucide-react';
 import { RegisteredPharmacyTenant } from '../../services/mednivoSaasDb';
 import { mednivoApi } from '../../api-client/mednivoApi';
+import { TwinSquareLoader } from '../../shared/components/TwinSquareLoader';
 
 export type MedNivoPortalType =
   | 'POS_SOFTWARE'
@@ -99,6 +100,7 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   // New Pharmacy SaaS Registration state (for Owner Admin)
   const [regForm, setRegForm] = useState<NewPharmacyRegistrationPayload>({
@@ -122,118 +124,172 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
+    setIsSubmitting(true);
     const u = username.trim().toLowerCase();
 
-    // Check Owner-created Staff Billing Software Credentials OR Owner Admin Credentials for POS_SOFTWARE
-    if (portal === 'POS_SOFTWARE') {
-      const targetBranch = tenants[0]?.branchId || localStorage.getItem('mednivo_active_tenant_branch') || 'no_approved_pharmacy';
-      let hasAnyStaffCreds = false;
-      try {
-        const raw = localStorage.getItem(`mednivo_staff_accounts_${targetBranch}`);
-        if (raw) {
-          const staffList = JSON.parse(raw) as Array<{
-            id: string;
-            email?: string;
-            billingPassword?: string;
-            isActive?: boolean;
-          }>;
-          const staffWithCreds = staffList.filter(s => s.email && s.billingPassword);
-          hasAnyStaffCreds = staffWithCreds.length > 0;
-          if (hasAnyStaffCreds) {
-            const matched = staffWithCreds.find(
-              s =>
-                s.isActive !== false &&
-                s.email!.trim().toLowerCase() === u &&
-                s.billingPassword === password
+    try {
+      // 1. Pharmacy Software (Staff OR Owner Admin credentials)
+      if (portal === 'POS_SOFTWARE') {
+        const targetBranch = tenants[0]?.branchId || localStorage.getItem('mednivo_active_tenant_branch') || 'no_approved_pharmacy';
+        let emailMatched = false;
+
+        try {
+          const raw = localStorage.getItem(`mednivo_staff_accounts_${targetBranch}`);
+          if (raw) {
+            const staffList = JSON.parse(raw) as Array<{
+              id: string;
+              email?: string;
+              billingPassword?: string;
+              isActive?: boolean;
+            }>;
+            const staffByEmail = staffList.find(
+              s => s.isActive !== false && s.email && s.email.trim().toLowerCase() === u
             );
-            if (matched) {
-              setError(null);
-              onAuthenticated(portal, targetBranch, matched.id);
+            if (staffByEmail) {
+              emailMatched = true;
+              if (staffByEmail.billingPassword === password) {
+                onAuthenticated(portal, targetBranch, staffByEmail.id);
+                return;
+              }
+            }
+          }
+        } catch {
+          // ignore parse errors
+        }
+
+        try {
+          const localOwnerEmail = (localStorage.getItem(`mednivo_tenant_email_${targetBranch}`) || '').toLowerCase();
+          const localOwnerPwd = localStorage.getItem(`mednivo_tenant_pwd_${targetBranch}`) || '';
+          if (localOwnerEmail && localOwnerEmail === u) {
+            emailMatched = true;
+            if (localOwnerPwd && localOwnerPwd === password) {
+              onAuthenticated(portal, targetBranch, 'OWNER_STAFF');
+              return;
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        if (u.includes('@')) {
+          try {
+            const res = await mednivoApi.ownerLogin({ email: u, password });
+            if (res?.verified) {
+              onAuthenticated(portal, res.pharmacyId, 'OWNER_STAFF');
+              return;
+            }
+          } catch (err: any) {
+            const msg = String(err?.message || '');
+            if (msg.toLowerCase().includes('incorrect password') || err?.status === 401) {
+              setError('Incorrect password. Please check your password and try again.');
               return;
             }
           }
         }
-      } catch {
-        // ignore parse errors
+
+        setError(
+          emailMatched
+            ? 'Incorrect password. Please check your password and try again.'
+            : 'Invalid staff or Owner Admin email. No account found for this pharmacy.'
+        );
+        return;
       }
 
-      // Also allow Owner Admin credentials (localStorage or PostgreSQL) to login to Pharmacy Software
-      try {
-        const localOwnerEmail = (localStorage.getItem(`mednivo_tenant_email_${targetBranch}`) || '').toLowerCase();
-        const localOwnerPwd = localStorage.getItem(`mednivo_tenant_pwd_${targetBranch}`) || '';
-        if (localOwnerEmail && localOwnerPwd && localOwnerEmail === u && localOwnerPwd === password) {
-          setError(null);
-          onAuthenticated(portal, targetBranch, 'OWNER_STAFF');
-          return;
+      // 2. Owner Admin (Local Tenant OR PostgreSQL Owner Login)
+      if (portal === 'OWNER_ADMIN') {
+        let matchedAnyEmailOrTenant = false;
+        const matchedTenant = tenants.find(t => {
+          let customEmail = '';
+          try {
+            customEmail = (localStorage.getItem(`mednivo_tenant_email_${t.branchId}`) || '').toLowerCase();
+          } catch {
+            // ignore
+          }
+          return (
+            t.branchId.toLowerCase() === u ||
+            t.pharmacyName.toLowerCase() === u ||
+            t.gstin.toLowerCase() === u ||
+            (customEmail !== '' && customEmail === u)
+          );
+        });
+
+        if (matchedTenant) {
+          matchedAnyEmailOrTenant = true;
+          let tenantPwd = '';
+          try {
+            tenantPwd = localStorage.getItem(`mednivo_tenant_pwd_${matchedTenant.branchId}`) || '';
+          } catch {
+            // ignore
+          }
+          if (tenantPwd && password === tenantPwd) {
+            onAuthenticated(portal, matchedTenant.branchId);
+            return;
+          }
         }
+
+        if (u.includes('@')) {
+          try {
+            const res = await mednivoApi.ownerLogin({ email: u, password });
+            if (res?.verified) {
+              try {
+                localStorage.setItem(`mednivo_tenant_email_${res.pharmacyId}`, u);
+                localStorage.setItem(`mednivo_tenant_pwd_${res.pharmacyId}`, password);
+                localStorage.setItem('mednivo_active_tenant_branch', res.pharmacyId);
+              } catch {
+                // ignore
+              }
+              onAuthenticated(portal, res.pharmacyId);
+              return;
+            }
+          } catch (err: any) {
+            const msg = String(err?.message || '');
+            if (msg.toLowerCase().includes('incorrect password') || err?.status === 401) {
+              setError('Incorrect password. Please check your password and try again.');
+              return;
+            }
+            if (msg.toLowerCase().includes('not registered') || err?.status === 404) {
+              setError('Email not found. You have not registered your pharmacy yet.');
+              return;
+            }
+          }
+        }
+
+        const validDefaultUser = cfg.usernames.some(allowed => allowed.toLowerCase() === u);
+        if (validDefaultUser) {
+          matchedAnyEmailOrTenant = true;
+          if (password === cfg.defaultPass) {
+            onAuthenticated(portal, tenants[0]?.branchId || 'branch_01');
+            return;
+          }
+        }
+
+        setError(
+          matchedAnyEmailOrTenant
+            ? 'Incorrect password. Please check your password and try again.'
+            : 'Email / Pharmacy ID not found. Please check your email or register your pharmacy.'
+        );
+        return;
+      }
+
+      // 3. Super Staff Admin / Super Admin
+      const validUser = cfg.usernames.some(allowed => allowed.toLowerCase() === u);
+      let expectedPass = cfg.defaultPass;
+      try {
+        const savedPwd = localStorage.getItem(`mednivo_portal_pwd_${portal}`);
+        if (savedPwd) expectedPass = savedPwd;
       } catch {
         // ignore
       }
-
-      try {
-        const res = await mednivoApi.ownerLogin({ email: u, password });
-        if (res?.verified) {
-          setError(null);
-          onAuthenticated(portal, res.pharmacyId, 'OWNER_STAFF');
-          return;
-        }
-      } catch {
-        // fall through to error
+      if (!validUser) {
+        setError('Invalid username. No admin account found with that username.');
+      } else if (password !== expectedPass) {
+        setError('Incorrect password. Please check your password and try again.');
+      } else {
+        onAuthenticated(portal, tenants[0]?.branchId || 'branch_01');
       }
-
-      setError(
-        hasAnyStaffCreds
-          ? 'Invalid employee or Owner Admin email/password for Pharmacy Billing Software.'
-          : 'Invalid Owner Admin email or password for Pharmacy Billing Software.'
-      );
-      return;
-    }
-
-    // Check if logging in as a specific registered pharmacy tenant in Owner Admin
-    if (portal === 'OWNER_ADMIN') {
-      const matchedTenant = tenants.find(t => {
-        let customEmail = '';
-        try {
-          customEmail = (localStorage.getItem(`mednivo_tenant_email_${t.branchId}`) || '').toLowerCase();
-        } catch {
-          // ignore
-        }
-        return (
-          t.branchId.toLowerCase() === u ||
-          t.pharmacyName.toLowerCase() === u ||
-          t.gstin.toLowerCase() === u ||
-          (customEmail !== '' && customEmail === u)
-        );
-      });
-      if (matchedTenant) {
-        let tenantPwd = cfg.defaultPass;
-        try {
-          const customTenantPwd = localStorage.getItem(`mednivo_tenant_pwd_${matchedTenant.branchId}`);
-          if (customTenantPwd) tenantPwd = customTenantPwd;
-        } catch {
-          // ignore
-        }
-        if (password === tenantPwd) {
-          setError(null);
-          onAuthenticated(portal, matchedTenant.branchId);
-          return;
-        }
-      }
-    }
-
-    const validUser = cfg.usernames.some(allowed => allowed.toLowerCase() === u);
-    let expectedPass = cfg.defaultPass;
-    try {
-      const savedPwd = localStorage.getItem(`mednivo_portal_pwd_${portal}`);
-      if (savedPwd) expectedPass = savedPwd;
-    } catch {
-      // ignore
-    }
-    if (validUser && password === expectedPass) {
-      setError(null);
-      onAuthenticated(portal, tenants[0]?.branchId || 'branch_01');
-    } else {
-      setError('Invalid username or password for this MedNivo portal.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -341,11 +397,18 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
 
             <button
               type="submit"
-              className="w-full py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center justify-center space-x-2 shadow-sm cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full py-3 rounded-2xl bg-purple-600 hover:bg-purple-700 disabled:opacity-80 text-white text-xs font-extrabold flex items-center justify-center space-x-2 shadow-sm cursor-pointer"
             >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Sign In to {cfg.label}</span>
-              <ArrowRight className="w-4 h-4" />
+              {isSubmitting ? (
+                <TwinSquareLoader size="sm" light label={`Signing in to ${cfg.label}...`} />
+              ) : (
+                <>
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Sign In to {cfg.label}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
             </button>
 
             {portal === 'OWNER_ADMIN' && onRegisterPharmacy && (

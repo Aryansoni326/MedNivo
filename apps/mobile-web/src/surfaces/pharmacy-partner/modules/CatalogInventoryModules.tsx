@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
+import { TwinSquareLoader } from '../../../shared/components/TwinSquareLoader';
 import {
   Pill,
   Plus,
@@ -1137,6 +1138,11 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
         </div>
 
         {/* Extracted Purchase Bill Review & Auto-Categorization Panel */}
+        {billExtracting && (
+          <div className="p-5 rounded-3xl bg-white border border-purple-200 flex items-center justify-center shadow-2xs">
+            <TwinSquareLoader size="md" label="Extracting items & auto-categorizing with MedNivo AI..." />
+          </div>
+        )}
         {extractedBillRows.length > 0 && (
           <div className="p-5 rounded-3xl bg-white border-2 border-purple-300 space-y-3 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">

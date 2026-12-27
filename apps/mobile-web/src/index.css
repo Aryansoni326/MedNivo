@@ -26,3 +26,42 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(139, 92, 246, 0.5);
 }
+
+/* MedNivo Twin Square Loader Animations */
+@keyframes twin-square-a {
+  0%, 100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translate(100%, 0) rotate(90deg) scale(0.85);
+  }
+  50% {
+    transform: translate(100%, 100%) rotate(180deg) scale(1);
+  }
+  75% {
+    transform: translate(0, 100%) rotate(270deg) scale(0.85);
+  }
+}
+
+@keyframes twin-square-b {
+  0%, 100% {
+    transform: translate(0, 0) rotate(0deg) scale(1);
+  }
+  25% {
+    transform: translate(-100%, 0) rotate(-90deg) scale(0.85);
+  }
+  50% {
+    transform: translate(-100%, -100%) rotate(-180deg) scale(1);
+  }
+  75% {
+    transform: translate(0, -100%) rotate(-270deg) scale(0.85);
+  }
+}
+
+.animate-twin-square-a {
+  animation: twin-square-a 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+.animate-twin-square-b {
+  animation: twin-square-b 1.4s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}

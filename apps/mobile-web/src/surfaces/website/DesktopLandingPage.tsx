@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { TwinSquareLoader } from '../../shared/components/TwinSquareLoader';
 import {
   ArrowRight,
   ShieldCheck,
@@ -1189,8 +1190,14 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                         disabled={ownerLoginBusy}
                         className="px-6 py-3 rounded-xl bg-purple-600 hover:bg-purple-700 disabled:opacity-60 text-white text-sm font-extrabold flex items-center space-x-2 shadow-lg shadow-purple-500/25 transition cursor-pointer"
                       >
-                        <span>{ownerLoginBusy ? 'Verifying...' : 'Open Owner Admin'}</span>
-                        <ArrowRight className="w-4 h-4" />
+                        {ownerLoginBusy ? (
+                          <TwinSquareLoader size="sm" light label="Verifying..." />
+                        ) : (
+                          <>
+                            <span>Open Owner Admin</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </>
+                        )}
                       </button>
                     </div>
                   </form>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { TwinSquareLoader } from '../../../shared/components/TwinSquareLoader';
 import {
   ArrowLeft,
   MapPin,
@@ -177,7 +178,7 @@ export const PreAuthOnboarding: React.FC<PreAuthOnboardingProps> = ({
         <div className="p-6 rounded-3xl bg-[#FAF8FF] border border-purple-200 shadow-xl shadow-purple-500/10 space-y-5 text-center">
           <div className="mx-auto w-14 h-14 rounded-full bg-purple-100 text-purple-600 flex items-center justify-center">
             {isDetecting ? (
-              <Loader2 className="w-7 h-7 animate-spin" />
+              <TwinSquareLoader size="md" />
             ) : (
               <MapPin className="w-7 h-7" />
             )}

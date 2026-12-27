@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { TwinSquareLoader } from '../../../shared/components/TwinSquareLoader';
 import {
   MapPin,
   Navigation,
@@ -402,7 +403,7 @@ export const LocationPickerModal: React.FC<LocationPickerModalProps> = ({
             <div className="flex items-start space-x-3 min-w-0">
               <div className="w-9 h-9 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0 mt-0.5">
                 {isDetectingGps ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <TwinSquareLoader size="sm" />
                 ) : (
                   <Navigation className="w-4 h-4" />
                 )}
