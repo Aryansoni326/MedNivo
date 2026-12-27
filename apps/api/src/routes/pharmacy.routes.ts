@@ -307,6 +307,95 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
     }
   );
 
+  app.post('/pharmacies/:pharmacyId/inventory/publish', async (request, reply) => {
+    const { pharmacyId } = request.params as { pharmacyId: string };
+    const schema = z.object({
+      id: z.string().min(1),
+      brandName: z.string().min(1),
+      genericComposition: z.string().optional(),
+      strength: z.string().optional(),
+      dosageForm: z.string().optional(),
+      packSize: z.string().optional(),
+      mrp: z.number().min(0).default(50),
+      sellingPrice: z.number().min(0).default(45),
+      quantity: z.number().int().min(1).default(1),
+      batchNumber: z.string().optional(),
+      expiryDate: z.string().optional(),
+      manufacturer: z.string().optional(),
+      categoryName: z.string().optional(),
+    });
+    const parsed = schema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.status(400).send({ error: 'VALIDATION_ERROR', details: parsed.error.flatten() });
+    }
+    const d = parsed.data;
+    const pharmacy = await prisma.pharmacy.findUnique({ where: { id: pharmacyId } });
+    if (!pharmacy) {
+      return reply.status(404).send({ error: 'PHARMACY_NOT_FOUND' });
+    }
+
+    const product = await prisma.product.upsert({
+      where: { id: d.id },
+      update: {
+        brandName: d.brandName,
+        genericName: d.genericComposition || d.brandName,
+        strength: d.strength || 'Standard',
+        dosageForm: d.dosageForm || 'TABLET',
+        mrpInr: d.mrp,
+        sellingPriceInr: d.sellingPrice,
+        therapeuticCategory: d.categoryName || 'Medicine',
+      },
+      create: {
+        id: d.id,
+        brandName: d.brandName,
+        genericName: d.genericComposition || d.brandName,
+        strength: d.strength || 'Standard',
+        dosageForm: d.dosageForm || 'TABLET',
+        formulation: 'Standard',
+        packSize: d.packSize || '1 Pack',
+        unitsPerPack: 10,
+        manufacturer: d.manufacturer || 'Verified Supplier',
+        mrpInr: d.mrp,
+        sellingPriceInr: d.sellingPrice,
+        therapeuticCategory: d.categoryName || 'Medicine',
+      },
+    });
+
+    const batchNo = d.batchNumber || `MN-${Math.floor(5000 + Math.random() * 4000)}`;
+    const expDate = d.expiryDate && !Number.isNaN(Date.parse(d.expiryDate))
+      ? new Date(d.expiryDate)
+      : new Date('2028-06-01');
+
+    const batch = await prisma.inventoryBatch.upsert({
+      where: {
+        pharmacyId_productId_batchNumber: {
+          pharmacyId,
+          productId: product.id,
+          batchNumber: batchNo,
+        },
+      },
+      update: {
+        qty: { increment: d.quantity },
+        sellingPriceInr: d.sellingPrice,
+        expiryDate: expDate,
+      },
+      create: {
+        pharmacyId,
+        productId: product.id,
+        batchNumber: batchNo,
+        qty: d.quantity,
+        reservedQty: 0,
+        expiryDate: expDate,
+        purchasePriceInr: Math.round(d.mrp * 0.72),
+        sellingPriceInr: d.sellingPrice,
+        lowStockThreshold: 10,
+      },
+    });
+
+    sseHub.publish('saas:global', 'inventory_changed', { pharmacyId, productId: product.id });
+    return reply.status(200).send({ ok: true, product, batch });
+  });
+
   app.post(
     '/pharmacies/:pharmacyId/inventory/batches',
     { preHandler: [requireAuth, requirePharmacyTenantAccess] },

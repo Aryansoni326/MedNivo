@@ -622,6 +622,23 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
     });
     logActivity('STOCK', `Added ${med.brandName} (+${qtyToAdd} units) to ${activeTenant.pharmacyName}`);
     showToast(`Published "${med.brandName}" (${qtyToAdd} units) - now live on Mobile App & Website!`);
+    void mednivoApi
+      .publishPharmacyMedicine(activeTenant.branchId, {
+        id: med.id,
+        brandName: med.brandName,
+        genericComposition: med.genericComposition,
+        strength: med.strength,
+        dosageForm: med.dosageForm,
+        packSize: med.packSize,
+        mrp: med.mrp,
+        sellingPrice: med.sellingPrice,
+        quantity: qtyToAdd,
+        manufacturer: med.manufacturer,
+        categoryName: med.categoryName,
+      })
+      .catch(() => {
+        // platform_state sync handles offline/fallback seamlessly
+      });
   };
 
   const handleUpdateMedicineInSaasDb = (med: PharmaMedicineItem) => {

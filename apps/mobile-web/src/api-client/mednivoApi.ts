@@ -555,6 +555,30 @@ class MedNivoApiClient {
       body: JSON.stringify(payload),
     });
   }
+
+  async publishPharmacyMedicine(
+    pharmacyId: string,
+    payload: {
+      id: string;
+      brandName: string;
+      genericComposition?: string;
+      strength?: string;
+      dosageForm?: string;
+      packSize?: string;
+      mrp: number;
+      sellingPrice: number;
+      quantity: number;
+      batchNumber?: string;
+      expiryDate?: string;
+      manufacturer?: string;
+      categoryName?: string;
+    }
+  ): Promise<{ ok: boolean }> {
+    return this.request(`/pharmacies/${encodeURIComponent(pharmacyId)}/inventory/publish`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  }
 }
 
 export interface ValidationChecklistItem {
