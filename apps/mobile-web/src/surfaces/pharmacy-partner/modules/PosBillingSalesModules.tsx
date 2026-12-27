@@ -2678,7 +2678,14 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                           const avail = Math.max(0, (batch?.quantity ?? 0) - (batch?.reservedQty ?? 0));
                           const isMed = MEDICINE_CATEGORIES.has(med.categoryName);
                           return (
-                            <tr key={med.id} className="hover:bg-purple-50/40">
+                            <tr
+                              key={med.id}
+                              className={
+                                avail <= 0
+                                  ? 'bg-yellow-50/90 hover:bg-yellow-100/70'
+                                  : 'hover:bg-purple-50/40'
+                              }
+                            >
                               <td className="py-2.5 pr-3">
                                 <div className="font-black text-slate-900">{med.brandName}</div>
                                 <div className="text-[10px] text-slate-500">

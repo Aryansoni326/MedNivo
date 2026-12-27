@@ -997,11 +997,23 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
             onAddMedicine={handleAddMedicineToSaasDb}
             onUpdateMedicine={handleUpdateMedicineInSaasDb}
             onArchiveMedicine={id => {
-              updateSaas(prev => ({
-                ...prev,
-                archivedProductIds: [...prev.archivedProductIds, id],
-              }));
-              showToast('Medicine archived across shared DB');
+              updateSaas(prev => {
+                const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+                delete bMap[id];
+                return {
+                  ...prev,
+                  customProducts: prev.customProducts.filter(p => p.id !== id),
+                  branchStocks: {
+                    ...prev.branchStocks,
+                    [activeTenant.branchId]: bMap,
+                  },
+                  archivedProductIds: prev.archivedProductIds.includes(id)
+                    ? prev.archivedProductIds
+                    : [...prev.archivedProductIds, id],
+                };
+              });
+              logActivity('STOCK', `Deleted medicine ${id} from ${activeTenant.pharmacyName}`);
+              showToast('Medicine deleted from database - removed from App, Website & Pharmacy Software');
             }}
             onSyncCentralCatalogue={() => {
               const baseItems = getBaseSaasCatalog().slice(0, 15);

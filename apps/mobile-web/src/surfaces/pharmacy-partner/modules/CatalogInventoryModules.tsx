@@ -1595,7 +1595,14 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
                   const minLvl = med?.minStockLevel ?? 10;
                   const isExpired = new Date(b.expiryDate) < new Date('2026-11-29');
                   return (
-                    <tr key={b.id} className="hover:bg-purple-50/40">
+                    <tr
+                      key={b.id}
+                      className={
+                        b.quantity <= 0
+                          ? 'bg-yellow-50/90 hover:bg-yellow-100/70'
+                          : 'hover:bg-purple-50/40'
+                      }
+                    >
                       <td className="py-3 pr-3">
                         <div className="font-extrabold text-slate-900">{b.medicineName}</div>
                         <div className="text-[10px] font-mono text-purple-700">Batch: {b.batchNumber}</div>
@@ -1617,8 +1624,8 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
                       <td className="py-3 px-3">
                         {isExpired ? (
                           <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Expired Stock</span>
-                        ) : b.quantity === 0 ? (
-                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-extrabold">Out of Stock</span>
+                        ) : b.quantity <= 0 ? (
+                          <span className="px-2 py-0.5 rounded-full bg-yellow-200/80 text-yellow-900 text-[10px] font-extrabold">Out of Stock (Hidden on App &amp; Web)</span>
                         ) : b.quantity <= minLvl ? (
                           <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[10px] font-extrabold">Low Stock</span>
                         ) : (
@@ -1644,6 +1651,15 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
                         </button>
                         <button type="button" onClick={() => onAdjustBatchStock(b.id, -5, 'Manual reduction')} className="px-2 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold text-[11px] cursor-pointer">-5</button>
                         <button type="button" onClick={() => onAdjustBatchStock(b.id, 10, 'Opening/Restock')} className="px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold text-[11px] cursor-pointer">+10</button>
+                        <button
+                          type="button"
+                          title="Delete medicine from database"
+                          onClick={() => onArchiveMedicine(b.medicineId)}
+                          className="px-2 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-[11px] inline-flex items-center space-x-1 cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                          <span>Delete</span>
+                        </button>
                       </td>
                     </tr>
                   );
