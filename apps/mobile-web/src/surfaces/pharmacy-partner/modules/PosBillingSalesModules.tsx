@@ -1122,13 +1122,13 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                     id: 'CATEGORIES' as const,
                     label: 'Medicine Categories',
                     icon: Layers,
-                    badge: `${new Set(liveAppWebProducts.map(p => p.category || 'General')).size}`,
+                    badge: `${liveCatalogCategories.length}`,
                   },
                   {
                     id: 'LIVE_CATALOG' as const,
                     label: 'Medicine Inventory',
                     icon: Store,
-                    badge: `${liveAppWebProducts.length}`,
+                    badge: `${medicines.length}`,
                   },
                   {
                     id: 'TODAY_BILLS' as const,
@@ -2257,17 +2257,20 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                 Open Medicine Inventory
               </button>
             </div>
-            {liveAppWebProducts.length === 0 ? (
+            {medicines.length === 0 ? (
               <div className="p-6 rounded-2xl bg-[#FAF8FF] text-center text-xs font-semibold text-slate-500">
                 No medicines in inventory yet. Add stock in Owner Admin or Medicine Inventory to auto-populate categories.
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {Array.from(
-                  liveAppWebProducts.reduce((acc, p) => {
-                    const cat = p.category || 'General';
+                  medicines.reduce((acc, m) => {
+                    const cat = m.categoryName || 'General';
+                    const medAvail = batches
+                      .filter(b => b.medicineId === m.id)
+                      .reduce((s, b) => s + Math.max(0, b.quantity - b.reservedQty), 0);
                     const existing = acc.get(cat) || { count: 0, stock: 0 };
-                    acc.set(cat, { count: existing.count + 1, stock: existing.stock + p.stock });
+                    acc.set(cat, { count: existing.count + 1, stock: existing.stock + medAvail });
                     return acc;
                   }, new Map<string, { count: number; stock: number }>())
                 ).map(([cat, stats]) => (

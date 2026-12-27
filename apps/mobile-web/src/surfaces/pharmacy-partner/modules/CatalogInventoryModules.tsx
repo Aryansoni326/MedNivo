@@ -831,9 +831,14 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
             if (!brandName) return null;
             const rawComp = String(cols[compIdx] ?? '').trim();
             const rawStr = String(cols[strIdx] ?? '').trim();
-            const qty = Math.max(1, Number(cols[qtyIdx]) || 20);
-            const mrp = Math.max(1, Number(cols[mrpIdx]) || 50);
-            const sellingPrice = Math.max(1, Number(cols[sellIdx]) || Math.round(mrp * 0.9));
+            const parseNum = (val: string | number | undefined, fallback: number) => {
+              const cleaned = String(val ?? '').replace(/[^0-9.]/g, '');
+              const parsed = Number(cleaned);
+              return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+            };
+            const qty = Math.max(1, Math.round(parseNum(cols[qtyIdx], 1)));
+            const mrp = Math.max(1, parseNum(cols[mrpIdx], 50));
+            const sellingPrice = Math.max(1, parseNum(cols[sellIdx], Math.round(mrp * 0.9)));
             const batchNumber = String(cols[batchIdx] ?? '').trim() || `XL-${2600 + idx}`;
             const expiryDate = String(cols[expIdx] ?? '').trim() || '2028-06-30';
             const auto = autoCategorizeProduct(brandName, rawComp);

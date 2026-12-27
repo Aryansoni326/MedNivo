@@ -558,52 +558,70 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
 
   // Write helpers directly into Shared MedNivo SaaS DB (reflects live in Mobile App & Website!)
   const handleAddMedicineToSaasDb = (med: PharmaMedicineItem, initialQty = 25) => {
-    const prodRecord: SaasProductRecord = {
-      id: med.id,
-      brandName: med.brandName,
-      genericComposition: med.genericComposition,
-      strength: med.strength,
-      dosageForm: med.dosageForm,
-      packSize: med.packSize,
-      mrp: med.mrp,
-      sellingPrice: med.sellingPrice,
-      manufacturer: med.manufacturer,
-      barcode: med.barcode,
-      rxRequired: med.rxRequired,
-      schedule: med.schedule,
-      storageConditions: med.storageConditions,
-      therapeuticCategory: med.therapeuticCategory,
-      categoryName: med.categoryName,
-      hsnCode: med.hsnCode,
-      imageUrl: med.imageUrl,
-      addedByBranchId: activeTenant.branchId,
-    };
+    const qtyToAdd = Math.max(1, Number(initialQty) || 1);
+    const normalizedName = med.brandName.trim().toLowerCase();
 
     updateSaas(prev => {
+      const existingCustom = prev.customProducts.find(
+        p => p.brandName.trim().toLowerCase() === normalizedName
+      );
+      const existingBase = getBaseSaasCatalog().find(
+        p => p.brandName.trim().toLowerCase() === normalizedName
+      );
+      const targetId = existingCustom?.id || existingBase?.id || med.id;
+
       const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
-      bMap[med.id] = {
+      const prevEntry = bMap[targetId];
+      bMap[targetId] = {
         branchId: activeTenant.branchId,
-        productId: med.id,
-        quantity: Math.max(1, initialQty),
-        reservedQty: 0,
-        sellingPrice: med.sellingPrice,
-        mrp: med.mrp,
-        batchNumber: `MN-${Math.floor(5000 + Math.random() * 4000)}`,
-        mfgDate: '2026-06-01',
-        expiryDate: '2028-06-01',
-        rack: 'A-01',
+        productId: targetId,
+        quantity: (prevEntry?.quantity ?? 0) + qtyToAdd,
+        reservedQty: prevEntry?.reservedQty ?? 0,
+        sellingPrice: med.sellingPrice || prevEntry?.sellingPrice || med.mrp,
+        mrp: med.mrp || prevEntry?.mrp || med.sellingPrice,
+        batchNumber: prevEntry?.batchNumber || `MN-${Math.floor(5000 + Math.random() * 4000)}`,
+        mfgDate: prevEntry?.mfgDate || '2026-06-01',
+        expiryDate: prevEntry?.expiryDate || '2028-06-01',
+        rack: prevEntry?.rack || 'A-01',
         minStockLevel: med.minStockLevel,
         maxStockLevel: med.maxStockLevel,
         updatedAt: new Date().toISOString(),
       };
+
+      const prodRecord: SaasProductRecord = {
+        id: targetId,
+        brandName: med.brandName,
+        genericComposition: med.genericComposition,
+        strength: med.strength,
+        dosageForm: med.dosageForm,
+        packSize: med.packSize,
+        mrp: med.mrp,
+        sellingPrice: med.sellingPrice,
+        manufacturer: med.manufacturer,
+        barcode: med.barcode,
+        rxRequired: med.rxRequired,
+        schedule: med.schedule,
+        storageConditions: med.storageConditions,
+        therapeuticCategory: med.therapeuticCategory,
+        categoryName: med.categoryName,
+        hsnCode: med.hsnCode,
+        imageUrl: med.imageUrl,
+        addedByBranchId: activeTenant.branchId,
+      };
+
+      const nextCustomProducts =
+        existingCustom || existingBase
+          ? prev.customProducts
+          : [prodRecord, ...prev.customProducts];
+
       return {
         ...prev,
-        customProducts: [prodRecord, ...prev.customProducts],
+        customProducts: nextCustomProducts,
         branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
       };
     });
-    logActivity('STOCK', `Added ${med.brandName} to ${activeTenant.pharmacyName}`);
-    showToast(`Added "${med.brandName}" - now live on Mobile App & Website for ${activeTenant.pharmacyName}!`);
+    logActivity('STOCK', `Added ${med.brandName} (+${qtyToAdd} units) to ${activeTenant.pharmacyName}`);
+    showToast(`Published "${med.brandName}" (${qtyToAdd} units) - now live on Mobile App & Website!`);
   };
 
   const handleUpdateMedicineInSaasDb = (med: PharmaMedicineItem) => {
