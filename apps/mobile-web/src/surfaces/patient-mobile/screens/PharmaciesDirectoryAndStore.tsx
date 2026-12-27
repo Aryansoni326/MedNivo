@@ -304,8 +304,41 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
     return Boolean(entry && entry.quantity - entry.reservedQty > 0);
   };
 
-  // Individual Pharmacy Store Page
-  const activePharmacy = selectedPharmacy || allPharmacies[0] || NEARBY_PHARMACIES_DATA[0];
+  // Individual Pharmacy Store Page (strictly MedNivo-registered pharmacies only)
+  const activePharmacy =
+    (selectedPharmacy && allPharmacies.some(p => p.id === selectedPharmacy.id)
+      ? selectedPharmacy
+      : null) ||
+    allPharmacies[0] ||
+    null;
+
+  if (!activePharmacy) {
+    return (
+      <div className="flex-1 overflow-y-auto bg-[#FAF8FF] text-slate-900 p-4 space-y-4">
+        <div className="flex items-center space-x-3">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back"
+            className="w-9 h-9 rounded-2xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <h1 className="text-base font-black text-slate-900">Pharmacy Store</h1>
+        </div>
+        <div className="p-8 rounded-3xl bg-white border border-purple-100 text-center space-y-2">
+          <Store className="w-8 h-8 text-purple-500 mx-auto" />
+          <div className="text-sm font-black text-slate-900">
+            No MedNivo-registered pharmacies available nearby
+          </div>
+          <p className="text-xs text-slate-500">
+            Only verified pharmacies registered with MedNivo appear here.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   const activeEta = getDistanceEta(activePharmacy.distanceMeters);
 
   // Strict Owner-added & in-stock catalog for THIS exact pharmacy only

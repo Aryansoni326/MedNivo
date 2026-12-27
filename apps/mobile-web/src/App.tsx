@@ -383,10 +383,7 @@ export function App() {
 
   // Category & Pharmacy Selection
   const [selectedCategory, setSelectedCategory] = useState<WellnessCategory | null>(WELLNESS_CATEGORIES[0]);
-  const [selectedPharmacy, setSelectedPharmacy] = useState<NearbyPharmacyCardData | null>(() => {
-    const id = initial.savedNav.selectedPharmacyId;
-    return (id && NEARBY_PHARMACIES_DATA.find(p => p.id === id)) || NEARBY_PHARMACIES_DATA[0];
-  });
+  const [selectedPharmacy, setSelectedPharmacy] = useState<NearbyPharmacyCardData | null>(null);
 
   // Wishlist & Cart State
   const [wishlistIds, setWishlistIds] = useState<string[]>(
