@@ -1228,6 +1228,39 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
               showToast(isNew ? `Category "${cat.name}" created` : `Category "${cat.name}" updated`);
             }}
             onAdjustBatchStock={handleAdjustBatchStockInSaasDb}
+            onRestockAllOutOfStock={(qty = 20) => {
+              let restocked = 0;
+              updateSaas(prev => {
+                const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+                medicines.forEach((m, idx) => {
+                  const existing = bMap[m.id];
+                  if (!existing || existing.quantity <= 0) {
+                    restocked += 1;
+                    bMap[m.id] = {
+                      branchId: activeTenant.branchId,
+                      productId: m.id,
+                      quantity: qty,
+                      reservedQty: existing?.reservedQty ?? 0,
+                      sellingPrice: existing?.sellingPrice ?? m.sellingPrice,
+                      mrp: existing?.mrp ?? m.mrp,
+                      batchNumber: existing?.batchNumber || `MN-${2500 + idx}`,
+                      mfgDate: existing?.mfgDate || '2025-06-01',
+                      expiryDate: existing?.expiryDate || '2027-09-30',
+                      rack: existing?.rack || 'A-01',
+                      minStockLevel: existing?.minStockLevel ?? m.minStockLevel ?? 10,
+                      maxStockLevel: existing?.maxStockLevel ?? m.maxStockLevel ?? 120,
+                      updatedAt: new Date().toISOString(),
+                    };
+                  }
+                });
+                return {
+                  ...prev,
+                  branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+                };
+              });
+              logActivity('STOCK', `Restocked ${restocked} out-of-stock medicine(s) (+${qty} each)`);
+              showToast(`Restocked ${restocked} medicine(s) (+${qty} each) — now Synced Live on App & Web!`);
+            }}
             onCreateBatch={batch => {
               updateSaas(prev => {
                 const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };

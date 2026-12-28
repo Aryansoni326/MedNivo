@@ -87,6 +87,7 @@ interface CatalogInventoryModulesProps {
   onSyncCentralCatalogue: () => void;
   onSaveCategory: (cat: PharmaCategoryItem, isNew: boolean) => void;
   onAdjustBatchStock: (batchId: string, delta: number, reason: string) => void;
+  onRestockAllOutOfStock?: (qty?: number) => void;
   onCreateBatch: (batch: PharmaBatchItem) => void;
   onAutoCreateMissingBatches: () => void;
   onShowToast: (msg: string) => void;
@@ -106,6 +107,7 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
   onSyncCentralCatalogue,
   onSaveCategory,
   onAdjustBatchStock,
+  onRestockAllOutOfStock,
   onCreateBatch,
   onAutoCreateMissingBatches,
   onShowToast,
@@ -1616,6 +1618,22 @@ export const CatalogInventoryModules: React.FC<CatalogInventoryModulesProps> = (
                 Save Changes
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Quick 1-Click Restock Banner for Out-of-Stock Items */}
+        {onRestockAllOutOfStock && batches.some(b => b.quantity <= 0) && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs font-bold text-amber-900">
+              {batches.filter(b => b.quantity <= 0).length} medicine(s) currently have 0 stock and are hidden on Mobile App &amp; Website.
+            </div>
+            <button
+              type="button"
+              onClick={() => onRestockAllOutOfStock(20)}
+              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold cursor-pointer shadow-xs transition"
+            >
+              + Restock All Out-of-Stock (+20) &amp; Publish Live
+            </button>
           </div>
         )}
 
