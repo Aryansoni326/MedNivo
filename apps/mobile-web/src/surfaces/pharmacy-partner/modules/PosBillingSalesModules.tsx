@@ -1130,7 +1130,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
     return (
       <div className="flex flex-col md:flex-row min-h-screen w-full">
         {/* LEFT STATIC DESKTOP SOFTWARE SIDEBAR (Fixed from top-0 to bottom-0, does not move or scroll) */}
-        <aside className="w-full md:w-64 lg:w-72 shrink-0 bg-white text-slate-900 p-4 border-r border-purple-200/80 md:fixed md:top-0 md:left-0 md:bottom-0 md:z-30 flex flex-col justify-between shadow-2xs overflow-y-auto">
+        <aside className="w-full md:w-56 shrink-0 bg-white text-slate-900 p-3 border-r border-purple-200/80 md:fixed md:top-0 md:left-0 md:bottom-0 md:z-30 flex flex-col justify-between shadow-2xs overflow-y-auto">
           <div className="space-y-4">
             {/* Static MedNivo Logo & Pharmacy Brand Header */}
             <div className="pb-3 border-b border-purple-100 space-y-2">
@@ -1271,7 +1271,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
         </aside>
 
         {/* MAIN RIGHT WORKSPACE */}
-        <div className="flex-1 min-w-0 w-full md:ml-64 lg:ml-72 p-4 sm:p-5 space-y-4">
+        <div className="flex-1 min-w-0 w-full md:ml-56 p-4 sm:p-5 space-y-4">
           {/* Greetings Header for Employee / Owner */}
           {!activeOtpOrder && (
             <div className="px-5 py-4 rounded-2xl bg-white border border-purple-200/80 shadow-2xs flex flex-wrap items-center justify-between gap-3">
