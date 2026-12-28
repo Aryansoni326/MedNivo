@@ -352,33 +352,6 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
             {targetTenant.pharmacyName}
           </span>
         </div>
-
-        {/* Compact Tab Switcher */}
-        <div className="inline-flex items-center gap-1.5 bg-purple-50 dark:bg-[#120F1D] p-1 rounded-2xl border border-purple-100 dark:border-[#27203D]">
-          <button
-            type="button"
-            onClick={() => setActiveTab('CHECKOUT')}
-            className={`py-2 px-5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
-              activeTab === 'CHECKOUT'
-                ? 'bg-purple-600 dark:bg-purple-500 text-white dark:text-slate-950 shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-purple-700'
-            }`}
-          >
-            Checkout
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('LIVE_TRACKING')}
-            className={`py-2 px-5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeTab === 'LIVE_TRACKING'
-                ? 'bg-purple-600 dark:bg-purple-500 text-white dark:text-slate-950 shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:text-purple-700'
-            }`}
-          >
-            <Truck className="w-3.5 h-3.5" />
-            <span>Live Track</span>
-          </button>
-        </div>
       </header>
 
       {/* Main Content Area */}
@@ -386,6 +359,38 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
         {/* VIEW 1: CHECKOUT SCREEN */}
         {activeTab === 'CHECKOUT' && (
           <div className="space-y-4">
+            {/* Compact Delivery vs Free Store Pickup Toggle at TOP */}
+            <div className="inline-flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-white border border-purple-200 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode('delivery')}
+                className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
+                  fulfillmentMode === 'delivery'
+                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
+                }`}
+              >
+                <div className="text-xs font-black whitespace-nowrap">Home Delivery</div>
+                <div className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'delivery' ? 'text-purple-100' : 'text-slate-500'}`}>
+                  Free ≥ ₹99 (small order ₹15–₹22)
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => setFulfillmentMode('pickup')}
+                className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
+                  fulfillmentMode === 'pickup'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
+                }`}
+              >
+                <div className="text-xs font-black whitespace-nowrap">Store Pickup</div>
+                <div className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'pickup' ? 'text-emerald-100' : 'text-emerald-700 font-bold'}`}>
+                  ₹0 FREE (Any order amount)
+                </div>
+              </button>
+            </div>
+
             {/* Fulfilling Registered Pharmacy Indicator / Selector */}
             <div className="p-3.5 rounded-3xl bg-white border border-purple-200 shadow-2xs space-y-1.5">
               <label className="block text-[10px] font-extrabold uppercase tracking-wider text-purple-600">
@@ -494,38 +499,6 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
                   );
                 })}
               </div>
-            </div>
-
-            {/* Compact Delivery vs Free Store Pickup Toggle */}
-            <div className="inline-flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-white border border-purple-200 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setFulfillmentMode('delivery')}
-                className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
-                  fulfillmentMode === 'delivery'
-                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
-                }`}
-              >
-                <div className="text-xs font-black whitespace-nowrap">Home Delivery</div>
-                <div className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'delivery' ? 'text-purple-100' : 'text-slate-500'}`}>
-                  Free ≥ ₹99 (small order ₹15–₹22)
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFulfillmentMode('pickup')}
-                className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
-                  fulfillmentMode === 'pickup'
-                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
-                }`}
-              >
-                <div className="text-xs font-black whitespace-nowrap">Store Pickup</div>
-                <div className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'pickup' ? 'text-emerald-100' : 'text-emerald-700 font-bold'}`}>
-                  ₹0 FREE (Any order amount)
-                </div>
-              </button>
             </div>
 
             {/* Delivery Speed and Address Selection */}

@@ -77,9 +77,9 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
     lo => lo.status !== 'PENDING_CONFIRMATION' && lo.status !== 'CANCELLED'
   );
   const [activeSubTab, setActiveSubTab] = useState<'orders' | 'history' | 'wishlist' | 'cart'>(initialTab);
-  const [orders] = useState<OrderHistoryItem[]>(() => supportService.getOrderHistory('default'));
+  const [orders] = useState<OrderHistoryItem[]>([]);
   const totalOrdersCount = liveOrders.length + orders.length;
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>('ord-101');
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
