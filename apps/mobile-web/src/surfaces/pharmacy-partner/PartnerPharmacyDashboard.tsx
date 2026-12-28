@@ -1021,6 +1021,30 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
             customers={syncedCustomers}
             invoices={invoices}
             returns={returns}
+            onQuickRestock={(medicineId, addQty) => {
+              updateSaas(prev => {
+                const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+                const existing = bMap[medicineId];
+                const med = medicines.find(m => m.id === medicineId);
+                bMap[medicineId] = {
+                  medicineId,
+                  quantity: (existing?.quantity ?? 0) + addQty,
+                  reservedQty: existing?.reservedQty ?? 0,
+                  batchNumber: existing?.batchNumber || `MN-${2500 + Math.floor(Math.random() * 500)}`,
+                  mfgDate: existing?.mfgDate || '2025-06-01',
+                  expiryDate: existing?.expiryDate || '2027-09-30',
+                  mrp: existing?.mrp ?? med?.mrp ?? 50,
+                  sellingPrice: existing?.sellingPrice ?? med?.sellingPrice ?? 45,
+                  rack: existing?.rack || 'A-01',
+                  updatedAt: new Date().toISOString(),
+                };
+                return {
+                  ...prev,
+                  branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+                };
+              });
+              showToast(`Added +${addQty} units to stock`);
+            }}
             onCompleteSale={inv => {
               updateSaas(prev => {
                 const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };

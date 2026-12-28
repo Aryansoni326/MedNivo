@@ -76,6 +76,7 @@ interface PosBillingSalesModulesProps {
   invoices: SalesInvoiceRecord[];
   returns: SalesReturnRecord[];
   onCompleteSale: (invoice: SalesInvoiceRecord) => void;
+  onQuickRestock?: (medicineId: string, addQty: number) => void;
   onCancelInvoice: (invoiceId: string) => void;
   onProcessReturn: (ret: SalesReturnRecord, approveNow: boolean) => void;
   onApproveReturn: (retId: string) => void;
@@ -99,6 +100,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
   invoices,
   returns,
   onCompleteSale,
+  onQuickRestock,
   onCancelInvoice,
   onProcessReturn,
   onApproveReturn,
@@ -176,37 +178,71 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
     commPreference: 'WHATSAPP' as 'WHATSAPP' | 'SMS' | 'EMAIL',
   });
 
+  const parsePackCount = (packSize?: string): number => {
+    const match = (packSize || '').match(/(\d+)/);
+    const n = match ? Number(match[1]) : 10;
+    return n > 1 ? n : 10;
+  };
+
   const posMatches = useMemo(() => {
     const q = posSearch.trim().toLowerCase();
+    if (!q) return [];
     return medicines
-      .filter(m => !m.isArchived)
       .filter(
         m =>
-          !q ||
           m.brandName.toLowerCase().includes(q) ||
           m.genericComposition.toLowerCase().includes(q) ||
-          m.barcode.toLowerCase().includes(q)
+          m.barcode.toLowerCase().includes(q) ||
+          m.id.toLowerCase().includes(q)
       )
+      .sort((a, b) => {
+        const stockA = batches
+          .filter(bt => bt.medicineId === a.id)
+          .reduce((s, bt) => s + Math.max(0, bt.quantity - bt.reservedQty), 0);
+        const stockB = batches
+          .filter(bt => bt.medicineId === b.id)
+          .reduce((s, bt) => s + Math.max(0, bt.quantity - bt.reservedQty), 0);
+        return (stockB > 0 ? 1 : 0) - (stockA > 0 ? 1 : 0);
+      })
       .slice(0, 8);
-  }, [medicines, posSearch]);
+  }, [medicines, batches, posSearch]);
 
-  const addMedicineToCart = (med: PharmaMedicineItem) => {
+  const addMedicineToCart = (
+    med: PharmaMedicineItem,
+    mode: 'STRIP' | 'LOOSE' = 'STRIP',
+    forceStockQty?: number
+  ) => {
     const availableBatches = batches
       .filter(b => b.medicineId === med.id && b.quantity - b.reservedQty > 0)
       .sort((a, b) => new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime());
-    const batch = availableBatches[0];
+    const fallbackBatch = batches.find(b => b.medicineId === med.id);
+    const batch = availableBatches[0] || (forceStockQty ? fallbackBatch : undefined);
     if (!batch) {
       onShowToast(`${med.brandName} has 0 available stock!`);
       return;
     }
 
-    const freeQty = Math.max(0, batch.quantity - batch.reservedQty);
+    const tabletsPerStrip = parsePackCount(med.packSize);
+    const stripSellPrice = batch.sellingPrice;
+    const stripMrp = batch.mrp;
+    const unitSellPrice = Math.max(1, Number((stripSellPrice / tabletsPerStrip).toFixed(2)));
+    const unitMrp = Math.max(1, Number((stripMrp / tabletsPerStrip).toFixed(2)));
+
+    const freeQty = forceStockQty
+      ? forceStockQty
+      : Math.max(0, batch.quantity - batch.reservedQty);
+    const maxAllowed = mode === 'LOOSE' ? freeQty * tabletsPerStrip : freeQty;
+    const activeSellPrice = mode === 'LOOSE' ? unitSellPrice : stripSellPrice;
+    const activeMrp = mode === 'LOOSE' ? unitMrp : stripMrp;
+
     setCart(prev => {
-      const existing = prev.find(i => i.medicineId === med.id && i.batchId === batch.id);
+      const existing = prev.find(
+        i => i.medicineId === med.id && i.batchId === batch.id && (i.purchaseMode || 'STRIP') === mode
+      );
       if (existing) {
         return prev.map(i =>
-          i.medicineId === med.id && i.batchId === batch.id
-            ? { ...i, quantity: Math.min(freeQty, i.quantity + 1) }
+          i.medicineId === med.id && i.batchId === batch.id && (i.purchaseMode || 'STRIP') === mode
+            ? { ...i, quantity: Math.min(maxAllowed, i.quantity + 1) }
             : i
         );
       }
@@ -221,12 +257,15 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
           strength: med.strength,
           schedule: med.schedule,
           rxRequired: med.rxRequired,
-          mrp: batch.mrp,
-          sellingPrice: batch.sellingPrice,
+          mrp: activeMrp,
+          sellingPrice: activeSellPrice,
           gstPercent: 12,
           discountPercent: counterDiscountPct,
           quantity: 1,
-          availableQty: freeQty,
+          availableQty: maxAllowed,
+          purchaseMode: mode,
+          tabletsPerStrip,
+          stripPrice: stripSellPrice,
         },
       ];
     });
@@ -1853,30 +1892,59 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                                       0
                                     );
                                     const topBatch = medBatches[0];
+                                    const stripTabs = parsePackCount(m.packSize);
+                                    const unitPrice = Math.max(1, Number((m.sellingPrice / stripTabs).toFixed(2)));
                                     return (
                                       <tr key={m.id} className="hover:bg-purple-50/40">
                                         <td className="py-2 px-3">
                                           <div className="font-extrabold text-slate-900">{m.brandName}</div>
-                                          <div className="text-[10px] text-slate-500">{m.genericComposition}</div>
+                                          <div className="text-[10px] text-slate-500">
+                                            {m.genericComposition} • {stripTabs} units/strip
+                                          </div>
                                         </td>
                                         <td className="py-2 px-2 font-mono text-[11px] text-slate-600">
                                           {topBatch?.batchNumber || '-'}
                                         </td>
                                         <td className={`py-2 px-2 font-bold ${freeStock > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                                          {freeStock}
+                                          {freeStock > 0 ? `${freeStock} strips` : '0'}
                                         </td>
                                         <td className="py-2 px-3 text-right">
-                                          <button
-                                            type="button"
-                                            disabled={freeStock <= 0}
-                                            onClick={() => {
-                                              addMedicineToCart(m);
-                                              setPosSearch('');
-                                            }}
-                                            className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white text-[11px] font-extrabold cursor-pointer"
-                                          >
-                                            + ₹{m.sellingPrice}
-                                          </button>
+                                          {freeStock > 0 ? (
+                                            <div className="inline-flex items-center gap-1.5">
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  addMedicineToCart(m, 'STRIP');
+                                                  setPosSearch('');
+                                                }}
+                                                className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+                                              >
+                                                + Strip (₹{m.sellingPrice})
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => {
+                                                  addMedicineToCart(m, 'LOOSE');
+                                                  setPosSearch('');
+                                                }}
+                                                className="px-2.5 py-1 rounded-lg bg-purple-100 hover:bg-purple-200 text-purple-800 border border-purple-200 text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+                                              >
+                                                + Unit (₹{unitPrice})
+                                              </button>
+                                            </div>
+                                          ) : (
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                onQuickRestock?.(m.id, 10);
+                                                addMedicineToCart(m, 'STRIP', 10);
+                                                setPosSearch('');
+                                              }}
+                                              className="px-2.5 py-1 rounded-lg bg-purple-500 hover:bg-purple-600 text-white text-[10px] font-extrabold cursor-pointer whitespace-nowrap"
+                                            >
+                                              +10 Stock &amp; Add
+                                            </button>
+                                          )}
                                         </td>
                                       </tr>
                                     );
@@ -1893,17 +1961,72 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                           </div>
                         ) : (
                           <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
-                            {cart.map(item => (
+                            {cart.map(item => {
+                              const mode = item.purchaseMode || 'STRIP';
+                              const stripTabs = item.tabletsPerStrip || 10;
+                              const baseStripPrice = item.stripPrice || item.sellingPrice;
+                              return (
                               <div
-                                key={`${item.medicineId}_${item.batchId}`}
-                                className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2"
+                                key={`${item.medicineId}_${item.batchId}_${mode}`}
+                                className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2"
                               >
-                                <div className="min-w-0">
-                                  <div className="text-xs font-black text-slate-900 truncate">
-                                    {item.medicineName}
+                                <div className="min-w-0 space-y-1">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="text-xs font-black text-slate-900 truncate">
+                                      {item.medicineName}
+                                    </span>
+                                    <div className="inline-flex rounded-lg bg-white border border-purple-200 p-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setCart(prev =>
+                                            prev.map(c =>
+                                              c.medicineId === item.medicineId && (c.purchaseMode || 'STRIP') === mode
+                                                ? {
+                                                    ...c,
+                                                    purchaseMode: 'STRIP',
+                                                    sellingPrice: baseStripPrice,
+                                                  }
+                                                : c
+                                            )
+                                          )
+                                        }
+                                        className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold cursor-pointer ${
+                                          mode === 'STRIP'
+                                            ? 'bg-purple-600 text-white'
+                                            : 'text-slate-600 hover:text-purple-700'
+                                        }`}
+                                      >
+                                        Entire Strip
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const unitP = Math.max(1, Number((baseStripPrice / stripTabs).toFixed(2)));
+                                          setCart(prev =>
+                                            prev.map(c =>
+                                              c.medicineId === item.medicineId && (c.purchaseMode || 'STRIP') === mode
+                                                ? {
+                                                    ...c,
+                                                    purchaseMode: 'LOOSE',
+                                                    sellingPrice: unitP,
+                                                  }
+                                                : c
+                                            )
+                                          );
+                                        }}
+                                        className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold cursor-pointer ${
+                                          mode === 'LOOSE'
+                                            ? 'bg-purple-600 text-white'
+                                            : 'text-slate-600 hover:text-purple-700'
+                                        }`}
+                                      >
+                                        Particular ({stripTabs}/strip)
+                                      </button>
+                                    </div>
                                   </div>
                                   <div className="text-[10px] text-slate-500">
-                                    Batch <span className="font-mono font-bold text-slate-700">{item.batchNumber}</span> • ₹{item.sellingPrice} × {item.quantity} = <strong className="text-slate-900">₹{(item.sellingPrice * item.quantity).toFixed(2)}</strong>
+                                    Batch <span className="font-mono font-bold text-slate-700">{item.batchNumber}</span> • ₹{item.sellingPrice} × {item.quantity} {mode === 'LOOSE' ? 'units' : 'strips'} = <strong className="text-slate-900">₹{(item.sellingPrice * item.quantity).toFixed(2)}</strong>
                                   </div>
                                 </div>
                                 <div className="flex items-center space-x-1.5 shrink-0">
@@ -1912,7 +2035,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                                     onClick={() =>
                                       setCart(prev =>
                                         prev.map(c =>
-                                          c.medicineId === item.medicineId
+                                          c.medicineId === item.medicineId && (c.purchaseMode || 'STRIP') === mode
                                             ? { ...c, quantity: Math.max(1, c.quantity - 1) }
                                             : c
                                         )
@@ -1928,7 +2051,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                                     onClick={() =>
                                       setCart(prev =>
                                         prev.map(c =>
-                                          c.medicineId === item.medicineId
+                                          c.medicineId === item.medicineId && (c.purchaseMode || 'STRIP') === mode
                                             ? { ...c, quantity: Math.min(c.availableQty, c.quantity + 1) }
                                             : c
                                         )
@@ -1941,7 +2064,11 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                                   <button
                                     type="button"
                                     onClick={() =>
-                                      setCart(prev => prev.filter(c => c.medicineId !== item.medicineId))
+                                      setCart(prev =>
+                                        prev.filter(
+                                          c => !(c.medicineId === item.medicineId && (c.purchaseMode || 'STRIP') === mode)
+                                        )
+                                      )
                                     }
                                     className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
                                   >
@@ -1949,7 +2076,8 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                                   </button>
                                 </div>
                               </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </div>

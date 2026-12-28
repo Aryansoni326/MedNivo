@@ -156,6 +156,9 @@ export interface PosCartItem {
   discountPercent: number;
   quantity: number;
   availableQty: number;
+  purchaseMode?: 'STRIP' | 'LOOSE';
+  tabletsPerStrip?: number;
+  stripPrice?: number;
 }
 
 export interface SalesInvoiceRecord {
