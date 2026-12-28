@@ -37,10 +37,12 @@ import { findBestProductMatch, findMedicinesByConcern } from '../../../utils/pro
 import { getDisplayProductImage } from './MobileConcernsScreen';
 import {
   getAllConsumerStockedProducts,
+  isSaasDbInitialSyncDone,
   partitionPharmaciesByProximity,
   toConsumerWellnessProduct,
   useMedNivoSaasDb,
 } from '../../../services/mednivoSaasDb';
+import { TwinSquareLoader } from '../../../shared/components/TwinSquareLoader';
 
 interface MobileHomeFeedProps {
   langCode?: string;
@@ -911,6 +913,10 @@ export const MobileHomeFeed: React.FC<MobileHomeFeedProps> = ({
               ))}
             </div>
           </>
+        ) : !isSaasDbInitialSyncDone() ? (
+          <div className="p-6 rounded-3xl bg-white border border-purple-100 flex items-center justify-center shadow-2xs">
+            <TwinSquareLoader size="md" label="Loading nearby verified pharmacies..." />
+          </div>
         ) : (
           <div className="p-4 rounded-3xl bg-amber-50 border border-amber-200 space-y-2">
             <div className="text-sm font-black text-amber-900">

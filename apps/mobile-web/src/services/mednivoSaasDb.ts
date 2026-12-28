@@ -26,6 +26,11 @@ const DB_CHANGE_EVENT = 'mednivo-saas-db-changed';
 
 let memorySaasDb: MedNivoSaasDbState | null = null;
 let lastRemoteUpdatedAt = '';
+let hasCompletedInitialRemotePull = false;
+
+export function isSaasDbInitialSyncDone(): boolean {
+  return hasCompletedInitialRemotePull;
+}
 
 function mergeById<T extends { id: string }>(primary: T[] = [], secondary: T[] = []): T[] {
   const map = new Map<string, T>();
@@ -161,6 +166,11 @@ async function pullSaasDbFromRemote(onUpdated: (state: MedNivoSaasDbState) => vo
     }
   } catch {
     // Offline or API booting
+  } finally {
+    if (!hasCompletedInitialRemotePull) {
+      hasCompletedInitialRemotePull = true;
+      window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
+    }
   }
 }
 

@@ -13,7 +13,12 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { NearbyPharmacyCardData } from '../../../data/wellnessCatalog';
-import { partitionPharmaciesByProximity, useMedNivoSaasDb } from '../../../services/mednivoSaasDb';
+import {
+  isSaasDbInitialSyncDone,
+  partitionPharmaciesByProximity,
+  useMedNivoSaasDb,
+} from '../../../services/mednivoSaasDb';
+import { TwinSquareLoader } from '../../../shared/components/TwinSquareLoader';
 import { getBestCoordinates, resolveExactAddress } from '../components/LocationPickerModal';
 import { GoogleLivePharmacyMap } from '../components/GoogleLivePharmacyMap';
 
@@ -338,6 +343,10 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
                 <span className="px-3 py-1.5 rounded-xl bg-purple-600 text-white text-[11px] font-extrabold shrink-0">
                   Buy Online →
                 </span>
+              </div>
+            ) : !isSaasDbInitialSyncDone() ? (
+              <div className="p-3 rounded-2xl bg-white border border-purple-100 flex items-center justify-center">
+                <TwinSquareLoader size="sm" label="Finding nearby pharmacies..." />
               </div>
             ) : (
               <div className="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
