@@ -1957,22 +1957,22 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
 
                     {/* Right 5 Cols: Payment Options & White-Label Generate Bill */}
                     <div className="lg:col-span-5">
-                      <div className="bg-slate-900 text-white rounded-2xl p-5 h-full flex flex-col justify-between gap-5 shadow-lg">
+                      <div className="bg-slate-900 text-white rounded-2xl p-5 h-full flex flex-col justify-between gap-5 shadow-lg border border-purple-500/20">
                         <div className="space-y-4">
                           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
                             <div>
-                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-purple-300">
                                 {pharmacyProfile?.pharmacyName || 'Pharmacy Counter'}
                               </div>
                               <h3 className="text-base font-black text-white">Payment &amp; Bill Summary</h3>
                             </div>
-                            <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold">
+                            <span className="px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 text-[10px] font-bold">
                               {cart.length} {cart.length === 1 ? 'item' : 'items'}
                             </span>
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-purple-200/80 mb-2">
                               Select Payment Option
                             </label>
                             <div className="grid grid-cols-2 gap-2">
@@ -1993,20 +1993,20 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                                     onClick={() => setPaymentMode(opt.value)}
                                     className={`p-3 rounded-xl text-left border transition cursor-pointer flex items-center space-x-2.5 ${
                                       active
-                                        ? 'bg-emerald-600 border-emerald-400 text-white shadow-md'
-                                        : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500'
+                                        ? 'bg-purple-500 border-purple-300 text-white shadow-md'
+                                        : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-purple-400/50'
                                     }`}
                                   >
                                     <div
                                       className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                        active ? 'bg-white/20 text-white' : 'bg-slate-900 text-slate-400'
+                                        active ? 'bg-white/20 text-white' : 'bg-slate-900 text-purple-300'
                                       }`}
                                     >
                                       <Icon className="w-4 h-4" />
                                     </div>
                                     <div>
                                       <div className="text-xs font-black leading-tight">{opt.label}</div>
-                                      <div className={`text-[10px] ${active ? 'text-emerald-100' : 'text-slate-400'}`}>
+                                      <div className={`text-[10px] ${active ? 'text-purple-100' : 'text-slate-400'}`}>
                                         {opt.sub}
                                       </div>
                                     </div>
@@ -2018,7 +2018,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                         </div>
 
                         <div className="space-y-4">
-                          <div className="p-4 rounded-xl bg-slate-800/70 border border-slate-700/80 space-y-2 text-xs">
+                          <div className="p-4 rounded-xl bg-slate-800/70 border border-purple-500/20 space-y-2 text-xs">
                             <div className="flex justify-between text-slate-300">
                               <span>Subtotal</span>
                               <span className="font-bold">₹{billTotals.subtotal}</span>
@@ -2029,7 +2029,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                             </div>
                             <div className="flex justify-between items-baseline pt-2 border-t border-slate-700">
                               <span className="text-sm font-black text-white">Total Payable</span>
-                              <span className="text-2xl font-black text-emerald-400">
+                              <span className="text-2xl font-black text-purple-300">
                                 ₹{billTotals.grandTotal}
                               </span>
                             </div>
@@ -2038,7 +2038,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                           <button
                             type="button"
                             onClick={() => handleCheckoutAndPrint(true)}
-                            className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-black flex items-center justify-center space-x-2 shadow-lg cursor-pointer transition"
+                            className="w-full py-3.5 rounded-xl bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-black flex items-center justify-center space-x-2 shadow-lg cursor-pointer transition"
                           >
                             <Printer className="w-4 h-4" />
                             <span>Generate Bill</span>
@@ -2052,7 +2052,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handlePrintProfessionalBillPdf(activeInvoicePreview)}
-                                className="text-emerald-400 hover:text-emerald-300 font-bold underline cursor-pointer shrink-0"
+                                className="text-purple-300 hover:text-purple-200 font-bold underline cursor-pointer shrink-0"
                               >
                                 Print Last
                               </button>
