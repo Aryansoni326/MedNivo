@@ -1022,23 +1022,14 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={openOwnerLoginStep}
-                  className="px-4 py-2.5 rounded-xl bg-white border-2 border-purple-200 hover:border-purple-400 text-purple-700 text-sm font-extrabold transition cursor-pointer"
-                >
-                  Login
-                </button>
-                <button
-                  type="button"
-                  onClick={openRegisterPharmacyPage}
-                  className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
-                >
-                  <span>Register Pharmacy</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={openOwnerLoginStep}
+                className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-extrabold flex items-center space-x-1.5 shadow-md shadow-purple-500/25 transition cursor-pointer"
+              >
+                <span>Login</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             )}
           </div>
         </div>
@@ -1164,16 +1155,27 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="text-slate-600 font-medium">
-                        Haven&apos;t registered your pharmacy yet?
-                      </span>
+                    <div className="p-4 rounded-2xl bg-gradient-to-r from-[#FAF8FF] via-purple-50/70 to-white border border-purple-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+                      <div className="flex items-start sm:items-center space-x-3">
+                        <div className="w-10 h-10 rounded-xl bg-purple-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                          <Store className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <div className="text-xs font-black text-slate-900">
+                            New Pharmacy Partner on MedNivo?
+                          </div>
+                          <p className="text-[11px] text-slate-600 mt-0.5">
+                            Onboard your medical store in 2 minutes for live inventory, GST billing &amp; automated orders.
+                          </p>
+                        </div>
+                      </div>
                       <button
                         type="button"
                         onClick={openRegisterPharmacyPage}
-                        className="font-extrabold text-purple-700 hover:text-purple-900 underline cursor-pointer"
+                        className="px-4 py-2 rounded-xl bg-white hover:bg-purple-600 text-purple-700 hover:text-white border border-purple-300 text-xs font-extrabold inline-flex items-center justify-center space-x-1.5 shrink-0 transition cursor-pointer shadow-2xs"
                       >
-                        Register Your Pharmacy →
+                        <span>Register Pharmacy</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     </div>
 
