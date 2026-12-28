@@ -124,11 +124,16 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
   // POS Counter State (Supports both App/Web Customer Orders & Walk-In Manual Bills)
   const [posSearch, setPosSearch] = useState('');
   const [cart, setCart] = useState<PosCartItem[]>([]);
-  const [billingCustomerMode, setBillingCustomerMode] = useState<'SAVED_OR_APP' | 'WALKIN_MANUAL'>('SAVED_OR_APP');
+  const [billingCustomerMode, setBillingCustomerMode] = useState<'SAVED_OR_APP' | 'WALKIN_MANUAL'>('WALKIN_MANUAL');
   const [selectedCustomerId, setSelectedCustomerId] = useState(customers[0]?.id || '');
   const [manualCustomerName, setManualCustomerName] = useState('');
   const [manualCustomerPhone, setManualCustomerPhone] = useState('');
+  const [manualCustomerAge, setManualCustomerAge] = useState('');
   const [manualDoctorRef, setManualDoctorRef] = useState('');
+  const [generatedBillModal, setGeneratedBillModal] = useState<{
+    invoice: SalesInvoiceRecord;
+    customerAge?: string;
+  } | null>(null);
   const [saveWalkinCustomer, setSaveWalkinCustomer] = useState(false);
   const [counterDiscountPct, setCounterDiscountPct] = useState<number>(5);
   const [showManualItemForm, setShowManualItemForm] = useState(false);
@@ -286,8 +291,8 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
   const hasRxItems = cart.some(c => c.rxRequired);
 
   // Professional Pharmacy-Branded Bill PDF Generator (Zero MedNivo branding)
-  const handlePrintProfessionalBillPdf = (inv: SalesInvoiceRecord) => {
-    const storeName = pharmacyProfile?.pharmacyName || 'Apollo Pharmacy - Bodakdev';
+  const handlePrintProfessionalBillPdf = (inv: SalesInvoiceRecord, customerAge?: string) => {
+    const storeName = pharmacyProfile?.pharmacyName || 'Pharmacy Store';
     const storeAddress = pharmacyProfile?.gpsLocation || 'Bodakdev, Ahmedabad, Gujarat';
     const storePhone = pharmacyProfile?.ownerContact || '+91 98250 41120';
     const storeGstin = pharmacyProfile?.gstin || '24AAACA1234F1Z8';
@@ -372,9 +377,9 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
     </div>
     <div class="meta">
       <div>
-        <div><strong>Purchaser:</strong> ${inv.customerName}</div>
+        <div><strong>Purchaser:</strong> ${inv.customerName}${customerAge ? ` (Age: ${customerAge})` : ''}</div>
         <div><strong>Contact:</strong> ${inv.customerPhone}</div>
-        <div><strong>Payment Mode:</strong> ${inv.paymentMode}</div>
+        <div><strong>Payment Mode:</strong> ${inv.paymentMode === 'UPI' ? 'Online' : inv.paymentMode === 'CASH' ? 'Cash' : inv.paymentMode === 'CARD' ? 'Card' : 'Other'}</div>
       </div>
       <div style="text-align:right;">
         <div><strong>Bill No:</strong> ${cleanBillNo}</div>
@@ -467,15 +472,18 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
       pharmacistVerified: pharmacistApproved,
       status: 'COMPLETED',
     };
+    const savedAge = billingCustomerMode === 'WALKIN_MANUAL' ? manualCustomerAge.trim() : '';
     onCompleteSale(newInv);
     setActiveInvoicePreview(newInv);
+    setGeneratedBillModal({ invoice: newInv, customerAge: savedAge || undefined });
     setCart([]);
     if (billingCustomerMode === 'WALKIN_MANUAL') {
       setManualCustomerName('');
       setManualCustomerPhone('');
+      setManualCustomerAge('');
       setManualDoctorRef('');
     }
-    if (autoPrint) handlePrintProfessionalBillPdf(newInv);
+    if (!autoPrint) return;
   };
 
   const handleLoadOrderIntoPosCounter = (ord: CustomerOrderRecord) => {
@@ -2055,19 +2063,26 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                     </div>
                   ) : (
                     <div className="p-2.5 rounded-xl bg-[#FAF8FF] border border-purple-200 space-y-1.5">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
                         <input
                           type="text"
                           value={manualCustomerName}
                           onChange={e => setManualCustomerName(e.target.value)}
-                          placeholder="Walk-in / Visitor Name"
+                          placeholder="Customer Name"
                           className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold focus:outline-none focus:border-purple-500"
                         />
                         <input
                           type="text"
                           value={manualCustomerPhone}
                           onChange={e => setManualCustomerPhone(e.target.value)}
-                          placeholder="Mobile Number (optional)"
+                          placeholder="Mobile Number"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold focus:outline-none focus:border-purple-500"
+                        />
+                        <input
+                          type="text"
+                          value={manualCustomerAge}
+                          onChange={e => setManualCustomerAge(e.target.value)}
+                          placeholder="Age (yrs)"
                           className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold focus:outline-none focus:border-purple-500"
                         />
                       </div>
@@ -2139,21 +2154,28 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
 
                     <div className="sm:col-span-7">
                       <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                        Payment Mode
+                        Payment Option
                       </label>
-                      <div className="grid grid-cols-5 gap-1">
-                        {(['UPI', 'CASH', 'CARD', 'SPLIT', 'CREDIT'] as const).map(mode => (
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {(
+                          [
+                            { label: 'Online', value: 'UPI' },
+                            { label: 'Cash', value: 'CASH' },
+                            { label: 'Card', value: 'CARD' },
+                            { label: 'Other', value: 'SPLIT' },
+                          ] as const
+                        ).map(opt => (
                           <button
-                            key={mode}
+                            key={opt.label}
                             type="button"
-                            onClick={() => setPaymentMode(mode)}
-                            className={`py-1.5 rounded-lg text-[10px] font-extrabold cursor-pointer ${
-                              paymentMode === mode
+                            onClick={() => setPaymentMode(opt.value)}
+                            className={`py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${
+                              paymentMode === opt.value
                                 ? 'bg-purple-600 text-white'
                                 : 'bg-[#FAF8FF] border border-purple-200 text-slate-700'
                             }`}
                           >
-                            {mode}
+                            {opt.label}
                           </button>
                         ))}
                       </div>
@@ -2181,11 +2203,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                       className="sm:col-span-2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center justify-center space-x-2 shadow-sm cursor-pointer"
                     >
                       <Printer className="w-4 h-4" />
-                      <span>
-                        {billingCustomerMode === 'WALKIN_MANUAL'
-                          ? 'Generate Manual Bill'
-                          : 'Confirm & Print Bill'}
-                      </span>
+                      <span>Generate Bill</span>
                     </button>
                     <button
                       type="button"
@@ -2724,6 +2742,126 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
         {posSubTab === 'SUPPORT' && renderCustomersSection()}
 
             </>
+          )}
+
+          {/* White-Label Pharmacy Invoice Modal (Zero MedNivo branding) */}
+          {generatedBillModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+                <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+                  <div>
+                    <h3 className="text-lg font-black text-slate-900">
+                      {pharmacyProfile?.pharmacyName || 'Pharmacy Store'}
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      {pharmacyProfile?.gpsLocation || ''}
+                      {pharmacyProfile?.ownerContact ? ` • Ph: ${pharmacyProfile.ownerContact}` : ''}
+                    </p>
+                    {pharmacyProfile?.gstin && (
+                      <p className="text-[10px] font-bold text-slate-600 mt-0.5">
+                        GSTIN: {pharmacyProfile.gstin}
+                      </p>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="px-2.5 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-black uppercase">
+                      Tax Invoice
+                    </span>
+                    <div className="text-xs font-mono font-black text-slate-900 mt-1.5">
+                      {generatedBillModal.invoice.invoiceNumber}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {generatedBillModal.invoice.date}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200 text-xs">
+                  <div>
+                    <span className="text-slate-500">Customer:</span>{' '}
+                    <strong className="text-slate-900">{generatedBillModal.invoice.customerName}</strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">Mobile:</span>{' '}
+                    <strong className="text-slate-900">{generatedBillModal.invoice.customerPhone}</strong>
+                  </div>
+                  {generatedBillModal.customerAge && (
+                    <div>
+                      <span className="text-slate-500">Age:</span>{' '}
+                      <strong className="text-slate-900">{generatedBillModal.customerAge} yrs</strong>
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-slate-500">Payment:</span>{' '}
+                    <strong className="text-emerald-700">
+                      {generatedBillModal.invoice.paymentMode === 'UPI'
+                        ? 'Online'
+                        : generatedBillModal.invoice.paymentMode === 'CASH'
+                          ? 'Cash'
+                          : generatedBillModal.invoice.paymentMode === 'CARD'
+                            ? 'Card'
+                            : 'Other'}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="max-h-52 overflow-y-auto border border-slate-200 rounded-2xl">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200">
+                      <tr>
+                        <th className="py-2 px-3">Medicine</th>
+                        <th className="py-2 px-2 text-center">Qty</th>
+                        <th className="py-2 px-3 text-right">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {generatedBillModal.invoice.items.map((it, idx) => (
+                        <tr key={idx}>
+                          <td className="py-2 px-3">
+                            <div className="font-bold text-slate-900">{it.medicineName}</div>
+                            <div className="text-[10px] text-slate-500">Batch: {it.batchNumber}</div>
+                          </td>
+                          <td className="py-2 px-2 text-center font-bold">{it.quantity}</td>
+                          <td className="py-2 px-3 text-right font-black text-slate-900">
+                            ₹{(it.sellingPrice * it.quantity).toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex items-center justify-between text-sm font-black text-slate-900 pt-1">
+                  <span>Grand Total (incl. GST)</span>
+                  <span className="text-lg text-emerald-700">
+                    ₹{generatedBillModal.invoice.grandTotal.toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handlePrintProfessionalBillPdf(
+                        generatedBillModal.invoice,
+                        generatedBillModal.customerAge
+                      )
+                    }
+                    className="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold inline-flex items-center justify-center space-x-1.5 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>Print / Save PDF</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGeneratedBillModal(null)}
+                    className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-extrabold cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </div>
