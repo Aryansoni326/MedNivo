@@ -183,8 +183,11 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
       o => !o.createdAt || o.createdAt.startsWith(todayIso)
     );
 
-    const todaySalesFromInvoices = todayInvoices.reduce((s, i) => s + i.grandTotal, 0);
-    const todaySalesFromOrders = todayOrders.reduce((s, o) => s + o.totalAmount, 0);
+    const todaySalesFromInvoices = todayInvoices.reduce((s, i) => s + Number(i.grandTotal ?? 0), 0);
+    const todaySalesFromOrders = todayOrders.reduce(
+      (s, o) => s + Number((o as any).grandTotal ?? (o as any).totalAmount ?? 0),
+      0
+    );
     const todaysSales = Math.round(todaySalesFromInvoices + todaySalesFromOrders);
 
     const stockByMed = new Map<string, number>();
@@ -222,8 +225,8 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
       customerName: o.customerName || 'MedNivo Patient',
       sourceLabel: 'From MedNivo' as const,
       isMedNivo: true,
-      itemsCount: o.items.length,
-      amount: o.totalAmount,
+      itemsCount: o.items?.length || 0,
+      amount: Number((o as any).grandTotal ?? (o as any).totalAmount ?? 0),
       status: o.status,
       time: o.createdAt
         ? new Date(o.createdAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
@@ -238,7 +241,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
         : ('Manual Walk-in Customer' as const),
       isMedNivo: inv.sourceChannel === 'MEDNIVO_APP' || inv.sourceChannel === 'WEBSITE',
       itemsCount: inv.items?.length || 1,
-      amount: inv.grandTotal,
+      amount: Number(inv.grandTotal ?? 0),
       status: inv.status,
       time: inv.time || inv.date || 'Today',
     }));
@@ -534,7 +537,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
                 </span>
               </div>
               <div className="text-2xl font-black text-slate-900">
-                ₹{dashboardKpis.todaysSales.toLocaleString('en-IN')}
+                ₹{Number(dashboardKpis.todaysSales ?? 0).toLocaleString('en-IN')}
               </div>
               <div className="text-xs font-bold text-slate-600">Today&apos;s Sales</div>
               <div className="text-[11px] text-slate-400">
@@ -596,7 +599,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
                 </span>
               </div>
               <div className="text-2xl font-black text-slate-900">
-                ₹{dashboardKpis.monthlyPurchase.toLocaleString('en-IN')}
+                ₹{Number(dashboardKpis.monthlyPurchase ?? 0).toLocaleString('en-IN')}
               </div>
               <div className="text-xs font-bold text-slate-600">Monthly Purchase</div>
               <div className="text-[11px] text-slate-400">Supplier procurement total</div>
@@ -657,7 +660,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
                       </div>
                       <div className="text-right shrink-0">
                         <div className="text-sm font-black text-emerald-700">
-                          ₹{ord.amount.toLocaleString('en-IN')}
+                          ₹{Number(ord.amount ?? 0).toLocaleString('en-IN')}
                         </div>
                       </div>
                     </div>
@@ -709,7 +712,7 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
                       </div>
                       <div className="px-3.5 py-2 rounded-2xl bg-emerald-50 border border-emerald-100">
                         <span className="text-slate-500">Revenue Generated: </span>
-                        <strong className="text-emerald-700">₹{totalRev.toLocaleString('en-IN')}</strong>
+                        <strong className="text-emerald-700">₹{Number(totalRev ?? 0).toLocaleString('en-IN')}</strong>
                       </div>
                     </div>
 
