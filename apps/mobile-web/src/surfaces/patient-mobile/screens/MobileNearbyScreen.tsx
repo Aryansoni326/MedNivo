@@ -107,7 +107,7 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
 
   const [saasDb] = useMedNivoSaasDb();
   // Filter nearby pharmacies live from MedNivo SaaS DB by user-defined radius (km -> meters), search text, and chips
-  const { nearbyPharmacies, otherPharmacies } = partitionPharmaciesByProximity(
+  const { nearbyPharmacies, otherPharmacies, allPharmacies } = partitionPharmaciesByProximity(
     saasDb,
     liveMapPlace || locationText,
     radiusKm,
@@ -348,6 +348,12 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
               <div className="p-3 rounded-2xl bg-white border border-purple-100 flex items-center justify-center">
                 <TwinSquareLoader size="sm" label="Finding nearby pharmacies..." />
               </div>
+            ) : allPharmacies.length === 0 ? (
+              <div className="p-2.5 rounded-2xl bg-amber-50 border border-amber-200">
+                <span className="text-xs font-black text-amber-900">
+                  No registered pharmacy found
+                </span>
+              </div>
             ) : (
               <div className="p-2.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
                 <div className="flex items-center justify-between gap-2">
@@ -359,7 +365,7 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
                     onClick={() => setShowListView(true)}
                     className="px-3 py-1 rounded-xl bg-purple-600 text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
                   >
-                    Explore Other Pharmacies ({exploreOtherList.length})
+                    Other Registered Pharmacies ({exploreOtherList.length})
                   </button>
                 </div>
               </div>
@@ -385,19 +391,30 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
 
           {filtered.length === 0 ? (
             <div className="space-y-3">
-              <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
-                <p className="text-sm font-black text-amber-900">
-                  No nearby pharmacy found
-                </p>
-                <p className="text-xs font-semibold text-amber-800">
-                  No MedNivo pharmacies found inside {radiusKm} km radius. Explore other registered pharmacies below:
-                </p>
-              </div>
+              {allPharmacies.length === 0 ? (
+                <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+                  <p className="text-sm font-black text-amber-900">
+                    No registered pharmacy found
+                  </p>
+                  <p className="text-xs font-semibold text-amber-800">
+                    No registered pharmacy is currently available in the MedNivo database.
+                  </p>
+                </div>
+              ) : (
+                <div className="p-5 rounded-2xl bg-amber-50 border border-amber-200 text-center space-y-2">
+                  <p className="text-sm font-black text-amber-900">
+                    No nearby pharmacy found
+                  </p>
+                  <p className="text-xs font-semibold text-amber-800">
+                    No nearby pharmacy is available inside {radiusKm} km radius. Other registered pharmacies with MedNivo are listed below:
+                  </p>
+                </div>
+              )}
 
               {exploreOtherList.length > 0 && (
                 <div className="space-y-2.5">
                   <h4 className="text-xs font-black uppercase tracking-wider text-purple-700">
-                    Explore Other Pharmacies ({exploreOtherList.length})
+                    Other Registered Pharmacies on MedNivo ({exploreOtherList.length})
                   </h4>
                   {exploreOtherList.map(ph => (
                     <div

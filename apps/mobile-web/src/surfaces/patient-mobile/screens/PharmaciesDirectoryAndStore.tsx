@@ -212,12 +212,18 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
           </button>
           <div>
             <h1 className="text-base font-black text-slate-900">
-              {nearbyPharmacies.length > 0 ? 'All Nearby Pharmacies' : 'Explore Other Pharmacies'}
+              {nearbyPharmacies.length > 0
+                ? 'All Nearby Pharmacies'
+                : allPharmacies.length === 0
+                  ? 'Registered Pharmacies'
+                  : 'Other Registered Pharmacies'}
             </h1>
             <p className="text-[11px] text-purple-600 font-semibold">
               {nearbyPharmacies.length > 0
                 ? `${nearbyPharmacies.length} Verified Stores sorted by distance`
-                : `No nearby pharmacy found - Showing ${otherPharmacies.length} pharmacies in other locations`}
+                : allPharmacies.length === 0
+                  ? 'No registered pharmacy found'
+                  : `No nearby pharmacy found - Showing ${otherPharmacies.length} other registered pharmacies on MedNivo`}
             </p>
           </div>
         </div>

@@ -368,7 +368,7 @@ export const MobileHomeFeed: React.FC<MobileHomeFeedProps> = ({
   const [selectedHealthTopic, setSelectedHealthTopic] = useState<string>('all');
   const [healthTipIdx, setHealthTipIdx] = useState(0);
 
-  const { nearbyPharmacies, otherPharmacies } = partitionPharmaciesByProximity(
+  const { nearbyPharmacies, otherPharmacies, allPharmacies } = partitionPharmaciesByProximity(
     saasDb,
     locationText,
     10
@@ -642,7 +642,9 @@ export const MobileHomeFeed: React.FC<MobileHomeFeedProps> = ({
             <span>
               {nearbyPharmacies.length > 0
                 ? `${nearbyPharmacies.length} stores online near you`
-                : `No nearby pharmacy found - Explore ${otherPharmacies.length} other pharmacies`}
+                : allPharmacies.length === 0
+                  ? 'No registered pharmacy found'
+                  : `No nearby pharmacy available - Explore ${otherPharmacies.length} registered pharmacies`}
             </span>
           </span>
           <span className="text-emerald-700">See →</span>
@@ -917,23 +919,32 @@ export const MobileHomeFeed: React.FC<MobileHomeFeedProps> = ({
           <div className="p-6 rounded-3xl bg-white border border-purple-100 flex items-center justify-center shadow-2xs">
             <TwinSquareLoader size="md" label="Loading nearby verified pharmacies..." />
           </div>
+        ) : allPharmacies.length === 0 ? (
+          <div className="p-4 rounded-3xl bg-amber-50 border border-amber-200 space-y-2">
+            <div className="text-sm font-black text-amber-900">
+              No registered pharmacy found
+            </div>
+            <p className="text-xs font-semibold text-amber-800">
+              No registered pharmacy is currently available in the MedNivo database.
+            </p>
+          </div>
         ) : (
           <div className="p-4 rounded-3xl bg-amber-50 border border-amber-200 space-y-2">
             <div className="text-sm font-black text-amber-900">
               No nearby pharmacy found
             </div>
             <p className="text-xs font-semibold text-amber-800">
-              No registered pharmacy found near {locationText}. Explore other pharmacies below:
+              No nearby pharmacy is available near {locationText}. Other registered pharmacies with MedNivo are shown below:
             </p>
           </div>
         )}
 
-        {/* Explore Other Pharmacies (shown automatically when 0 nearby OR when additional pharmacies exist beyond nearby radius) */}
+        {/* Explore Other Registered Pharmacies (shown automatically when additional pharmacies exist beyond nearby radius) */}
         {otherPharmacies.length > 0 && (
           <div className="pt-2 space-y-2.5">
             <div className="flex items-center justify-between">
               <h4 className="text-xs font-black uppercase tracking-wider text-purple-700">
-                Explore Other Pharmacies ({otherPharmacies.length})
+                Other Registered Pharmacies on MedNivo ({otherPharmacies.length})
               </h4>
               <span className="text-[10px] font-bold text-slate-500">
                 Beyond nearby radius
