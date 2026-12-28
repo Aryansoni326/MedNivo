@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Lock, ShieldCheck, KeyRound, ArrowRight, ArrowLeft, Store } from 'lucide-react';
 import { RegisteredPharmacyTenant } from '../../services/mednivoSaasDb';
 import { mednivoApi } from '../../api-client/mednivoApi';
+import { forceSyncSaasDbNow } from '../../services/mednivoSaasDb';
 import { TwinSquareLoader } from '../../shared/components/TwinSquareLoader';
 
 export type MedNivoPortalType =
@@ -176,6 +177,7 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
           try {
             const res = await mednivoApi.ownerLogin({ email: u, password });
             if (res?.verified) {
+              void forceSyncSaasDbNow();
               onAuthenticated(portal, res.pharmacyId, 'OWNER_STAFF');
               return;
             }
@@ -183,6 +185,10 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
             const msg = String(err?.message || '');
             if (msg.toLowerCase().includes('incorrect password') || err?.status === 401) {
               setError('Incorrect password. Please check your password and try again.');
+              return;
+            }
+            if (msg.toLowerCase().includes('failed to fetch')) {
+              setError('Unable to reach server right now. Please ensure the MedNivo API server is running and try again.');
               return;
             }
           }
@@ -239,6 +245,7 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
               } catch {
                 // ignore
               }
+              void forceSyncSaasDbNow();
               onAuthenticated(portal, res.pharmacyId);
               return;
             }
@@ -250,6 +257,10 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
             }
             if (msg.toLowerCase().includes('not registered') || err?.status === 404) {
               setError('Email not found. You have not registered your pharmacy yet.');
+              return;
+            }
+            if (msg.toLowerCase().includes('failed to fetch')) {
+              setError('Unable to reach server right now. Please ensure the MedNivo API server is running and try again.');
               return;
             }
           }

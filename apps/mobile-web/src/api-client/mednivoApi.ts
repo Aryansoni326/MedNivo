@@ -45,15 +45,56 @@ class MedNivoApiClient {
       headers['Authorization'] = `Bearer ${this.accessToken}`;
     }
 
-    const res = await fetch(`${getApiBaseUrl()}${path}`, {
-      ...init,
-      headers,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data?.message || data?.error || `HTTP ${res.status}`);
+    const retryDelays = [350, 850, 1600];
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+      const controller = new AbortController();
+      const timeoutId =
+        typeof window !== 'undefined'
+          ? window.setTimeout(() => controller.abort(), 12000)
+          : null;
+
+      try {
+        const res = await fetch(`${getApiBaseUrl()}${path}`, {
+          ...init,
+          headers,
+          signal: init.signal ?? controller.signal,
+        });
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data?.message || data?.error || `HTTP ${res.status}`) as Error & {
+            status?: number;
+          };
+          err.status = res.status;
+          // Retry transient gateway/cold-start 502/503/504 responses
+          if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < retryDelays.length) {
+            lastError = err;
+            await new Promise(r => setTimeout(r, retryDelays[attempt]));
+            continue;
+          }
+          throw err;
+        }
+        return data as T;
+      } catch (err: any) {
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
+        const isNetworkOrAbort =
+          err?.name === 'TypeError' ||
+          err?.name === 'AbortError' ||
+          String(err?.message || '').toLowerCase().includes('failed to fetch');
+
+        if (isNetworkOrAbort && attempt < retryDelays.length) {
+          lastError = err instanceof Error ? err : new Error(String(err));
+          await new Promise(r => setTimeout(r, retryDelays[attempt]));
+          continue;
+        }
+        throw err;
+      }
     }
-    return data as T;
+
+    throw lastError || new Error('Failed to fetch');
   }
 
   health() {
@@ -626,3 +667,8 @@ export interface RegisteredPharmacyRecord {
 }
 
 export const mednivoApi = new MedNivoApiClient();
+
+// Proactively wake up the API server & PostgreSQL pool on page load to eliminate first-login latency
+if (typeof window !== 'undefined') {
+  void fetch(`${getApiBaseUrl()}/health`, { method: 'GET' }).catch(() => {});
+}

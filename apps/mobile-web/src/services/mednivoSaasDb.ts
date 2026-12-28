@@ -113,9 +113,21 @@ function mergeSaasStates(local: MedNivoSaasDbState, remote: MedNivoSaasDbState):
 }
 
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
+let pushRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPushState: MedNivoSaasDbState | null = null;
+let inFlightPullPromise: Promise<void> | null = null;
+let initialRetryTimer: ReturnType<typeof setTimeout> | null = null;
 
-async function pushSaasDbToRemote(state: MedNivoSaasDbState): Promise<void> {
+function persistSaasDbSnapshot(state: MedNivoSaasDbState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(MEDNIVO_SAAS_DB_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+async function pushSaasDbToRemote(state: MedNivoSaasDbState, retryAttempt = 0): Promise<void> {
   if (typeof window === 'undefined') return;
   pendingPushState = state;
   if (pushTimer) clearTimeout(pushTimer);
@@ -125,53 +137,80 @@ async function pushSaasDbToRemote(state: MedNivoSaasDbState): Promise<void> {
     if (!toSend) return;
     try {
       await mednivoApi.saveSaasState(toSend);
+      if (pendingPushState === toSend) pendingPushState = null;
     } catch {
-      // Keep memory state; API sync retries on next mutation or reconnect
+      if (retryAttempt < 3) {
+        if (pushRetryTimer) clearTimeout(pushRetryTimer);
+        pushRetryTimer = setTimeout(() => {
+          if (pendingPushState) void pushSaasDbToRemote(pendingPushState, retryAttempt + 1);
+        }, 1500 * (retryAttempt + 1));
+      }
     }
   }, 120);
 }
 
 async function pullSaasDbFromRemote(onUpdated: (state: MedNivoSaasDbState) => void): Promise<void> {
   if (typeof window === 'undefined') return;
-  try {
-    const data = await mednivoApi.getSaasState<MedNivoSaasDbState>();
-    if (!data || data.empty || !data.version || Number(data.version) < 7 || !Array.isArray(data.tenants)) {
-      return;
-    }
-    const local = loadSaasDb();
-    const merged = mergeSaasStates(local, data);
-    const localStockCount = Object.values(local.branchStocks || {}).reduce(
-      (sum, m) => sum + Object.keys(m || {}).length,
-      0
-    );
-    const mergedStockCount = Object.values(merged.branchStocks || {}).reduce(
-      (sum, m) => sum + Object.keys(m || {}).length,
-      0
-    );
-    const countsChanged =
-      (merged.customerOrders?.length || 0) !== (local.customerOrders?.length || 0) ||
-      merged.draftBills.length !== local.draftBills.length ||
-      merged.reservations.length !== local.reservations.length ||
-      merged.customerRequests.length !== local.customerRequests.length ||
-      merged.tenants.length !== local.tenants.length ||
-      merged.customProducts.length !== local.customProducts.length ||
-      mergedStockCount !== localStockCount;
-    const remoteHasNewerStamp = Boolean(data.updatedAt && data.updatedAt !== lastRemoteUpdatedAt);
-
-    if (countsChanged || remoteHasNewerStamp) {
-      lastRemoteUpdatedAt = data.updatedAt || merged.updatedAt;
-      memorySaasDb = merged;
-      onUpdated(merged);
-      window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
-    }
-  } catch {
-    // Offline or API booting
-  } finally {
-    if (!hasCompletedInitialRemotePull) {
-      hasCompletedInitialRemotePull = true;
-      window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
-    }
+  if (inFlightPullPromise) {
+    await inFlightPullPromise;
+    return;
   }
+  inFlightPullPromise = (async () => {
+    let succeeded = false;
+    try {
+      const data = await mednivoApi.getSaasState<MedNivoSaasDbState>();
+      succeeded = true;
+      if (!data || data.empty || !data.version || Number(data.version) < 7 || !Array.isArray(data.tenants)) {
+        return;
+      }
+      const local = loadSaasDb();
+      const merged = mergeSaasStates(local, data);
+      const localStockCount = Object.values(local.branchStocks || {}).reduce(
+        (sum, m) => sum + Object.keys(m || {}).length,
+        0
+      );
+      const mergedStockCount = Object.values(merged.branchStocks || {}).reduce(
+        (sum, m) => sum + Object.keys(m || {}).length,
+        0
+      );
+      const countsChanged =
+        (merged.customerOrders?.length || 0) !== (local.customerOrders?.length || 0) ||
+        merged.draftBills.length !== local.draftBills.length ||
+        merged.reservations.length !== local.reservations.length ||
+        merged.customerRequests.length !== local.customerRequests.length ||
+        merged.tenants.length !== local.tenants.length ||
+        merged.customProducts.length !== local.customProducts.length ||
+        mergedStockCount !== localStockCount;
+      const remoteHasNewerStamp = Boolean(data.updatedAt && data.updatedAt !== lastRemoteUpdatedAt);
+
+      if (countsChanged || remoteHasNewerStamp) {
+        lastRemoteUpdatedAt = data.updatedAt || merged.updatedAt;
+        memorySaasDb = merged;
+        persistSaasDbSnapshot(merged);
+        onUpdated(merged);
+        window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
+      }
+    } catch {
+      // Offline or API booting — retry fast if initial sync hasn't completed
+      if (!hasCompletedInitialRemotePull && !initialRetryTimer) {
+        initialRetryTimer = setTimeout(() => {
+          initialRetryTimer = null;
+          void pullSaasDbFromRemote(onUpdated);
+        }, 900);
+      }
+    } finally {
+      inFlightPullPromise = null;
+      if (succeeded && !hasCompletedInitialRemotePull) {
+        hasCompletedInitialRemotePull = true;
+        window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
+      }
+    }
+  })();
+  await inFlightPullPromise;
+}
+
+export async function forceSyncSaasDbNow(): Promise<void> {
+  await pullSaasDbFromRemote(() => {});
 }
 
 export interface RegisteredPharmacyTenant {
@@ -441,6 +480,19 @@ export function getBaseSaasCatalog(): SaasProductRecord[] {
 }
 
 function buildInitialSaasDb(): MedNivoSaasDbState {
+  if (typeof window !== 'undefined') {
+    try {
+      const cached = localStorage.getItem(MEDNIVO_SAAS_DB_KEY);
+      if (cached) {
+        const parsed = JSON.parse(cached) as MedNivoSaasDbState;
+        if (parsed && Number(parsed.version) >= 7 && Array.isArray(parsed.tenants)) {
+          return parsed;
+        }
+      }
+    } catch {
+      // ignore corrupted local cache
+    }
+  }
   // Cleared seeded pharmacies & medicines: only approved MedNivo-registered pharmacies appear
   return {
     version: 8,
@@ -546,6 +598,7 @@ export function saveSaasDb(next: MedNivoSaasDbState, notify = true): void {
   };
   lastRemoteUpdatedAt = stamped.updatedAt;
   memorySaasDb = stamped;
+  persistSaasDbSnapshot(stamped);
   if (notify && typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
     void pushSaasDbToRemote(stamped);
