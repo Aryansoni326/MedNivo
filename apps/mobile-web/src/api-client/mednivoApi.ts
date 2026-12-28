@@ -218,18 +218,34 @@ class MedNivoApiClient {
     });
   }
 
+  private saasListeners = new Set<() => void>();
+  private saasEventSource: EventSource | null = null;
+
   subscribeSaasEvents(onUpdate: () => void): () => void {
     if (typeof EventSource === 'undefined') return () => {};
-    const source = new EventSource(`${getApiBaseUrl()}/events/saas`);
-    const handler = () => onUpdate();
-    source.addEventListener('saas_state_updated', handler);
-    source.addEventListener('inventory_changed', handler);
-    source.addEventListener('reservation_changed', handler);
+    this.saasListeners.add(onUpdate);
+    if (!this.saasEventSource) {
+      const source = new EventSource(`${getApiBaseUrl()}/events/saas`);
+      const notifyAll = () => {
+        this.saasListeners.forEach(cb => {
+          try {
+            cb();
+          } catch {
+            // ignore listener error
+          }
+        });
+      };
+      source.addEventListener('saas_state_updated', notifyAll);
+      source.addEventListener('inventory_changed', notifyAll);
+      source.addEventListener('reservation_changed', notifyAll);
+      this.saasEventSource = source;
+    }
     return () => {
-      source.removeEventListener('saas_state_updated', handler);
-      source.removeEventListener('inventory_changed', handler);
-      source.removeEventListener('reservation_changed', handler);
-      source.close();
+      this.saasListeners.delete(onUpdate);
+      if (this.saasListeners.size === 0 && this.saasEventSource) {
+        this.saasEventSource.close();
+        this.saasEventSource = null;
+      }
     };
   }
 

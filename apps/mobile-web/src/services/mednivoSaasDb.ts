@@ -24,12 +24,45 @@ import { mednivoApi } from '../api-client/mednivoApi';
 export const MEDNIVO_SAAS_DB_KEY = 'mednivo_unified_saas_db_v2';
 const DB_CHANGE_EVENT = 'mednivo-saas-db-changed';
 
+export interface SaasDbSyncStatus {
+  status: 'loading' | 'ready' | 'error';
+  error: string | null;
+  lastSyncedAt: string | null;
+}
+
 let memorySaasDb: MedNivoSaasDbState | null = null;
 let lastRemoteUpdatedAt = '';
 let hasCompletedInitialRemotePull = false;
+let syncStatusState: SaasDbSyncStatus = {
+  status: 'loading',
+  error: null,
+  lastSyncedAt: null,
+};
+const SYNC_STATUS_EVENT = 'mednivo-saas-sync-status';
 
 export function isSaasDbInitialSyncDone(): boolean {
   return hasCompletedInitialRemotePull;
+}
+
+export function getSaasDbSyncStatus(): SaasDbSyncStatus {
+  return syncStatusState;
+}
+
+function setSyncStatus(next: SaasDbSyncStatus): void {
+  syncStatusState = next;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SYNC_STATUS_EVENT));
+  }
+}
+
+export function useSaasDbSyncStatus(): SaasDbSyncStatus {
+  const [status, setStatus] = useState<SaasDbSyncStatus>(() => getSaasDbSyncStatus());
+  useEffect(() => {
+    const onChange = () => setStatus(getSaasDbSyncStatus());
+    window.addEventListener(SYNC_STATUS_EVENT, onChange);
+    return () => window.removeEventListener(SYNC_STATUS_EVENT, onChange);
+  }, []);
+  return status;
 }
 
 function mergeById<T extends { id: string }>(primary: T[] = [], secondary: T[] = []): T[] {
@@ -160,6 +193,11 @@ async function pullSaasDbFromRemote(onUpdated: (state: MedNivoSaasDbState) => vo
     try {
       const data = await mednivoApi.getSaasState<MedNivoSaasDbState>();
       succeeded = true;
+      setSyncStatus({
+        status: 'ready',
+        error: null,
+        lastSyncedAt: new Date().toISOString(),
+      });
       if (!data || data.empty || !data.version || Number(data.version) < 7 || !Array.isArray(data.tenants)) {
         return;
       }
@@ -190,13 +228,19 @@ async function pullSaasDbFromRemote(onUpdated: (state: MedNivoSaasDbState) => vo
         onUpdated(merged);
         window.dispatchEvent(new CustomEvent(DB_CHANGE_EVENT));
       }
-    } catch {
+    } catch (err: any) {
+      const errMsg = err?.message || 'Unable to connect to MedNivo database';
+      setSyncStatus({
+        status: hasCompletedInitialRemotePull ? 'ready' : 'error',
+        error: errMsg,
+        lastSyncedAt: syncStatusState.lastSyncedAt,
+      });
       // Offline or API booting — retry fast if initial sync hasn't completed
       if (!hasCompletedInitialRemotePull && !initialRetryTimer) {
         initialRetryTimer = setTimeout(() => {
           initialRetryTimer = null;
           void pullSaasDbFromRemote(onUpdated);
-        }, 900);
+        }, 1200);
       }
     } finally {
       inFlightPullPromise = null;
@@ -626,16 +670,26 @@ export function useMedNivoSaasDb(): [
       void pullSaasDbFromRemote(merged => setDb(merged));
     };
 
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        syncRemote();
+      }
+    };
+
     window.addEventListener(DB_CHANGE_EVENT, sync);
     window.addEventListener('focus', syncRemote);
+    window.addEventListener('online', syncRemote);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const unsubscribeSse = mednivoApi.subscribeSaasEvents(syncRemote);
-    const pollTimer = window.setInterval(syncRemote, 4000);
+    const pollTimer = window.setInterval(syncRemote, 15000);
 
     syncRemote();
 
     return () => {
       window.removeEventListener(DB_CHANGE_EVENT, sync);
       window.removeEventListener('focus', syncRemote);
+      window.removeEventListener('online', syncRemote);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.clearInterval(pollTimer);
       unsubscribeSse();
     };

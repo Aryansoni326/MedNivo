@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { requireAuth, requirePharmacyTenantAccess } from '../lib/auth.ts';
-import { prisma } from '../lib/prisma.ts';
+import { prisma, withDbRetry } from '../lib/prisma.ts';
 import { sseHub } from '../lib/sseHub.ts';
 
 function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -1314,14 +1314,16 @@ export async function registerPharmacyRoutes(app: FastifyInstance) {
     const body = schema.parse(request.body);
     const emailNormalized = body.email.toLowerCase();
 
-    const staff = await prisma.pharmacyStaff.findFirst({
-      where: {
-        staffRole: 'owner',
-        isActive: true,
-        user: { email: emailNormalized },
-      },
-      include: { user: true },
-    });
+    const staff = await withDbRetry(() =>
+      prisma.pharmacyStaff.findFirst({
+        where: {
+          staffRole: 'owner',
+          isActive: true,
+          user: { email: emailNormalized },
+        },
+        include: { user: true },
+      })
+    );
 
     if (!staff) {
       return reply.status(404).send({

@@ -177,7 +177,7 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
           try {
             const res = await mednivoApi.ownerLogin({ email: u, password });
             if (res?.verified) {
-              void forceSyncSaasDbNow();
+              await forceSyncSaasDbNow();
               onAuthenticated(portal, res.pharmacyId, 'OWNER_STAFF');
               return;
             }
@@ -245,7 +245,7 @@ export const PortalLoginScreen: React.FC<PortalLoginScreenProps> = ({
               } catch {
                 // ignore
               }
-              void forceSyncSaasDbNow();
+              await forceSyncSaasDbNow();
               onAuthenticated(portal, res.pharmacyId);
               return;
             }

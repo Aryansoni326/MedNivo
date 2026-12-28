@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { CheckCircle2, Camera, X } from 'lucide-react';
+import { CheckCircle2, Camera, X, AlertTriangle, RefreshCw } from 'lucide-react';
+import { TwinSquareLoader } from '../../shared/components/TwinSquareLoader';
 import { PharmaLiveReplanBar } from './PharmaLiveReplanBar';
 import { SupportedLanguage } from '@mednivo/types';
 import { PartnerTopNavbar } from './PartnerTopNavbar';
@@ -57,12 +58,14 @@ import {
   INITIAL_SUPPORT_TICKETS,
 } from './pharmaOsData';
 import {
+  forceSyncSaasDbNow,
   getBaseSaasCatalog,
   getBranchOwnedSaasProducts,
   resolveCoordinatesFromLocation,
   SaasProductRecord,
   setPharmacyAcceptingOrders,
   useMedNivoSaasDb,
+  useSaasDbSyncStatus,
 } from '../../services/mednivoSaasDb';
 import { PharmacyProfileModule } from './modules/PharmacyProfileModule';
 import { PosBillingSalesModules } from './modules/PosBillingSalesModules';
@@ -85,6 +88,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
 }) => {
   // Unified Shared MedNivo SaaS DB (Mobile App + Website + Owner Admin + POS Software)
   const [saasDb, updateSaas] = useMedNivoSaasDb();
+  const syncStatus = useSaasDbSyncStatus();
   const [activeBranchId, setActiveBranchId] = useState<string>(() => {
     try {
       const saved = localStorage.getItem('mednivo_active_tenant_branch');
@@ -321,6 +325,11 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
   const [categories, setCategories] = useState<PharmaCategoryItem[]>(() =>
     buildInitialCategories(medicines)
   );
+  useEffect(() => {
+    if (categories.length === 0 && medicines.length > 0) {
+      setCategories(buildInitialCategories(medicines));
+    }
+  }, [categories.length, medicines]);
   const [suppliers, setSuppliers] = useState<PharmaSupplierRecord[]>([]);
   const [customers, setCustomers] = useState<PharmaCustomerRecord[]>([]);
   const syncedCustomers: PharmaCustomerRecord[] = useMemo(() => {
@@ -892,6 +901,40 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
         onRegisterPharmacy={handleRegisterNewPharmacy}
         onBackToPos={() => navigatePortalRoute('POS_SOFTWARE')}
       />
+    );
+  }
+
+  if (syncStatus.status === 'loading' && saasDb.tenants.length === 0) {
+    return (
+      <div className="min-h-screen bg-[#FAF8FF] flex flex-col items-center justify-center p-6">
+        <TwinSquareLoader size="lg" label="Syncing your pharmacy database, inventory, and orders..." />
+      </div>
+    );
+  }
+
+  if (syncStatus.status === 'error' && saasDb.tenants.length === 0) {
+    return (
+      <div className="min-h-screen bg-[#FAF8FF] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white border border-rose-200 rounded-3xl p-6 text-center space-y-4 shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-black text-slate-900">Unable to Load Pharmacy Data</h2>
+            <p className="text-xs text-slate-600">
+              {syncStatus.error || 'The MedNivo database server is temporarily unreachable.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void forceSyncSaasDbNow()}
+            className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold inline-flex items-center space-x-2 cursor-pointer transition"
+          >
+            <RefreshCw className="w-4 h-4" />
+            <span>Retry Database Sync</span>
+          </button>
+        </div>
+      </div>
     );
   }
 
