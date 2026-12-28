@@ -30,11 +30,11 @@ import {
   Smartphone,
   Globe,
   LayoutDashboard,
-  Layers,
   Headphones,
   Building2,
   Power,
-  ArrowLeft,
+  Banknote,
+  CreditCard,
 } from 'lucide-react';
 import {
   PharmaBatchItem,
