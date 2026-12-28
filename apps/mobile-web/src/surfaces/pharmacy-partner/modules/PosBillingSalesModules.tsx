@@ -471,7 +471,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
       resolvedCustomerId = cust?.id || 'walkin';
       resolvedCustomerName = cust?.name || 'Walk-in Customer';
       resolvedCustomerPhone = cust?.mobile || '+91 90000 00000';
-    } else if (saveWalkinCustomer && manualCustomerName.trim()) {
+    } else if (manualCustomerName.trim()) {
       const newCustId = `walkin_${Date.now()}`;
       resolvedCustomerId = newCustId;
       onSaveCustomer(
@@ -486,7 +486,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
           outstandingBalance: paymentMode === 'CREDIT' ? billTotals.grandTotal : 0,
           commPreference: 'WHATSAPP',
           lastVisit: new Date().toISOString().slice(0, 10),
-          feedbackNote: manualDoctorRef.trim() ? `Ref: ${manualDoctorRef.trim()}` : 'Walk-in Counter Bill',
+          feedbackNote: manualCustomerAge.trim() ? `Age: ${manualCustomerAge.trim()} yrs` : 'Walk-in Counter Bill',
         },
         true
       );
@@ -494,11 +494,10 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
 
     const now = new Date();
     const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
     const newInv: SalesInvoiceRecord = {
       id: `inv_${Date.now()}`,
       invoiceNumber: `INV-2026-${Math.floor(4903 + Math.random() * 900)}`,
-      date: `${dateStr} ${timeStr}`,
+      date: dateStr,
       customerId: resolvedCustomerId,
       customerName: resolvedCustomerName,
       customerPhone: resolvedCustomerPhone,
@@ -2743,7 +2742,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                       {generatedBillModal.invoice.invoiceNumber}
                     </div>
                     <div className="text-[10px] text-slate-500">
-                      {generatedBillModal.invoice.date}
+                      {generatedBillModal.invoice.date.split(' ').slice(0, 3).join(' ')}
                     </div>
                   </div>
                 </div>
@@ -2805,7 +2804,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
 
                 <div className="flex items-center justify-between text-sm font-black text-slate-900 pt-1">
                   <span>Grand Total (incl. GST)</span>
-                  <span className="text-lg text-emerald-700">
+                  <span className="text-lg text-purple-700">
                     ₹{generatedBillModal.invoice.grandTotal.toFixed(2)}
                   </span>
                 </div>
@@ -2826,8 +2825,21 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => setGeneratedBillModal(null)}
-                    className="px-5 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-extrabold cursor-pointer"
+                    onClick={() => {
+                      setGeneratedBillModal(null);
+                      setPosSubTab('TODAY_BILLS');
+                    }}
+                    className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold cursor-pointer"
+                  >
+                    View in Bills
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGeneratedBillModal(null);
+                      setCounterBox('TODAY_COUNTER');
+                    }}
+                    className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-extrabold cursor-pointer"
                   >
                     Close
                   </button>
