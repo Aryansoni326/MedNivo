@@ -338,11 +338,12 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
     const storeDl = `${pharmacyProfile?.drugLicenceForm20 || 'GJ-AH1-20-449102'} | ${pharmacyProfile?.drugLicenceForm21 || 'GJ-AH1-21-449103'}`;
     const pharmacistName = pharmacyProfile?.ownerName || 'Registered Pharmacist';
     const cleanBillNo = inv.invoiceNumber.replace(/^MN-/, '');
-    const parts = inv.date.split(' ');
-    const billDate = parts[0] || inv.date;
+    const [rawDatePart, rawTimePart] = inv.date.split(' • ');
+    const billDate = rawDatePart || inv.date;
+    const nowFallback = new Date();
     const billTime =
-      parts.slice(1).join(' ') ||
-      new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
+      rawTimePart ||
+      `${String(nowFallback.getHours() % 12 || 12).padStart(2, '0')}:${String(nowFallback.getMinutes()).padStart(2, '0')}:${String(nowFallback.getSeconds()).padStart(2, '0')}`;
     const cgst = (inv.gstTotal / 2).toFixed(2);
     const sgst = (inv.gstTotal - inv.gstTotal / 2).toFixed(2);
 
@@ -493,11 +494,12 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
     }
 
     const now = new Date();
-    const dateStr = now.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dateStr = `${String(now.getDate()).padStart(2, '0')} / ${String(now.getMonth() + 1).padStart(2, '0')} / ${now.getFullYear()}`;
+    const timeStr = `${String(now.getHours() % 12 || 12).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
     const newInv: SalesInvoiceRecord = {
       id: `inv_${Date.now()}`,
       invoiceNumber: `INV-2026-${Math.floor(4903 + Math.random() * 900)}`,
-      date: dateStr,
+      date: `${dateStr} • ${timeStr}`,
       customerId: resolvedCustomerId,
       customerName: resolvedCustomerName,
       customerPhone: resolvedCustomerPhone,
@@ -2741,9 +2743,14 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                     <div className="text-xs font-mono font-black text-slate-900 mt-1.5">
                       {generatedBillModal.invoice.invoiceNumber}
                     </div>
-                    <div className="text-[10px] text-slate-500">
-                      {generatedBillModal.invoice.date.split(' ').slice(0, 3).join(' ')}
+                    <div className="text-[10px] text-slate-600 font-semibold mt-0.5">
+                      Date: {generatedBillModal.invoice.date.split(' • ')[0]}
                     </div>
+                    {generatedBillModal.invoice.date.split(' • ')[1] && (
+                      <div className="text-[10px] text-slate-500 font-mono">
+                        Time: {generatedBillModal.invoice.date.split(' • ')[1]}
+                      </div>
+                    )}
                   </div>
                 </div>
 
