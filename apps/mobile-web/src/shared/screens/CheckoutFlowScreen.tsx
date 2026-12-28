@@ -79,6 +79,15 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
     saasDb.tenants.find(t => t.branchId === resolvedBranchId) || saasDb.tenants[0];
 
   const [fulfillmentMode, setFulfillmentMode] = useState<'delivery' | 'pickup'>(initialFulfillmentMode);
+  const [useCareCoins, setUseCareCoins] = useState<boolean>(false);
+  const [careCoinsBalance, setCareCoinsBalance] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('mednivo_care_coins');
+      return saved !== null ? Math.max(0, Number(saved) || 0) : 20;
+    } catch {
+      return 20;
+    }
+  });
   const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
   const liveSaasOrder: CustomerOrderRecord | undefined = placedOrderId
     ? saasDb.customerOrders.find(o => o.id === placedOrderId)
@@ -256,6 +265,17 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
           })),
         });
         setPlacedOrderId(saasOrd.id);
+        const coinsSpent = useCareCoins
+          ? Math.min(careCoinsBalance, Math.floor(priceBreakdown.totalPayable))
+          : 0;
+        const coinsEarned = Math.max(1, Math.round(priceBreakdown.itemsSubtotal * 0.02));
+        const nextCoins = Math.max(0, careCoinsBalance - coinsSpent) + coinsEarned;
+        setCareCoinsBalance(nextCoins);
+        try {
+          localStorage.setItem('mednivo_care_coins', String(nextCoins));
+        } catch {
+          // ignore
+        }
         onOrderCompleted?.(saasOrd);
         setIsProcessingPayment(false);
         setCurrentOrder({
@@ -333,12 +353,12 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
           </span>
         </div>
 
-        {/* Full-Width Spacious Tab Switcher */}
-        <div className="grid grid-cols-2 gap-2 bg-purple-50 dark:bg-[#120F1D] p-1 rounded-2xl border border-purple-100 dark:border-[#27203D]">
+        {/* Compact Tab Switcher */}
+        <div className="inline-flex items-center gap-1.5 bg-purple-50 dark:bg-[#120F1D] p-1 rounded-2xl border border-purple-100 dark:border-[#27203D]">
           <button
             type="button"
             onClick={() => setActiveTab('CHECKOUT')}
-            className={`py-2 px-3 rounded-xl text-xs font-extrabold transition-all ${
+            className={`py-2 px-5 rounded-xl text-xs font-extrabold transition-all cursor-pointer ${
               activeTab === 'CHECKOUT'
                 ? 'bg-purple-600 dark:bg-purple-500 text-white dark:text-slate-950 shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-purple-700'
@@ -349,7 +369,7 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('LIVE_TRACKING')}
-            className={`py-2 px-3 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 ${
+            className={`py-2 px-5 rounded-xl text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               activeTab === 'LIVE_TRACKING'
                 ? 'bg-purple-600 dark:bg-purple-500 text-white dark:text-slate-950 shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:text-purple-700'
@@ -362,7 +382,7 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
       </header>
 
       {/* Main Content Area */}
-      <main className="px-4 pt-4">
+      <main className="px-4 pt-4 max-w-4xl mx-auto">
         {/* VIEW 1: CHECKOUT SCREEN */}
         {activeTab === 'CHECKOUT' && (
           <div className="space-y-4">
@@ -476,33 +496,33 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
               </div>
             </div>
 
-            {/* Delivery vs Free Store Pickup Toggle */}
-            <div className="p-3 rounded-3xl bg-white border border-purple-200 grid grid-cols-2 gap-2 shadow-2xs">
+            {/* Compact Delivery vs Free Store Pickup Toggle */}
+            <div className="inline-flex flex-wrap items-center gap-2 p-1.5 rounded-2xl bg-white border border-purple-200 shadow-2xs">
               <button
                 type="button"
                 onClick={() => setFulfillmentMode('delivery')}
-                className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
                   fulfillmentMode === 'delivery'
-                    ? 'bg-purple-600 text-white border-purple-600'
-                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100'
+                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
                 }`}
               >
-                <div className="text-xs font-black">Home Delivery</div>
-                <div className={`text-[10px] mt-0.5 ${fulfillmentMode === 'delivery' ? 'text-purple-100' : 'text-slate-500'}`}>
+                <div className="text-xs font-black whitespace-nowrap">Home Delivery</div>
+                <div className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'delivery' ? 'text-purple-100' : 'text-slate-500'}`}>
                   Free ≥ ₹99 (small order ₹15–₹22)
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => setFulfillmentMode('pickup')}
-                className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
                   fulfillmentMode === 'pickup'
-                    ? 'bg-emerald-600 text-white border-emerald-600'
-                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100'
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                    : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
                 }`}
               >
-                <div className="text-xs font-black">Store Pickup</div>
-                <div className={`text-[10px] mt-0.5 ${fulfillmentMode === 'pickup' ? 'text-emerald-100' : 'text-emerald-700 font-bold'}`}>
+                <div className="text-xs font-black whitespace-nowrap">Store Pickup</div>
+                <div className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'pickup' ? 'text-emerald-100' : 'text-emerald-700 font-bold'}`}>
                   ₹0 FREE (Any order amount)
                 </div>
               </button>
@@ -524,6 +544,11 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
             <CheckoutPriceBreakdown
               priceBreakdown={priceBreakdown}
               itemCount={checkoutItems.length}
+              careCoinsApplied={
+                useCareCoins
+                  ? Math.min(careCoinsBalance, Math.floor(priceBreakdown.totalPayable))
+                  : 0
+              }
             />
 
             {/* Payment Method Selector & Gateway Action */}
@@ -531,6 +556,9 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
               selectedMethod={paymentMethod}
               onSelectMethod={setPaymentMethod}
               totalPayable={priceBreakdown.totalPayable}
+              careCoinsBalance={careCoinsBalance}
+              useCareCoins={useCareCoins}
+              onToggleCareCoins={setUseCareCoins}
               hasRxRequiredMedicines={currentOrder.hasRxRequiredMedicines}
               rxVerifiedByPharmacist={currentOrder.rxVerifiedByPharmacist}
               canAcceptPayment={currentOrder.canAcceptPayment}

@@ -5,12 +5,15 @@ import type { PriceBreakdown } from '@mednivo/types';
 interface CheckoutPriceBreakdownProps {
   priceBreakdown: PriceBreakdown;
   itemCount: number;
+  careCoinsApplied?: number;
 }
 
 export const CheckoutPriceBreakdown: React.FC<CheckoutPriceBreakdownProps> = ({
   priceBreakdown,
   itemCount,
+  careCoinsApplied = 0,
 }) => {
+  const netPayable = Math.max(0, priceBreakdown.totalPayable - careCoinsApplied);
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
       <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
@@ -76,14 +79,21 @@ export const CheckoutPriceBreakdown: React.FC<CheckoutPriceBreakdownProps> = ({
           )}
         </div>
 
-        {/* GST Form 20 Tax Breakdown */}
+        {/* GST Breakdown */}
         <div className="flex justify-between items-center text-slate-500 pt-1 border-t border-slate-100">
           <span className="flex items-center gap-1 text-[11px]">
             <Info className="w-3 h-3 text-slate-400" />
-            Taxes & Drug Cess (5% GST included in MRP)
+            GST (5%)
           </span>
           <span className="text-[11px]">₹{priceBreakdown.gstTaxes.toFixed(2)}</span>
         </div>
+
+        {careCoinsApplied > 0 && (
+          <div className="flex justify-between items-center text-purple-700 font-bold">
+            <span>Care Coins Applied</span>
+            <span>- ₹{careCoinsApplied.toFixed(2)}</span>
+          </div>
+        )}
       </div>
 
       {/* Net Payable */}
@@ -91,7 +101,7 @@ export const CheckoutPriceBreakdown: React.FC<CheckoutPriceBreakdownProps> = ({
         <div>
           <span className="text-xs text-slate-500 block">Total Payable</span>
           <span className="text-lg font-extrabold text-slate-900 tracking-tight">
-            ₹{priceBreakdown.totalPayable.toFixed(2)}
+            ₹{netPayable.toFixed(2)}
           </span>
         </div>
 

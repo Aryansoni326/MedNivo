@@ -18,6 +18,9 @@ interface PaymentMethodSelectorProps {
   selectedMethod: PaymentMethod;
   onSelectMethod: (method: PaymentMethod) => void;
   totalPayable: number;
+  careCoinsBalance?: number;
+  useCareCoins?: boolean;
+  onToggleCareCoins?: (use: boolean) => void;
   hasRxRequiredMedicines: boolean;
   rxVerifiedByPharmacist: boolean;
   canAcceptPayment: boolean;
@@ -30,6 +33,9 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({
   selectedMethod,
   onSelectMethod,
   totalPayable,
+  careCoinsBalance = 0,
+  useCareCoins = false,
+  onToggleCareCoins,
   hasRxRequiredMedicines,
   rxVerifiedByPharmacist,
   canAcceptPayment,
@@ -37,6 +43,10 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({
   onConfirmPayment,
   isProcessing,
 }) => {
+  const coinsApplied = useCareCoins
+    ? Math.min(careCoinsBalance, Math.floor(totalPayable))
+    : 0;
+  const remainingPayable = Math.max(0, Number((totalPayable - coinsApplied).toFixed(2)));
   const [qrTimerSeconds, setQrTimerSeconds] = useState<number>(300); // 5-minute dynamic QR countdown
 
   useEffect(() => {
@@ -84,6 +94,42 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Care Coins Wallet Split Payment */}
+      {onToggleCareCoins && (
+        <div
+          onClick={() => careCoinsBalance > 0 && onToggleCareCoins(!useCareCoins)}
+          className={`p-3.5 rounded-2xl border-2 transition cursor-pointer flex items-center justify-between gap-3 ${
+            useCareCoins
+              ? 'border-purple-600 bg-purple-50/70 shadow-xs'
+              : 'border-purple-200 bg-white hover:border-purple-300'
+          }`}
+        >
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-black text-slate-900">Use Care Coins</span>
+              <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-black">
+                Balance: {careCoinsBalance} Coins (₹{careCoinsBalance})
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600">
+              {useCareCoins && coinsApplied > 0
+                ? `Applying ₹${coinsApplied} from Care Coins. Pay remaining ₹${remainingPayable.toFixed(2)} below.`
+                : careCoinsBalance > 0
+                  ? `Apply up to ₹${Math.min(careCoinsBalance, Math.floor(totalPayable))} and pay the rest via UPI, Card, or Cash.`
+                  : 'Earn Care Coins on every order to redeem on future bills.'}
+            </p>
+          </div>
+          <input
+            type="checkbox"
+            checked={useCareCoins}
+            disabled={careCoinsBalance <= 0}
+            onChange={e => onToggleCareCoins(e.target.checked)}
+            onClick={e => e.stopPropagation()}
+            className="w-4 h-4 text-purple-600 rounded focus:ring-purple-500 shrink-0"
+          />
         </div>
       )}
 
@@ -323,7 +369,9 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({
         ) : (
           <>
             <Lock className="w-4 h-4" />
-            Pay ₹{totalPayable.toFixed(2)} Securely
+            {remainingPayable <= 0
+              ? 'Confirm Order with Care Coins (₹0.00)'
+              : `Pay ₹${remainingPayable.toFixed(2)} Securely`}
           </>
         )}
       </button>

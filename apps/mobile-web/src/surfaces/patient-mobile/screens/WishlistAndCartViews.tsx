@@ -477,11 +477,6 @@ export const CartView: React.FC<CartViewProps> = ({
             <span>Proceed to Checkout (₹{charges.grandTotal.toFixed(2)})</span>
             <ArrowRight className="w-4 h-4" />
           </button>
-
-          <div className="flex items-center justify-center space-x-1.5 text-[10px] text-slate-500 pb-2">
-            <ShieldCheck className="w-3.5 h-3.5 text-purple-500" />
-            <span>100% Genuine Products • Verified Form 20/21 Pharmacies</span>
-          </div>
         </>
       )}
     </div>
