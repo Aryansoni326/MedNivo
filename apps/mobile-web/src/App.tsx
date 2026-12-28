@@ -959,7 +959,7 @@ export function App() {
             setCartItems([]);
             showToast(`Order ${ord.orderNumber} sent to ${ord.pharmacyName}! Cart cleared.`);
           }}
-          onViewOrders={() => navigateTo('my-orders')}
+          onViewOrders={() => navigateTo('request')}
         />
       )}
 

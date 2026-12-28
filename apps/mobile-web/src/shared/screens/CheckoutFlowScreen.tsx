@@ -322,6 +322,11 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
     setCurrentOrder({ ...cancelled });
   };
 
+  const isOrderDelivered =
+    liveSaasOrder?.status === 'COMPLETED_DELIVERED' ||
+    liveSaasOrder?.status === 'COMPLETED_PICKED_UP' ||
+    currentOrder.deliveryStatus === 'DELIVERED';
+
   return (
     <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden bg-[#FAF8FF] dark:bg-[#07060B] text-slate-900 dark:text-white pb-6">
       {/* Spacious Mobile Header */}
@@ -458,7 +463,12 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
               <div className="space-y-2">
                 {checkoutItems.map((it, idx) => {
                   const lineTotal = (it.unitPrice * it.quantity).toFixed(2);
-                  return (
+                  const isOrderDelivered =
+    liveSaasOrder?.status === 'COMPLETED_DELIVERED' ||
+    liveSaasOrder?.status === 'COMPLETED_PICKED_UP' ||
+    currentOrder.deliveryStatus === 'DELIVERED';
+
+  return (
                     <div
                       key={`${it.productId}_${idx}`}
                       className="p-2.5 rounded-2xl bg-[#FAF8FF] border border-purple-100 flex items-start justify-between gap-3"
@@ -549,6 +559,7 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
             fulfillmentMode={fulfillmentMode}
             saasOrderOtp={liveSaasOrder?.otpCode}
             draftNumber={liveSaasOrder?.draftNumber}
+            isDelivered={isOrderDelivered}
             orderStatusLabel={
               liveSaasOrder?.status === 'CONFIRMED_RESERVED'
                 ? 'Confirmed & Reserved by Pharmacy'
@@ -559,7 +570,7 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
             }
             onTrackOrder={() => setActiveTab('LIVE_TRACKING')}
             onViewInvoice={() => setIsInvoiceOpen(true)}
-            onViewOrders={onViewOrders}
+            onGoToRequests={onViewOrders}
           />
         )}
 
@@ -581,20 +592,28 @@ export const CheckoutFlowScreen: React.FC<CheckoutFlowScreenProps> = ({
           <div className="space-y-4">
             <div className="flex justify-between items-center bg-white p-3 rounded-2xl border border-slate-200">
               <span className="text-xs text-slate-600">
-                Order for: <strong className="text-slate-900">{currentOrder.patientAlias}</strong>
+                Order for: <strong className="text-slate-900">{checkoutCustomerName || currentOrder.patientAlias}</strong>
               </span>
-              <button
-                type="button"
-                onClick={() => setIsInvoiceOpen(true)}
-                className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                GST Tax Invoice
-              </button>
+              {isOrderDelivered && (
+                <button
+                  type="button"
+                  onClick={() => setIsInvoiceOpen(true)}
+                  className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200 cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  GST Tax Invoice
+                </button>
+              )}
             </div>
 
             <LiveTrackingMapTimeline
               order={currentOrder}
+              fulfillmentMode={fulfillmentMode}
+              isPharmacyApproved={
+                liveSaasOrder?.status === 'CONFIRMED_RESERVED' ||
+                liveSaasOrder?.status === 'COMPLETED_DELIVERED' ||
+                liveSaasOrder?.status === 'COMPLETED_PICKED_UP'
+              }
               onVerifyOtp={handleVerifyOtp}
               onAdvanceState={handleAdvanceDeliveryState}
               onCancelOrder={handleCancelOrder}

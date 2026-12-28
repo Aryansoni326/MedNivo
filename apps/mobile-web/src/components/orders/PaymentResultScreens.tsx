@@ -18,10 +18,11 @@ interface PaymentSuccessProps {
   fulfillmentMode?: 'delivery' | 'pickup';
   saasOrderOtp?: string;
   draftNumber?: string;
+  isDelivered?: boolean;
   orderStatusLabel?: string;
   onTrackOrder: () => void;
   onViewInvoice: () => void;
-  onViewOrders?: () => void;
+  onGoToRequests?: () => void;
 }
 
 export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
@@ -29,10 +30,11 @@ export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
   fulfillmentMode = 'delivery',
   saasOrderOtp,
   draftNumber,
+  isDelivered = false,
   orderStatusLabel,
   onTrackOrder,
   onViewInvoice,
-  onViewOrders,
+  onGoToRequests,
 }) => {
   const displayOtp = saasOrderOtp || order.proofOfDelivery.deliveryOtp;
   return (
@@ -147,32 +149,34 @@ export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
         <button
           type="button"
           onClick={onTrackOrder}
-          className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-all"
+          className="w-full py-3.5 px-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
         >
           <MapPin className="w-4 h-4" />
-          Track Live Delivery Route
+          <span>Track Your Order</span>
           <ArrowRight className="w-4 h-4" />
         </button>
 
-        {onViewOrders && (
+        {onGoToRequests && (
           <button
             type="button"
-            onClick={onViewOrders}
+            onClick={onGoToRequests}
             className="w-full py-3 px-4 rounded-2xl bg-purple-600 hover:bg-purple-700 text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>Open Orders &amp; Order History (4-Digit OTP Saved)</span>
+            <span>Go to Request Page</span>
           </button>
         )}
 
-        <button
-          type="button"
-          onClick={onViewInvoice}
-          className="w-full py-3 px-4 rounded-2xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold text-xs flex items-center justify-center gap-2 transition-all"
-        >
-          <FileText className="w-4 h-4 text-emerald-600" />
-          View Form 20 GST Tax Invoice
-        </button>
+        {isDelivered && (
+          <button
+            type="button"
+            onClick={onViewInvoice}
+            className="w-full py-3 px-4 rounded-2xl bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 font-semibold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
+          >
+            <FileText className="w-4 h-4 text-emerald-600" />
+            <span>View Form 20 GST Tax Invoice</span>
+          </button>
+        )}
       </div>
     </div>
   );

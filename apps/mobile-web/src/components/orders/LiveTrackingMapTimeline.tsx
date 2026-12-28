@@ -16,6 +16,8 @@ import type { DeliveryOrder, DeliveryStatus } from '@mednivo/types';
 
 interface LiveTrackingMapTimelineProps {
   order: DeliveryOrder;
+  fulfillmentMode?: 'delivery' | 'pickup';
+  isPharmacyApproved?: boolean;
   onVerifyOtp: (otp: string) => boolean;
   onAdvanceState?: (nextStatus: DeliveryStatus) => void;
   onCancelOrder: (reason: string) => void;
@@ -23,6 +25,8 @@ interface LiveTrackingMapTimelineProps {
 
 export const LiveTrackingMapTimeline: React.FC<LiveTrackingMapTimelineProps> = ({
   order,
+  fulfillmentMode = 'delivery',
+  isPharmacyApproved = false,
   onVerifyOtp,
   onAdvanceState,
   onCancelOrder,
@@ -32,13 +36,29 @@ export const LiveTrackingMapTimeline: React.FC<LiveTrackingMapTimelineProps> = (
   const [cancelModalOpen, setCancelModalOpen] = useState<boolean>(false);
   const [cancelReason, setCancelReason] = useState<string>('Prescription dosage revised by physician');
 
-  const steps = [
-    { key: 'ORDER_PLACED', label: 'Order Placed', desc: 'Prescription verified & accepted' },
-    { key: 'PHARMACIST_PACKAGING', label: 'Cold-Chain Packing', desc: 'Insulated thermal pouch & sealed barcode' },
-    { key: 'RIDER_ASSIGNED', label: 'Rider Assigned', desc: 'Vikram Patel (Hero Electric EV)' },
-    { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', desc: 'Live GPS tracked on route' },
-    { key: 'DELIVERED', label: 'Delivered Safely', desc: 'OTP verified at doorstep' }
-  ];
+  const steps =
+    fulfillmentMode === 'pickup'
+      ? [
+          {
+            key: 'ORDER_PLACED',
+            label: 'Pharmacy Approved Order',
+            desc: isPharmacyApproved ? `Approved by ${order.pharmacyName}` : `Awaiting approval from ${order.pharmacyName}`,
+          },
+          { key: 'PHARMACIST_PACKAGING', label: 'Order is Being Prepared', desc: 'Packing medicines & sealing counter bag' },
+          { key: 'OUT_FOR_DELIVERY', label: 'Order is Ready for Pick Up', desc: 'Ready at pharmacy counter - show 4-digit OTP' },
+          { key: 'DELIVERED', label: 'Picked Up & Invoice Issued', desc: 'OTP verified at counter' },
+        ]
+      : [
+          {
+            key: 'ORDER_PLACED',
+            label: 'Pharmacy Approved Order',
+            desc: isPharmacyApproved ? `Approved by ${order.pharmacyName}` : `Awaiting approval from ${order.pharmacyName}`,
+          },
+          { key: 'PHARMACIST_PACKAGING', label: 'Order is Being Shipped', desc: 'Packing medicines in sealed pouch' },
+          { key: 'RIDER_ASSIGNED', label: 'Order is Shipped', desc: `Handed over to delivery rider (${order.proofOfDelivery.riderName})` },
+          { key: 'OUT_FOR_DELIVERY', label: 'Out for Delivery', desc: 'Delivery partner on the way on motorcycle' },
+          { key: 'DELIVERED', label: 'Delivered & Invoice Issued', desc: 'OTP verified at doorstep' },
+        ];
 
   const getStepStatus = (stepKey: string) => {
     const sequence = ['ORDER_PLACED', 'PHARMACIST_PACKAGING', 'RIDER_ASSIGNED', 'OUT_FOR_DELIVERY', 'DELIVERED'];
@@ -84,18 +104,18 @@ export const LiveTrackingMapTimeline: React.FC<LiveTrackingMapTimelineProps> = (
             
             {/* Pharmacy Node */}
             <circle cx="30" cy="160" r="8" fill="#10b981" />
-            <text x="42" y="165" fill="#e2e8f0" fontSize="10" fontWeight="bold">Apollo Vastrapur</text>
+            <text x="42" y="165" fill="#e2e8f0" fontSize="10" fontWeight="bold">{order.pharmacyName}</text>
             
             {/* Customer Node */}
             <circle cx="320" cy="60" r="8" fill="#f59e0b" />
-            <text x="240" y="55" fill="#e2e8f0" fontSize="10" fontWeight="bold">Mehta Residence</text>
+            <text x="240" y="55" fill="#e2e8f0" fontSize="10" fontWeight="bold">Your Location</text>
 
-            {/* Rider Moving Marker */}
+            {/* Rider Motorcycle Marker when Out for Delivery */}
             {order.deliveryStatus === 'OUT_FOR_DELIVERY' && (
-              <g transform="translate(200, 110)" className="animate-bounce">
-                <circle cx="0" cy="0" r="14" fill="#059669" opacity="0.3" />
-                <circle cx="0" cy="0" r="8" fill="#059669" />
-                <circle cx="0" cy="0" r="3" fill="#ffffff" />
+              <g transform="translate(185, 95)">
+                <circle cx="15" cy="15" r="22" fill="#10b981" opacity="0.28" className="animate-ping" />
+                <circle cx="15" cy="15" r="15" fill="#059669" stroke="#ffffff" strokeWidth="2" />
+                <text x="15" y="20" textAnchor="middle" fontSize="14">🏍️</text>
               </g>
             )}
           </svg>
