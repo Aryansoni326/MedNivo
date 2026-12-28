@@ -1734,490 +1734,334 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                     </div>
                   )}
 
-                  {/* ACTIVE BOX 1 (DEFAULT): ZERO-SCROLL EQUAL-HEIGHT POS COUNTER BILLING DESK */}
+                  {/* ACTIVE BOX 1: MODERN WHITE-LABEL POS BILLING DESK */}
                   {counterBox === 'BILLING' && (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
-            {/* Left 6 Cols: Medicine Search + Manual Item Entry + Full-Height Cart & Last Bill */}
-            <div className="lg:col-span-6 flex flex-col gap-3">
-              <div className="bg-white border border-purple-200/80 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-black text-slate-900">
-                      Medicine &amp; Barcode Search
-                    </h2>
-                    <span className="text-[10px] font-medium text-slate-500">
-                      Search medicine, generic salt, or scan barcode
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowManualItemForm(s => !s)}
-                    className={`px-2.5 py-1 rounded-xl text-[11px] font-extrabold border cursor-pointer shrink-0 transition ${
-                      showManualItemForm
-                        ? 'bg-purple-600 text-white border-purple-600'
-                        : 'bg-[#FAF8FF] text-purple-700 border-purple-200 hover:bg-purple-50'
-                    }`}
-                  >
-                    {showManualItemForm ? 'Close Manual Item' : '+ Add Manual Item'}
-                  </button>
-                </div>
-
-                <div className="relative">
-                  <Barcode className="w-4 h-4 text-purple-600 absolute left-3 top-2.5" />
-                  <input
-                    type="text"
-                    value={posSearch}
-                    onChange={e => setPosSearch(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' && posSearch.trim() && posMatches[0]) {
-                        e.preventDefault();
-                        addMedicineToCart(posMatches[0]);
-                        setPosSearch('');
-                      }
-                    }}
-                    placeholder="Type medicine name or scan barcode (Enter to add)..."
-                    className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold focus:outline-none focus:border-purple-500"
-                  />
-                </div>
-
-                {showManualItemForm && (
-                  <div className="p-2.5 rounded-xl bg-[#FAF8FF] border border-purple-200 space-y-2">
-                    <div className="text-[10px] font-black uppercase tracking-wider text-purple-700">
-                      Manual Counter Entry
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-6 gap-1.5">
-                      <input
-                        type="text"
-                        placeholder="Medicine / Item Name"
-                        value={manualItemForm.name}
-                        onChange={e => setManualItemForm(p => ({ ...p, name: e.target.value }))}
-                        className="col-span-2 px-2 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold"
-                      />
-                      <input
-                        type="text"
-                        placeholder="Batch No"
-                        value={manualItemForm.batch}
-                        onChange={e => setManualItemForm(p => ({ ...p, batch: e.target.value }))}
-                        className="px-2 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-mono font-bold"
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        placeholder="Qty"
-                        value={manualItemForm.qty}
-                        onChange={e => setManualItemForm(p => ({ ...p, qty: Number(e.target.value) || 1 }))}
-                        className="px-2 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold"
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        placeholder="Rate ₹"
-                        value={manualItemForm.rate}
-                        onChange={e => setManualItemForm(p => ({ ...p, rate: e.target.value }))}
-                        className="px-2 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleAddManualItemToCart}
-                        className="px-2.5 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold cursor-pointer"
-                      >
-                        + Add
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Only display matching rows when the staff actively searches (no unsolicited suggestion cards) */}
-                {posSearch.trim().length > 0 && (
-                  <div className="border border-purple-200 rounded-xl overflow-hidden max-h-44 overflow-y-auto">
-                    {posMatches.length === 0 ? (
-                      <div className="p-2.5 text-xs text-slate-500 font-semibold text-center bg-[#FAF8FF]">
-                        No stocked medicine matched &ldquo;{posSearch}&rdquo;. Use &ldquo;+ Add Manual Item&rdquo; above if billing custom items.
-                      </div>
-                    ) : (
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-[#FAF8FF] text-[10px] uppercase text-slate-500 border-b border-purple-100">
-                          <tr>
-                            <th className="py-1.5 px-2.5">Medicine / Salt</th>
-                            <th className="py-1.5 px-2.5">Batch &amp; Rack</th>
-                            <th className="py-1.5 px-2.5">Stock</th>
-                            <th className="py-1.5 px-2.5 text-right">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-purple-50">
-                          {posMatches.map(m => {
-                            const medBatches = batches.filter(b => b.medicineId === m.id);
-                            const freeStock = medBatches.reduce(
-                              (s, b) => s + Math.max(0, b.quantity - b.reservedQty),
-                              0
-                            );
-                            const topBatch = medBatches[0];
-                            return (
-                              <tr key={m.id} className="hover:bg-purple-50/40">
-                                <td className="py-1.5 px-2.5">
-                                  <div className="font-extrabold text-slate-900">{m.brandName}</div>
-                                  <div className="text-[10px] text-slate-500">{m.genericComposition}</div>
-                                </td>
-                                <td className="py-1.5 px-2.5 font-mono text-[11px] text-slate-600">
-                                  {topBatch?.batchNumber || '-'} ({topBatch?.rack || 'A-01'})
-                                </td>
-                                <td className={`py-1.5 px-2.5 font-bold ${freeStock > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
-                                  {freeStock} packs
-                                </td>
-                                <td className="py-1.5 px-2.5 text-right">
-                                  <button
-                                    type="button"
-                                    disabled={freeStock <= 0}
-                                    onClick={() => {
-                                      addMedicineToCart(m);
-                                      setPosSearch('');
-                                    }}
-                                    className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white text-[11px] font-extrabold cursor-pointer"
-                                  >
-                                    + ₹{m.sellingPrice} Add
-                                  </button>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Active POS Bill Cart (Stretches to balance column height - zero dead space) */}
-              <div className="bg-white border border-purple-200/80 rounded-2xl p-3.5 flex-1 flex flex-col justify-between gap-2.5 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-black text-slate-900">
-                    Current Counter Cart ({cart.length} items)
-                  </h2>
-                  {cart.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setCart([])}
-                      className="text-xs font-bold text-rose-600 hover:underline cursor-pointer"
-                    >
-                      Clear Cart
-                    </button>
-                  )}
-                </div>
-
-                {cart.length === 0 ? (
-                  <div className="flex-1 min-h-[120px] p-4 rounded-xl bg-[#FAF8FF] border border-purple-100 flex items-center justify-center text-center text-xs font-semibold text-slate-500">
-                    Search stocked medicine above, scan barcode, add a manual item, or load an App/Web order to generate bill.
-                  </div>
-                ) : (
-                  <div className="space-y-2 max-h-56 overflow-y-auto flex-1 pr-0.5">
-                    {cart.map(item => (
-                      <div
-                        key={`${item.medicineId}_${item.batchId}`}
-                        className="p-2.5 rounded-xl bg-[#FAF8FF] border border-purple-200/70 flex flex-wrap items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="flex items-center space-x-2">
-                            <span className="text-xs font-black text-slate-900">{item.medicineName}</span>
-                            {item.rxRequired && (
-                              <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[9px] font-black">
-                                Rx
-                              </span>
-                            )}
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                    {/* Left 7 Cols: Customer Details + Medicine Search & Cart */}
+                    <div className="lg:col-span-7 flex flex-col gap-4">
+                      {/* 1. Customer Details Card */}
+                      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h2 className="text-sm font-black text-slate-900">Customer Details</h2>
+                            <p className="text-[11px] text-slate-500">Enter patient information for the pharmacy invoice</p>
                           </div>
-                          <div className="text-[10px] text-slate-500 mt-0.5">
-                            Batch: <strong className="font-mono text-purple-700">{item.batchNumber}</strong> • MRP ₹
-                            {item.mrp} • Rate ₹{item.sellingPrice} • Line ₹{(item.sellingPrice * item.quantity).toFixed(0)} • GST {item.gstPercent}%
-                          </div>
-                        </div>
-                        <div className="flex items-center space-x-1.5">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCart(prev =>
-                                prev.map(c =>
-                                  c.medicineId === item.medicineId
-                                    ? { ...c, quantity: Math.max(1, c.quantity - 1) }
-                                    : c
-                                )
-                              )
-                            }
-                            className="w-6 h-6 rounded-lg bg-white border border-purple-200 flex items-center justify-center cursor-pointer"
-                          >
-                            <Minus className="w-3 h-3" />
-                          </button>
-                          <span className="text-xs font-black w-5 text-center">{item.quantity}</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCart(prev =>
-                                prev.map(c =>
-                                  c.medicineId === item.medicineId
-                                    ? { ...c, quantity: Math.min(c.availableQty, c.quantity + 1) }
-                                    : c
-                                )
-                              )
-                            }
-                            className="w-6 h-6 rounded-lg bg-purple-600 text-white flex items-center justify-center cursor-pointer"
-                          >
-                            <Plus className="w-3 h-3" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCart(prev => prev.filter(c => c.medicineId !== item.medicineId))
-                            }
-                            className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {activeInvoicePreview && (
-                  <div className="pt-2 border-t border-purple-100 flex items-center justify-between gap-2 text-[11px]">
-                    <div className="min-w-0 truncate">
-                      <span className="font-black text-slate-900">
-                        Last: {activeInvoicePreview.invoiceNumber.replace(/^MN-/, '')}
-                      </span>{' '}
-                      • <span className="text-slate-600">{activeInvoicePreview.customerName}</span>{' '}
-                      • <strong className="text-emerald-700">₹{activeInvoicePreview.grandTotal}</strong>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handlePrintProfessionalBillPdf(activeInvoicePreview)}
-                      className="px-2.5 py-1 rounded-lg bg-purple-50 text-purple-700 text-[10px] font-extrabold flex items-center space-x-1 cursor-pointer hover:bg-purple-100 shrink-0"
-                    >
-                      <Printer className="w-3 h-3" />
-                      <span>Reprint PDF</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Right 6 Cols: Auto-Fetched / Manual Walk-In Customer, Discount, Payment & GST Invoice */}
-            <div className="lg:col-span-6">
-              <div className="bg-white border border-purple-200/80 rounded-2xl p-3.5 space-y-2.5 h-full flex flex-col justify-between shadow-2xs">
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="text-[11px] font-extrabold uppercase tracking-wider text-purple-700">
-                      Customer &amp; Billing Mode
-                    </label>
-                    <div className="p-0.5 rounded-xl bg-[#FAF8FF] border border-purple-200 flex items-center space-x-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setBillingCustomerMode('SAVED_OR_APP')}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer transition ${
-                          billingCustomerMode === 'SAVED_OR_APP'
-                            ? 'bg-purple-600 text-white'
-                            : 'text-slate-600 hover:text-purple-700'
-                        }`}
-                      >
-                        App / Saved Customer
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBillingCustomerMode('WALKIN_MANUAL')}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer transition ${
-                          billingCustomerMode === 'WALKIN_MANUAL'
-                            ? 'bg-purple-600 text-white'
-                            : 'text-slate-600 hover:text-purple-700'
-                        }`}
-                      >
-                        Walk-In / Manual Bill
-                      </button>
-                    </div>
-                  </div>
-
-                  {billingCustomerMode === 'SAVED_OR_APP' ? (
-                    <div className="space-y-1.5">
-                      <select
-                        value={selectedCounterCustomer?.id || ''}
-                        onChange={e => setSelectedCustomerId(e.target.value)}
-                        className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold text-slate-900 focus:outline-none focus:border-purple-500"
-                      >
-                        {customers.map(c => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} ({c.mobile})
-                            {c.id.startsWith('app_cust_') ? ' [App/Web Order]' : ''}
-                          </option>
-                        ))}
-                      </select>
-
-                      {selectedCounterCustomer && (
-                        <div className="p-2 rounded-xl bg-[#FAF8FF] border border-purple-100 text-[11px] flex items-center justify-between gap-2">
-                          <div className="min-w-0 truncate">
-                            <span className="font-black text-slate-900">{selectedCounterCustomer.name}</span>
-                            <span className="text-slate-500"> • {selectedCounterCustomer.addresses[0] || 'Ahmedabad'}</span>
-                          </div>
-                          <span className="text-[10px] font-bold text-purple-700 shrink-0">
-                            {selectedCustomerLatestOrder
-                              ? `${selectedCustomerLatestOrder.sourceSurface === 'WEBSITE' ? 'Website' : 'App'} #${selectedCustomerLatestOrder.orderNumber}`
-                              : selectedCounterCustomer.mobile}
+                          <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-extrabold border border-purple-100">
+                            {pharmacyProfile?.pharmacyName || 'Counter Bill'}
                           </span>
                         </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="p-2.5 rounded-xl bg-[#FAF8FF] border border-purple-200 space-y-1.5">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                        <input
-                          type="text"
-                          value={manualCustomerName}
-                          onChange={e => setManualCustomerName(e.target.value)}
-                          placeholder="Customer Name"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold focus:outline-none focus:border-purple-500"
-                        />
-                        <input
-                          type="text"
-                          value={manualCustomerPhone}
-                          onChange={e => setManualCustomerPhone(e.target.value)}
-                          placeholder="Mobile Number"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold focus:outline-none focus:border-purple-500"
-                        />
-                        <input
-                          type="text"
-                          value={manualCustomerAge}
-                          onChange={e => setManualCustomerAge(e.target.value)}
-                          placeholder="Age (yrs)"
-                          className="w-full px-2.5 py-1.5 rounded-lg bg-white border border-purple-200 text-xs font-bold focus:outline-none focus:border-purple-500"
-                        />
+
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                          <div className="sm:col-span-5">
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                              Customer Name
+                            </label>
+                            <input
+                              type="text"
+                              value={manualCustomerName}
+                              onChange={e => setManualCustomerName(e.target.value)}
+                              placeholder="e.g. Rajesh Patel"
+                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
+                            />
+                          </div>
+                          <div className="sm:col-span-4">
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                              Mobile Number
+                            </label>
+                            <input
+                              type="tel"
+                              value={manualCustomerPhone}
+                              onChange={e => setManualCustomerPhone(e.target.value)}
+                              placeholder="e.g. 9876543210"
+                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
+                            />
+                          </div>
+                          <div className="sm:col-span-3">
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                              Age
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={120}
+                              value={manualCustomerAge}
+                              onChange={e => setManualCustomerAge(e.target.value)}
+                              placeholder="Years"
+                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
+                            />
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-                        <input
-                          type="text"
-                          value={manualDoctorRef}
-                          onChange={e => setManualDoctorRef(e.target.value)}
-                          placeholder="Doctor / Manual Note (optional)"
-                          className="flex-1 px-2.5 py-1 rounded-lg bg-white border border-purple-200 text-[11px] font-semibold focus:outline-none focus:border-purple-500"
-                        />
-                        <label className="flex items-center space-x-1.5 text-[10px] font-bold text-slate-600 cursor-pointer shrink-0">
+
+                      {/* 2. Medicine Search & Selected Items */}
+                      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex-1 flex flex-col gap-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div>
+                            <h2 className="text-sm font-black text-slate-900">Medicine Search</h2>
+                            <p className="text-[11px] text-slate-500">Search stocked medicines by name, salt, or barcode</p>
+                          </div>
+                          {cart.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setCart([])}
+                              className="text-[11px] font-extrabold text-rose-600 hover:underline cursor-pointer"
+                            >
+                              Clear ({cart.length})
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="relative">
+                          <Search className="w-4 h-4 text-purple-600 absolute left-3.5 top-2.5" />
                           <input
-                            type="checkbox"
-                            checked={saveWalkinCustomer}
-                            onChange={e => setSaveWalkinCustomer(e.target.checked)}
-                            className="rounded"
+                            type="text"
+                            value={posSearch}
+                            onChange={e => setPosSearch(e.target.value)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' && posSearch.trim() && posMatches[0]) {
+                                e.preventDefault();
+                                addMedicineToCart(posMatches[0]);
+                                setPosSearch('');
+                              }
+                            }}
+                            placeholder="Search medicine name or scan barcode..."
+                            className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
                           />
-                          <span>Save Customer</span>
-                        </label>
+                        </div>
+
+                        {posSearch.trim().length > 0 && (
+                          <div className="border border-purple-200 rounded-xl overflow-hidden max-h-44 overflow-y-auto bg-white">
+                            {posMatches.length === 0 ? (
+                              <div className="p-3 text-xs text-slate-500 font-semibold text-center bg-slate-50">
+                                No stocked medicine matched &ldquo;{posSearch}&rdquo;.
+                              </div>
+                            ) : (
+                              <table className="w-full text-left text-xs">
+                                <thead className="bg-slate-50 text-[10px] uppercase text-slate-500 border-b border-slate-200">
+                                  <tr>
+                                    <th className="py-2 px-3">Medicine</th>
+                                    <th className="py-2 px-2">Batch</th>
+                                    <th className="py-2 px-2">Stock</th>
+                                    <th className="py-2 px-3 text-right">Add</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {posMatches.map(m => {
+                                    const medBatches = batches.filter(b => b.medicineId === m.id);
+                                    const freeStock = medBatches.reduce(
+                                      (s, b) => s + Math.max(0, b.quantity - b.reservedQty),
+                                      0
+                                    );
+                                    const topBatch = medBatches[0];
+                                    return (
+                                      <tr key={m.id} className="hover:bg-purple-50/40">
+                                        <td className="py-2 px-3">
+                                          <div className="font-extrabold text-slate-900">{m.brandName}</div>
+                                          <div className="text-[10px] text-slate-500">{m.genericComposition}</div>
+                                        </td>
+                                        <td className="py-2 px-2 font-mono text-[11px] text-slate-600">
+                                          {topBatch?.batchNumber || '-'}
+                                        </td>
+                                        <td className={`py-2 px-2 font-bold ${freeStock > 0 ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                          {freeStock}
+                                        </td>
+                                        <td className="py-2 px-3 text-right">
+                                          <button
+                                            type="button"
+                                            disabled={freeStock <= 0}
+                                            onClick={() => {
+                                              addMedicineToCart(m);
+                                              setPosSearch('');
+                                            }}
+                                            className="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-700 disabled:opacity-40 text-white text-[11px] font-extrabold cursor-pointer"
+                                          >
+                                            + ₹{m.sellingPrice}
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            )}
+                          </div>
+                        )}
+
+                        {cart.length === 0 ? (
+                          <div className="flex-1 min-h-[110px] p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 flex items-center justify-center text-center text-xs font-semibold text-slate-400">
+                            Search and add medicines above to build the customer bill
+                          </div>
+                        ) : (
+                          <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                            {cart.map(item => (
+                              <div
+                                key={`${item.medicineId}_${item.batchId}`}
+                                className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2"
+                              >
+                                <div className="min-w-0">
+                                  <div className="text-xs font-black text-slate-900 truncate">
+                                    {item.medicineName}
+                                  </div>
+                                  <div className="text-[10px] text-slate-500">
+                                    Batch <span className="font-mono font-bold text-slate-700">{item.batchNumber}</span> • ₹{item.sellingPrice} × {item.quantity} = <strong className="text-slate-900">₹{(item.sellingPrice * item.quantity).toFixed(2)}</strong>
+                                  </div>
+                                </div>
+                                <div className="flex items-center space-x-1.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setCart(prev =>
+                                        prev.map(c =>
+                                          c.medicineId === item.medicineId
+                                            ? { ...c, quantity: Math.max(1, c.quantity - 1) }
+                                            : c
+                                        )
+                                      )
+                                    }
+                                    className="w-6 h-6 rounded-lg bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
+                                  >
+                                    <Minus className="w-3 h-3" />
+                                  </button>
+                                  <span className="text-xs font-black w-5 text-center">{item.quantity}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setCart(prev =>
+                                        prev.map(c =>
+                                          c.medicineId === item.medicineId
+                                            ? { ...c, quantity: Math.min(c.availableQty, c.quantity + 1) }
+                                            : c
+                                        )
+                                      )
+                                    }
+                                    className="w-6 h-6 rounded-lg bg-purple-600 text-white flex items-center justify-center cursor-pointer"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setCart(prev => prev.filter(c => c.medicineId !== item.medicineId))
+                                    }
+                                    className="p-1 text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
-                  )}
 
-                  {hasRxItems && (
-                    <label className="p-2 rounded-xl bg-amber-50 border border-amber-200 flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={pharmacistApproved}
-                        onChange={e => setPharmacistApproved(e.target.checked)}
-                        className="rounded"
-                      />
-                      <span className="text-[11px] font-bold text-amber-900">
-                        Registered Pharmacist verified Rx for Schedule H/H1 items
-                      </span>
-                    </label>
-                  )}
+                    {/* Right 5 Cols: Payment Options & White-Label Generate Bill */}
+                    <div className="lg:col-span-5">
+                      <div className="bg-slate-900 text-white rounded-2xl p-5 h-full flex flex-col justify-between gap-5 shadow-lg">
+                        <div className="space-y-4">
+                          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                            <div>
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+                                {pharmacyProfile?.pharmacyName || 'Pharmacy Counter'}
+                              </div>
+                              <h3 className="text-base font-black text-white">Payment &amp; Bill Summary</h3>
+                            </div>
+                            <span className="px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 text-[10px] font-bold">
+                              {cart.length} {cart.length === 1 ? 'item' : 'items'}
+                            </span>
+                          </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
-                    <div className="sm:col-span-5">
-                      <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                        Discount (%)
-                      </label>
-                      <div className="flex items-center gap-1">
-                        {[0, 5, 10, 15].map(pct => (
+                          <div>
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+                              Select Payment Option
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                              {(
+                                [
+                                  { label: 'Online', sub: 'UPI / QR', value: 'UPI', icon: Smartphone },
+                                  { label: 'Cash', sub: 'Counter Cash', value: 'CASH', icon: Banknote },
+                                  { label: 'Card', sub: 'Debit / Credit', value: 'CARD', icon: CreditCard },
+                                  { label: 'Other', sub: 'Split / Wallet', value: 'SPLIT', icon: Receipt },
+                                ] as const
+                              ).map(opt => {
+                                const Icon = opt.icon;
+                                const active = paymentMode === opt.value;
+                                return (
+                                  <button
+                                    key={opt.label}
+                                    type="button"
+                                    onClick={() => setPaymentMode(opt.value)}
+                                    className={`p-3 rounded-xl text-left border transition cursor-pointer flex items-center space-x-2.5 ${
+                                      active
+                                        ? 'bg-emerald-600 border-emerald-400 text-white shadow-md'
+                                        : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500'
+                                    }`}
+                                  >
+                                    <div
+                                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                                        active ? 'bg-white/20 text-white' : 'bg-slate-900 text-slate-400'
+                                      }`}
+                                    >
+                                      <Icon className="w-4 h-4" />
+                                    </div>
+                                    <div>
+                                      <div className="text-xs font-black leading-tight">{opt.label}</div>
+                                      <div className={`text-[10px] ${active ? 'text-emerald-100' : 'text-slate-400'}`}>
+                                        {opt.sub}
+                                      </div>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="space-y-4">
+                          <div className="p-4 rounded-xl bg-slate-800/70 border border-slate-700/80 space-y-2 text-xs">
+                            <div className="flex justify-between text-slate-300">
+                              <span>Subtotal</span>
+                              <span className="font-bold">₹{billTotals.subtotal}</span>
+                            </div>
+                            <div className="flex justify-between text-slate-300">
+                              <span>GST (12%)</span>
+                              <span className="font-bold">₹{billTotals.gstTotal}</span>
+                            </div>
+                            <div className="flex justify-between items-baseline pt-2 border-t border-slate-700">
+                              <span className="text-sm font-black text-white">Total Payable</span>
+                              <span className="text-2xl font-black text-emerald-400">
+                                ₹{billTotals.grandTotal}
+                              </span>
+                            </div>
+                          </div>
+
                           <button
-                            key={pct}
                             type="button"
-                            onClick={() => setCounterDiscountPct(pct)}
-                            className={`flex-1 py-1.5 rounded-lg text-[10px] font-extrabold cursor-pointer ${
-                              counterDiscountPct === pct
-                                ? 'bg-purple-600 text-white'
-                                : 'bg-[#FAF8FF] border border-purple-200 text-slate-700'
-                            }`}
+                            onClick={() => handleCheckoutAndPrint(true)}
+                            className="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-sm font-black flex items-center justify-center space-x-2 shadow-lg cursor-pointer transition"
                           >
-                            {pct}%
+                            <Printer className="w-4 h-4" />
+                            <span>Generate Bill</span>
                           </button>
-                        ))}
-                        <input
-                          type="number"
-                          min={0}
-                          max={30}
-                          value={counterDiscountPct}
-                          onChange={e => setCounterDiscountPct(Math.max(0, Math.min(30, Number(e.target.value) || 0)))}
-                          className="w-11 px-1.5 py-1.5 rounded-lg bg-[#FAF8FF] border border-purple-200 text-[11px] font-bold text-center"
-                        />
-                      </div>
-                    </div>
 
-                    <div className="sm:col-span-7">
-                      <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                        Payment Option
-                      </label>
-                      <div className="grid grid-cols-4 gap-1.5">
-                        {(
-                          [
-                            { label: 'Online', value: 'UPI' },
-                            { label: 'Cash', value: 'CASH' },
-                            { label: 'Card', value: 'CARD' },
-                            { label: 'Other', value: 'SPLIT' },
-                          ] as const
-                        ).map(opt => (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            onClick={() => setPaymentMode(opt.value)}
-                            className={`py-1.5 rounded-lg text-[11px] font-extrabold cursor-pointer ${
-                              paymentMode === opt.value
-                                ? 'bg-purple-600 text-white'
-                                : 'bg-[#FAF8FF] border border-purple-200 text-slate-700'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
+                          {activeInvoicePreview && (
+                            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                              <span className="truncate">
+                                Last: <strong className="text-white">{activeInvoicePreview.invoiceNumber}</strong> (₹{activeInvoicePreview.grandTotal})
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => handlePrintProfessionalBillPdf(activeInvoicePreview)}
+                                className="text-emerald-400 hover:text-emerald-300 font-bold underline cursor-pointer shrink-0"
+                              >
+                                Print Last
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-
-                <div className="space-y-2.5">
-                  <div className="p-3 rounded-xl bg-[#FAF8FF] border border-purple-200/70 space-y-1 text-xs">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span>Subtotal: <strong>₹{billTotals.subtotal}</strong></span>
-                      <span className="text-emerald-700">Disc ({counterDiscountPct}%): <strong>-₹{billTotals.discountTotal}</strong></span>
-                      <span className="text-slate-600">GST (12%): <strong>₹{billTotals.gstTotal}</strong></span>
-                    </div>
-                    <div className="flex justify-between text-base font-black text-slate-900 pt-1.5 border-t border-purple-200">
-                      <span>Grand Total</span>
-                      <span className="text-purple-700">₹{billTotals.grandTotal}</span>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleCheckoutAndPrint(true)}
-                      className="sm:col-span-2 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold flex items-center justify-center space-x-2 shadow-sm cursor-pointer"
-                    >
-                      <Printer className="w-4 h-4" />
-                      <span>Generate Bill</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenGstTaxInvoice}
-                      className="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center justify-center space-x-1.5 shadow-sm cursor-pointer"
-                    >
-                      <FileText className="w-4 h-4 shrink-0" />
-                      <span>GST Tax Invoice</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
                   )}
             </div>
           )}
