@@ -330,6 +330,43 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
       setCategories(buildInitialCategories(medicines));
     }
   }, [categories.length, medicines]);
+
+  // Auto-heal owner-uploaded customProducts that are missing a branchStocks entry so they are live on App & Web
+  useEffect(() => {
+    if (!activeTenant.branchId || activeTenant.branchId === 'no_approved_pharmacy') return;
+    const stockMap = saasDb.branchStocks[activeTenant.branchId] || {};
+    const archived = new Set(saasDb.archivedProductIds || []);
+    const missing = saasDb.customProducts.filter(
+      p => p.addedByBranchId === activeTenant.branchId && !archived.has(p.id) && stockMap[p.id] === undefined
+    );
+    if (missing.length === 0) return;
+    updateSaas(prev => {
+      const bMap = { ...(prev.branchStocks[activeTenant.branchId] || {}) };
+      missing.forEach((p, idx) => {
+        if (bMap[p.id] === undefined) {
+          bMap[p.id] = {
+            branchId: activeTenant.branchId,
+            productId: p.id,
+            quantity: 15,
+            reservedQty: 0,
+            sellingPrice: p.sellingPrice || p.mrp || 50,
+            mrp: p.mrp || p.sellingPrice || 50,
+            batchNumber: `MN-${2500 + idx}`,
+            mfgDate: '2025-06-01',
+            expiryDate: '2027-09-30',
+            rack: 'A-01',
+            minStockLevel: 10,
+            maxStockLevel: 120,
+            updatedAt: new Date().toISOString(),
+          };
+        }
+      });
+      return {
+        ...prev,
+        branchStocks: { ...prev.branchStocks, [activeTenant.branchId]: bMap },
+      };
+    });
+  }, [activeTenant.branchId, saasDb.customProducts, saasDb.branchStocks, saasDb.archivedProductIds, updateSaas]);
   const [suppliers, setSuppliers] = useState<PharmaSupplierRecord[]>([]);
   const [customers, setCustomers] = useState<PharmaCustomerRecord[]>([]);
   const syncedCustomers: PharmaCustomerRecord[] = useMemo(() => {
