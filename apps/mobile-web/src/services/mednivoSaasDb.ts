@@ -19,7 +19,7 @@ import {
   SalesInvoiceRecord,
   StockReservationRecord,
 } from '../surfaces/pharmacy-partner/pharmaOsTypes';
-import { mednivoApi } from '../api-client/mednivoApi';
+import { getApiBaseUrl, mednivoApi } from '../api-client/mednivoApi';
 
 export const MEDNIVO_SAAS_DB_KEY = 'mednivo_unified_saas_db_v2';
 const DB_CHANGE_EVENT = 'mednivo-saas-db-changed';
@@ -158,6 +158,24 @@ function persistSaasDbSnapshot(state: MedNivoSaasDbState): void {
   } catch {
     // ignore storage quota errors
   }
+}
+
+if (typeof window !== 'undefined') {
+  const flushPendingOnExit = () => {
+    if (!pendingPushState) return;
+    try {
+      void fetch(`${getApiBaseUrl()}/api/saas-state`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(pendingPushState),
+        keepalive: true,
+      });
+    } catch {
+      // localStorage already persisted synchronously
+    }
+  };
+  window.addEventListener('pagehide', flushPendingOnExit);
+  window.addEventListener('beforeunload', flushPendingOnExit);
 }
 
 async function pushSaasDbToRemote(state: MedNivoSaasDbState, retryAttempt = 0): Promise<void> {
