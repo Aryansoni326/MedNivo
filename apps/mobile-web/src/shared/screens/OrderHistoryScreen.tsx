@@ -27,7 +27,8 @@ import {
   CartItemEntry,
 } from '../../surfaces/patient-mobile/screens/WishlistAndCartViews';
 import { WellnessProduct } from '../../data/wellnessCatalog';
-import { useMedNivoSaasDb } from '../../services/mednivoSaasDb';
+import { CustomerOrderRecord, useMedNivoSaasDb } from '../../services/mednivoSaasDb';
+import { LiveTrackingMapTimeline } from '../../components/orders/LiveTrackingMapTimeline';
 
 interface OrderHistoryScreenProps {
   onBack: () => void;
@@ -80,6 +81,7 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   const [orders] = useState<OrderHistoryItem[]>([]);
   const totalOrdersCount = liveOrders.length + orders.length;
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [trackingOrder, setTrackingOrder] = useState<CustomerOrderRecord | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -97,6 +99,82 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
       setDownloadNotice(null);
     }, 3000);
   };
+
+  if (trackingOrder) {
+    const mappedDeliveryStatus =
+      trackingOrder.otpVerified ||
+      trackingOrder.status === 'COMPLETED_DELIVERED' ||
+      trackingOrder.status === 'COMPLETED_PICKED_UP'
+        ? 'DELIVERED'
+        : trackingOrder.status === 'CONFIRMED_RESERVED'
+          ? 'OUT_FOR_DELIVERY'
+          : 'ORDER_PLACED';
+
+    const mappedOrder: any = {
+      id: trackingOrder.id,
+      orderCode: trackingOrder.orderNumber,
+      patientAlias: trackingOrder.customerName,
+      pharmacyName: trackingOrder.pharmacyName,
+      deliveryStatus: mappedDeliveryStatus,
+      riderLocation: {
+        lat: 23.0365,
+        lng: 72.5611,
+        etaMinutes: trackingOrder.estimatedMinutes || 25,
+        distanceRemainingKm: 2.4,
+      },
+      proofOfDelivery: {
+        deliveryOtp: trackingOrder.otpCode,
+        riderName: 'MedNivo Express Partner',
+        riderVehicleNumber: 'GJ-01-EV-4821',
+        riderPhoneMasked: '+91 98XXX XX410',
+      },
+      timeline: [],
+      items: [],
+      priceBreakdown: {
+        itemsTotalMrp: trackingOrder.grandTotal,
+        itemsDiscount: 0,
+        itemsSubtotal: trackingOrder.grandTotal,
+        deliveryFee: trackingOrder.deliveryFee || 0,
+        coldChainPackagingFee: 0,
+        gstTaxes: 0,
+        totalPayable: trackingOrder.grandTotal,
+        savingsTotal: 0,
+      },
+      paymentMethod: trackingOrder.paymentMode,
+      hasRxRequiredMedicines: false,
+      rxVerifiedByPharmacist: true,
+      canAcceptPayment: true,
+    };
+
+    return (
+      <div className="flex-1 overflow-y-auto bg-[#FAF8FF] text-slate-900 p-4 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center space-x-3">
+            <button
+              type="button"
+              onClick={() => setTrackingOrder(null)}
+              className="w-9 h-9 rounded-2xl bg-white border border-purple-200 flex items-center justify-center text-purple-600 hover:bg-purple-50 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <div>
+              <h1 className="text-base font-black text-slate-900">Track Your Order</h1>
+              <p className="text-[11px] font-semibold text-purple-600">
+                {trackingOrder.orderNumber} • {trackingOrder.pharmacyName}
+              </p>
+            </div>
+          </div>
+        </div>
+        <LiveTrackingMapTimeline
+          order={mappedOrder}
+          fulfillmentMode={trackingOrder.fulfilmentType === 'PICKUP' ? 'pickup' : 'delivery'}
+          isPharmacyApproved={trackingOrder.status !== 'PENDING_CONFIRMATION'}
+          onVerifyOtp={() => true}
+          onCancelOrder={() => setTrackingOrder(null)}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 flex flex-col bg-[#FAF8FF] text-slate-900 overflow-y-auto">
@@ -323,12 +401,23 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
                     {lo.otpCode}
                   </div>
                 </div>
+
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setTrackingOrder(lo)}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center space-x-1.5 shadow-xs cursor-pointer transition"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    <span>Track Order</span>
+                  </button>
+                </div>
               </div>
             ))}
           </div>
         )}
 
-        {orders.length === 0 ? (
+        {orders.length === 0 && liveOrders.length === 0 ? (
           <div className="p-8 text-center bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800">
             <Receipt className="w-10 h-10 text-slate-400 mx-auto mb-2 opacity-40" />
             <h3 className="text-sm font-bold text-slate-700 dark:text-slate-300">
