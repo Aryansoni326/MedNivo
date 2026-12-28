@@ -882,9 +882,15 @@ export const MobileHomeFeed: React.FC<MobileHomeFeedProps> = ({
                           </div>
 
                           <div className="pt-2.5 border-t border-purple-100 flex items-center justify-between text-xs font-bold gap-2">
-                            <span className="text-emerald-600 font-extrabold truncate">
-                              {ph.distanceDisplay} • {deliveryMins}m delivery / {pickupMins}m pickup
-                            </span>
+                            {ph.isAcceptingOrders === false ? (
+                              <span className="px-2.5 py-1 rounded-full bg-rose-100 border border-rose-300 text-rose-800 text-[10px] font-black truncate">
+                                Currently Not Accepting Orders
+                              </span>
+                            ) : (
+                              <span className="text-emerald-600 font-extrabold truncate">
+                                {ph.distanceDisplay} • {deliveryMins}m delivery / {pickupMins}m pickup
+                              </span>
+                            )}
                             <span className="text-purple-600 flex items-center space-x-1 shrink-0">
                               <span>Browse Store</span>
                               <ArrowRight className="w-3.5 h-3.5" />
@@ -959,7 +965,14 @@ export const MobileHomeFeed: React.FC<MobileHomeFeedProps> = ({
                   className="w-full text-left p-3.5 rounded-2xl bg-white border border-purple-200 hover:border-purple-500 flex items-center justify-between gap-2.5 cursor-pointer transition"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-black text-purple-700 truncate">{ph.name}</div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <div className="text-xs font-black text-purple-700 truncate">{ph.name}</div>
+                      {ph.isAcceptingOrders === false && (
+                        <span className="px-2 py-0.5 rounded-full bg-rose-100 border border-rose-300 text-rose-800 text-[10px] font-black shrink-0">
+                          Currently Not Accepting Orders
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-slate-500 truncate">
                       {ph.branchName} • {ph.distanceDisplay} away
                     </div>

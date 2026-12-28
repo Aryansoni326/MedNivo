@@ -1616,6 +1616,7 @@ export function toConsumerPharmacyCard(
     googleReviewsCount: tenant.reviewCount || 410 + idx * 145,
     offerBadge: DEFAULT_OFFERS[idx % DEFAULT_OFFERS.length],
     isOpen24x7: tenant.is24x7,
+    isAcceptingOrders: tenant.isActive !== false,
     deliveryEtaMins: tenant.deliveryMinMinutes || dynamicEta,
     rxUploadSupported: true,
     phone: tenant.phone,
@@ -1635,7 +1636,7 @@ export function partitionPharmaciesByProximity(
 } {
   const refCoords = explicitCoords || resolveCoordinatesFromLocation(locationText);
   const maxMeters = nearbyRadiusKm * 1000;
-  const activeVerified = db.tenants.filter(t => t.isActive && t.isVerified);
+  const activeVerified = db.tenants.filter(t => t.isVerified);
   const allPharmacies = activeVerified
     .map((t, idx) => toConsumerPharmacyCard(t, refCoords, idx))
     .sort((a, b) => a.distanceMeters - b.distanceMeters);

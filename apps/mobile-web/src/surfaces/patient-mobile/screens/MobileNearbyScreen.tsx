@@ -328,9 +328,15 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
                       <span className="text-xs font-black text-slate-900 truncate">
                         {activePharmacy.name}
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-extrabold text-emerald-700 shrink-0">
-                        MedNivo Store
-                      </span>
+                      {activePharmacy.isAcceptingOrders === false ? (
+                        <span className="px-1.5 py-0.5 rounded bg-rose-100 border border-rose-300 text-[9px] font-black text-rose-800 shrink-0">
+                          Currently Not Accepting Orders
+                        </span>
+                      ) : (
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] font-extrabold text-emerald-700 shrink-0">
+                          MedNivo Store
+                        </span>
+                      )}
                       <span className="text-[10px] font-bold text-amber-500 shrink-0">
                         ★ {activePharmacy.googleRating}
                       </span>
@@ -424,11 +430,17 @@ export const MobileNearbyScreen: React.FC<MobileNearbyScreenProps> = ({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="flex items-center space-x-1.5">
+                          <div className="flex items-center space-x-1.5 flex-wrap gap-y-1">
                             <h4 className="text-sm font-black text-slate-900 truncate">{ph.name}</h4>
-                            <span className="px-1.5 py-0.5 rounded bg-purple-50 border border-purple-200 text-[9px] font-extrabold text-purple-700 shrink-0">
-                              Other Area
-                            </span>
+                            {ph.isAcceptingOrders === false ? (
+                              <span className="px-2 py-0.5 rounded bg-rose-100 border border-rose-300 text-[9px] font-black text-rose-800 shrink-0">
+                                Currently Not Accepting Orders
+                              </span>
+                            ) : (
+                              <span className="px-1.5 py-0.5 rounded bg-purple-50 border border-purple-200 text-[9px] font-extrabold text-purple-700 shrink-0">
+                                Other Area
+                              </span>
+                            )}
                           </div>
                           <p className="text-xs text-slate-500 line-clamp-1">{ph.address}</p>
                         </div>

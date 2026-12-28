@@ -751,6 +751,7 @@ export interface NearbyPharmacyCardData {
   googleReviewsCount: number;
   offerBadge?: string;
   isOpen24x7: boolean;
+  isAcceptingOrders?: boolean;
   deliveryEtaMins: number;
   rxUploadSupported: boolean;
   phone: string;

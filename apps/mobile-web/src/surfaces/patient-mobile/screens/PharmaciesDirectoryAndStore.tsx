@@ -281,10 +281,16 @@ export const PharmaciesDirectoryAndStore: React.FC<PharmaciesDirectoryAndStorePr
                   )}
                 </div>
 
-                <div className="pt-2 border-t border-purple-50 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold text-purple-600">
-                    Rx Upload &amp; Express Delivery Available
-                  </span>
+                <div className="pt-2 border-t border-purple-50 flex items-center justify-between gap-2">
+                  {pharmacy.isAcceptingOrders === false ? (
+                    <span className="px-2.5 py-1 rounded-full bg-rose-100 border border-rose-300 text-rose-800 text-[10px] font-black">
+                      Currently Not Accepting Orders
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-semibold text-purple-600">
+                      Rx Upload &amp; Express Delivery Available
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={e => {

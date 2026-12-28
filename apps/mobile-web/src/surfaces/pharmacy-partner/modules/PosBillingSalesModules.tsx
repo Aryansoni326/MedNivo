@@ -579,13 +579,15 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
     );
   }, [branchCustomerOrders, selectedCounterCustomer]);
   const pendingOrdersCount = branchCustomerOrders.filter(
-    o => o.status === 'PENDING_CONFIRMATION' || o.status === 'CONFIRMED_RESERVED'
+    o => o.status === 'CONFIRMED_RESERVED'
   ).length;
   const deliveryOrdersCount = branchCustomerOrders.filter(o => o.fulfilmentType === 'DELIVERY').length;
   const pickupOrdersCount = branchCustomerOrders.filter(o => o.fulfilmentType === 'PICKUP').length;
 
   const filteredBranchOrders = branchCustomerOrders.filter(
-    o => orderFulfilmentFilter === 'ALL' || o.fulfilmentType === orderFulfilmentFilter
+    o =>
+      o.status !== 'PENDING_CONFIRMATION' &&
+      (orderFulfilmentFilter === 'ALL' || o.fulfilmentType === orderFulfilmentFilter)
   );
 
   const handleVerifyOrderOtpAndFinalize = (order: CustomerOrderRecord) => {
@@ -1244,7 +1246,33 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                   , {activeStaffLabel || pharmacyProfile?.ownerName || 'Team'}
                 </h1>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-1">
+                  <button
+                    type="button"
+                    onClick={() => onToggleAcceptingOrders?.(true)}
+                    disabled={isAcceptingOrders}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                      isAcceptingOrders
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 cursor-default'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                    }`}
+                  >
+                    Start Service
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToggleAcceptingOrders?.(false)}
+                    disabled={!isAcceptingOrders}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer ${
+                      !isAcceptingOrders
+                        ? 'bg-rose-50 text-rose-700 border border-rose-200 cursor-default'
+                        : 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
+                    }`}
+                  >
+                    End Service
+                  </button>
+                </div>
                 {isOwnerViewingPos && onBackToOwnerAdmin && (
                   <button
                     type="button"
@@ -1407,69 +1435,6 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
               {/* SUB-TAB 1: PHARMACY SOFTWARE DASHBOARD */}
               {posSubTab === 'COUNTER' && (
                 <div className="space-y-4">
-                  {/* SERVICE ON/OFF CONTROL BAR: ACCEPT ORDERS (CHECK IN) / CLOSE PHARMACY (CHECK OUT) */}
-                  <div className="p-4 rounded-2xl bg-white border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center space-x-3">
-                      <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                          isAcceptingOrders
-                            ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
-                            : 'bg-rose-50 text-rose-600 border border-rose-200'
-                        }`}
-                      >
-                        <Power className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-sm font-black text-slate-900">
-                            Store Order Service Status
-                          </span>
-                          <span
-                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
-                              isAcceptingOrders
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-rose-100 text-rose-800'
-                            }`}
-                          >
-                            {isAcceptingOrders ? 'LIVE - Accepting Orders' : 'CLOSED - Not Accepting Orders'}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                          {isAcceptingOrders
-                            ? 'Your pharmacy is Checked In. Patients can search & place medicine orders on Mobile App and Website.'
-                            : 'Your pharmacy is Checked Out. Medicine order service is paused on Mobile App and Website.'}
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => onToggleAcceptingOrders?.(true)}
-                        disabled={isAcceptingOrders}
-                        className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
-                          isAcceptingOrders
-                            ? 'bg-emerald-600 text-white shadow-sm ring-2 ring-emerald-200 cursor-default'
-                            : 'bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200'
-                        }`}
-                      >
-                        Accept Orders (Check In)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onToggleAcceptingOrders?.(false)}
-                        disabled={!isAcceptingOrders}
-                        className={`px-4 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
-                          !isAcceptingOrders
-                            ? 'bg-rose-600 text-white shadow-sm ring-2 ring-rose-200 cursor-default'
-                            : 'bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200'
-                        }`}
-                      >
-                        Close Pharmacy (Check Out)
-                      </button>
-                    </div>
-                  </div>
-
                   {/* 4 MODERN PROFESSIONAL DASHBOARD CARDS (1 x 4 GRID) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     <button
@@ -1542,7 +1507,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                           <Radio className="w-5 h-5 text-emerald-600" />
                         </div>
                         <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-extrabold border border-emerald-100">
-                          {pendingHitlCount} Pending
+                          {pendingHitlCount + branchCustomerOrders.filter(o => o.status === 'PENDING_CONFIRMATION').length} Pending
                         </span>
                       </div>
                       <div>
