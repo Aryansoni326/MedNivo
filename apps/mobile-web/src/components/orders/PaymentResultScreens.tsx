@@ -37,17 +37,34 @@ export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
   const displayOtp = saasOrderOtp || order.proofOfDelivery.deliveryOtp;
   return (
     <div className="space-y-5 py-2">
-      {/* Celebratory Checkmark */}
-      <div className="text-center pt-2">
-        <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-3 shadow-sm ring-8 ring-emerald-50">
-          <CheckCircle2 className="w-9 h-9" />
+      {/* Celebratory Animated Green Confirmation Hero */}
+      <div className="p-6 rounded-3xl bg-gradient-to-br from-emerald-50 via-white to-teal-50 border border-emerald-200 shadow-sm text-center space-y-3">
+        <div className="flex items-center justify-center mb-1">
+          <img src="/mednivo-logo.png" alt="MedNivo" className="h-7 w-auto object-contain" />
         </div>
-        <h2 className="text-xl font-extrabold text-slate-900 tracking-tight">
-          {fulfillmentMode === 'pickup' ? 'Store Pickup Reserved & Confirmed!' : 'Order Placed & Confirmed!'}
-        </h2>
-        <p className="text-xs text-slate-600 mt-1">
-          Your medicine order &amp; draft bill are synced live to {order.pharmacyName}.
-        </p>
+
+        <div className="relative w-20 h-20 mx-auto flex items-center justify-center">
+          <span className="absolute inset-0 rounded-full bg-emerald-400/25 animate-ping" />
+          <span className="absolute inset-1 rounded-full bg-emerald-200/60 animate-pulse" />
+          <div className="relative w-16 h-16 bg-gradient-to-br from-emerald-500 to-teal-600 text-white rounded-full flex items-center justify-center shadow-lg shadow-emerald-500/30 ring-4 ring-white">
+            <CheckCircle2 className="w-9 h-9" />
+          </div>
+        </div>
+
+        <div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider mb-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            Order Confirmed
+          </span>
+          <h2 className="text-xl font-black text-slate-900 tracking-tight">
+            {fulfillmentMode === 'pickup'
+              ? 'Your Store Pickup Order is Confirmed!'
+              : 'Your Order is Confirmed!'}
+          </h2>
+          <p className="text-xs text-slate-600 mt-1">
+            Synced live with <strong className="text-slate-900">{order.pharmacyName}</strong>.
+          </p>
+        </div>
       </div>
 
       {/* Order & Transaction Summary Card */}
@@ -99,14 +116,24 @@ export const PaymentSuccessScreen: React.FC<PaymentSuccessProps> = ({
       </div>
 
       {/* 4-Digit Delivery / Pickup OTP Badge */}
-      <div className="bg-slate-900 text-white rounded-2xl p-4 shadow-sm text-center">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block mb-1">
+      <div className="bg-gradient-to-br from-emerald-950 via-slate-900 to-emerald-900 text-white rounded-3xl p-5 shadow-md border border-emerald-700/40 text-center space-y-2.5">
+        <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-300 block">
           {fulfillmentMode === 'pickup'
             ? '4-Digit Store Pickup Verification OTP'
             : '4-Digit Home Delivery Verification OTP'}
         </span>
-        <div className="text-3xl font-mono font-extrabold tracking-widest text-white my-1">
-          {displayOtp}
+        <div className="flex items-center justify-center gap-2.5">
+          {String(displayOtp)
+            .slice(0, 4)
+            .split('')
+            .map((digit, i) => (
+              <span
+                key={i}
+                className="w-12 h-14 rounded-2xl bg-white/10 border border-emerald-400/40 flex items-center justify-center text-3xl font-mono font-black text-white shadow-inner"
+              >
+                {digit}
+              </span>
+            ))}
         </div>
         <p className="text-[11px] text-slate-300">
           {fulfillmentMode === 'pickup'

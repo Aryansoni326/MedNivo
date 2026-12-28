@@ -247,64 +247,6 @@ export const CartView: React.FC<CartViewProps> = ({
         </div>
       ) : (
         <>
-          {/* Compact Delivery vs Store Pickup Selector */}
-          {onChangeFulfillmentMode && (
-            <div className="space-y-2">
-              <div className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-white border border-purple-200 shadow-2xs">
-                <button
-                  type="button"
-                  onClick={() => onChangeFulfillmentMode('delivery')}
-                  className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
-                    fulfillmentMode === 'delivery'
-                      ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                      : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
-                  }`}
-                >
-                  <div className="flex items-center space-x-1.5 text-xs font-black whitespace-nowrap">
-                    <Truck className="w-3.5 h-3.5 shrink-0" />
-                    <span>Home Delivery</span>
-                  </div>
-                  <p className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'delivery' ? 'text-purple-100' : 'text-slate-500'}`}>
-                    {subtotal >= 99 ? 'FREE (>= ₹99)' : 'Free on orders ₹99+'}
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => onChangeFulfillmentMode('pickup')}
-                  className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
-                    fulfillmentMode === 'pickup'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
-                  }`}
-                >
-                  <div className="flex items-center space-x-1.5 text-xs font-black whitespace-nowrap">
-                    <Store className="w-3.5 h-3.5 shrink-0" />
-                    <span>Store Pickup</span>
-                  </div>
-                  <p className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'pickup' ? 'text-emerald-100' : 'text-emerald-700 font-bold'}`}>
-                    ₹0 FREE (Any order)
-                  </p>
-                </button>
-              </div>
-
-              {fulfillmentMode === 'delivery' && !charges.isFreeDelivery && (
-                <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 flex items-center justify-between gap-2">
-                  <span>
-                    Add ₹{charges.amountNeededForFreeDelivery.toFixed(0)} more for FREE Delivery, or pick up free!
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => onChangeFulfillmentMode('pickup')}
-                    className="text-emerald-700 font-black underline shrink-0 cursor-pointer"
-                  >
-                    Free Pickup
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
           <div className="space-y-2.5">
             {cartItems.map(({ product, quantity, purchaseMode = 'pack' }) => {
               const loc = getLocalizedProduct(product, langCode);

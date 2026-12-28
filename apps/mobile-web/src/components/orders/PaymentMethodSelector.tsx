@@ -371,7 +371,9 @@ export const PaymentMethodSelector: React.FC<PaymentMethodSelectorProps> = ({
             <Lock className="w-4 h-4" />
             {remainingPayable <= 0
               ? 'Confirm Order with Care Coins (₹0.00)'
-              : `Pay ₹${remainingPayable.toFixed(2)} Securely`}
+              : selectedMethod === 'CASH_ON_DELIVERY'
+                ? `Confirm with COD (₹${remainingPayable.toFixed(2)})`
+                : `Pay Now (₹${remainingPayable.toFixed(2)})`}
           </>
         )}
       </button>
