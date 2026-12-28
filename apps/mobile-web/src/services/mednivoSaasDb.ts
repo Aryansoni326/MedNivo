@@ -358,6 +358,7 @@ export interface CustomerOrderRecord {
   draftNumber: string;
   reservationId: string;
   finalInvoiceNumber?: string;
+  deliveredAt?: string;
 }
 
 export interface MedNivoSaasDbState {
@@ -2005,6 +2006,7 @@ export function verifyOtpAndFinalizeCustomerOrderInSaasDb(
         ? 'COMPLETED_DELIVERED'
         : 'COMPLETED_PICKED_UP',
     finalInvoiceNumber,
+    deliveredAt: new Date().toISOString(),
   };
 
   updateSaasDb(prev => {

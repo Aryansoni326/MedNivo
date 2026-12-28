@@ -1,16 +1,10 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { 
-  Package, 
   CheckCircle2, 
   Bike, 
-  MapPin, 
   Phone, 
-  ShieldCheck, 
-  Clock, 
-  KeyRound, 
   AlertTriangle,
   RotateCcw,
-  Sparkles
 } from 'lucide-react';
 import type { DeliveryOrder, DeliveryStatus } from '@mednivo/types';
 
@@ -18,6 +12,8 @@ interface LiveTrackingMapTimelineProps {
   order: DeliveryOrder;
   fulfillmentMode?: 'delivery' | 'pickup';
   isPharmacyApproved?: boolean;
+  pharmacyCoords?: { lat: number; lng: number };
+  customerCoords?: { lat: number; lng: number };
   onVerifyOtp: (otp: string) => boolean;
   onAdvanceState?: (nextStatus: DeliveryStatus) => void;
   onCancelOrder: (reason: string) => void;
@@ -27,14 +23,123 @@ export const LiveTrackingMapTimeline: React.FC<LiveTrackingMapTimelineProps> = (
   order,
   fulfillmentMode = 'delivery',
   isPharmacyApproved = false,
-  onVerifyOtp,
+  pharmacyCoords,
+  customerCoords,
+  onVerifyOtp: _onVerifyOtp,
   onAdvanceState,
   onCancelOrder,
 }) => {
-  const [otpInput, setOtpInput] = useState<string>('');
-  const [otpError, setOtpError] = useState<string>('');
   const [cancelModalOpen, setCancelModalOpen] = useState<boolean>(false);
   const [cancelReason, setCancelReason] = useState<string>('Prescription dosage revised by physician');
+  const [riderProgress, setRiderProgress] = useState<number>(
+    order.deliveryStatus === 'DELIVERED' ? 1 : order.deliveryStatus === 'OUT_FOR_DELIVERY' ? 0.45 : 0.08
+  );
+  const [leafletReady, setLeafletReady] = useState<boolean>(false);
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<any>(null);
+  const riderMarkerRef = useRef<any>(null);
+
+  const startLat = pharmacyCoords?.lat ?? 23.0395;
+  const startLng = pharmacyCoords?.lng ?? 72.5582;
+  const endLat = customerCoords?.lat ?? (order.riderLocation?.lat ? order.riderLocation.lat + 0.014 : 23.0535);
+  const endLng = customerCoords?.lng ?? (order.riderLocation?.lng ? order.riderLocation.lng + 0.012 : 72.5702);
+
+  // Smoothly animate delivery partner along route when Out For Delivery
+  useEffect(() => {
+    if (order.deliveryStatus === 'DELIVERED') {
+      setRiderProgress(1);
+      return;
+    }
+    if (order.deliveryStatus !== 'OUT_FOR_DELIVERY') {
+      setRiderProgress(0.08);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setRiderProgress(prev => (prev >= 0.92 ? 0.35 : Number((prev + 0.03).toFixed(2))));
+    }, 1800);
+    return () => window.clearInterval(timer);
+  }, [order.deliveryStatus]);
+
+  const currentRiderLat = startLat + (endLat - startLat) * riderProgress;
+  const currentRiderLng = startLng + (endLng - startLng) * riderProgress;
+
+  // Initialize original Leaflet OpenStreetMap live map
+  useEffect(() => {
+    const L = (window as any).L;
+    if (!L || !mapContainerRef.current) return;
+
+    if (!mapInstanceRef.current) {
+      const map = L.map(mapContainerRef.current, {
+        zoomControl: true,
+        attributionControl: false,
+      });
+
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+      }).addTo(map);
+
+      const pharmacyIcon = L.divIcon({
+        className: 'mednivo-pharmacy-pin',
+        html: `<div style="background:#059669;color:#fff;padding:4px 8px;border-radius:9999px;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,0.25);white-space:nowrap;">🏥 ${order.pharmacyName}</div>`,
+        iconSize: [120, 28],
+        iconAnchor: [60, 14],
+      });
+
+      const customerIcon = L.divIcon({
+        className: 'mednivo-customer-pin',
+        html: `<div style="background:#7c3aed;color:#fff;padding:4px 8px;border-radius:9999px;font-size:11px;font-weight:800;border:2px solid #fff;box-shadow:0 4px 10px rgba(0,0,0,0.25);white-space:nowrap;">📍 Your Location</div>`,
+        iconSize: [110, 28],
+        iconAnchor: [55, 14],
+      });
+
+      const riderIcon = L.divIcon({
+        className: 'mednivo-rider-pin',
+        html: `<div style="background:#0f172a;color:#fff;width:34px;height:34px;border-radius:9999px;display:flex;align-items:center;justify-content:center;font-size:18px;border:3px solid #10b981;box-shadow:0 4px 14px rgba(16,185,129,0.55);">🏍️</div>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+      });
+
+      L.marker([startLat, startLng], { icon: pharmacyIcon }).addTo(map);
+      L.marker([endLat, endLng], { icon: customerIcon }).addTo(map);
+      L.polyline(
+        [
+          [startLat, startLng],
+          [endLat, endLng],
+        ],
+        { color: '#059669', weight: 4, dashArray: '8, 8', opacity: 0.9 }
+      ).addTo(map);
+
+      const riderMarker = L.marker([currentRiderLat, currentRiderLng], {
+        icon: riderIcon,
+        zIndexOffset: 1000,
+      }).addTo(map);
+
+      riderMarkerRef.current = riderMarker;
+      mapInstanceRef.current = map;
+
+      const bounds = L.latLngBounds([
+        [startLat, startLng],
+        [endLat, endLng],
+      ]);
+      map.fitBounds(bounds, { padding: [36, 36] });
+      setLeafletReady(true);
+    }
+
+    return () => {
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+        riderMarkerRef.current = null;
+      }
+    };
+  }, [order.id, order.pharmacyName, startLat, startLng, endLat, endLng]);
+
+  // Update rider marker position smoothly on live map
+  useEffect(() => {
+    if (riderMarkerRef.current) {
+      riderMarkerRef.current.setLatLng([currentRiderLat, currentRiderLng]);
+    }
+  }, [currentRiderLat, currentRiderLng]);
 
   const steps =
     fulfillmentMode === 'pickup'
@@ -66,76 +171,46 @@ export const LiveTrackingMapTimeline: React.FC<LiveTrackingMapTimelineProps> = (
     const stepIndex = sequence.indexOf(stepKey);
 
     if (order.deliveryStatus === 'CANCELLED') return 'cancelled';
+    if (order.deliveryStatus === 'DELIVERED') return 'completed';
     if (stepIndex < currentIndex) return 'completed';
     if (stepIndex === currentIndex) return 'active';
     return 'pending';
   };
 
-  const handleOtpSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!otpInput.trim()) return;
-    const ok = onVerifyOtp(otpInput.trim());
-    if (ok) {
-      setOtpError('');
-    } else {
-      setOtpError('Invalid OTP. Please check the 4-digit code provided on invoice.');
-    }
-  };
+  const osmFallbackUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${Math.min(startLng, endLng) - 0.015}%2C${Math.min(startLat, endLat) - 0.015}%2C${Math.max(startLng, endLng) + 0.015}%2C${Math.max(startLat, endLat) + 0.015}&layer=mapnik&marker=${currentRiderLat}%2C${currentRiderLng}`;
 
   return (
     <div className="space-y-4">
-      {/* Live Route Map Banner */}
-      <div className="relative h-44 rounded-2xl overflow-hidden bg-slate-900 border border-slate-800 shadow-inner flex flex-col justify-between p-3.5">
-        {/* Animated Map SVG Graphic */}
-        <div className="absolute inset-0 opacity-40">
-          <svg className="w-full h-full" viewBox="0 0 400 200" fill="none">
-            {/* Road Network */}
-            <path d="M20 180 Q100 120 180 140 T320 80 T380 40" stroke="#334155" strokeWidth="12" strokeLinecap="round" />
-            <path d="M50 40 Q120 80 200 70 T350 160" stroke="#334155" strokeWidth="8" strokeLinecap="round" />
-            
-            {/* Active Delivery Path with Pulsing Stroke */}
-            <path 
-              d="M30 160 Q120 130 200 110 T320 60" 
-              stroke="#059669" 
-              strokeWidth="4" 
-              strokeDasharray="6 6"
-              className="animate-pulse"
-            />
-            
-            {/* Pharmacy Node */}
-            <circle cx="30" cy="160" r="8" fill="#10b981" />
-            <text x="42" y="165" fill="#e2e8f0" fontSize="10" fontWeight="bold">{order.pharmacyName}</text>
-            
-            {/* Customer Node */}
-            <circle cx="320" cy="60" r="8" fill="#f59e0b" />
-            <text x="240" y="55" fill="#e2e8f0" fontSize="10" fontWeight="bold">Your Location</text>
-
-            {/* Rider Motorcycle Marker when Out for Delivery */}
-            {order.deliveryStatus === 'OUT_FOR_DELIVERY' && (
-              <g transform="translate(185, 95)">
-                <circle cx="15" cy="15" r="22" fill="#10b981" opacity="0.28" className="animate-ping" />
-                <circle cx="15" cy="15" r="15" fill="#059669" stroke="#ffffff" strokeWidth="2" />
-                <text x="15" y="20" textAnchor="middle" fontSize="14">🏍️</text>
-              </g>
-            )}
-          </svg>
-        </div>
+      {/* Live Original Interactive Map */}
+      <div className="relative h-72 rounded-2xl overflow-hidden bg-slate-100 border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div ref={mapContainerRef} className="absolute inset-0 z-0 w-full h-full" />
+        {!leafletReady && (
+          <iframe
+            title="Live Order Delivery Map"
+            src={osmFallbackUrl}
+            className="absolute inset-0 z-0 w-full h-full border-0"
+          />
+        )}
 
         {/* Live Status Overlay Header */}
-        <div className="relative z-10 flex items-center justify-between">
-          <span className="text-xs font-bold bg-emerald-500/90 text-white px-2.5 py-1 rounded-full flex items-center gap-1.5 backdrop-blur-xs">
+        <div className="relative z-10 flex items-center justify-between p-3 pointer-events-none">
+          <span className="text-xs font-bold bg-emerald-600 text-white px-3 py-1 rounded-full flex items-center gap-1.5 shadow-md">
             <span className="w-2 h-2 rounded-full bg-white animate-ping" />
-            {order.deliveryStatus === 'OUT_FOR_DELIVERY' ? 'Rider On The Way' : order.deliveryStatus.replace(/_/g, ' ')}
+            {order.deliveryStatus === 'DELIVERED'
+              ? 'Order Delivered'
+              : order.deliveryStatus === 'OUT_FOR_DELIVERY'
+                ? 'Rider On The Way'
+                : order.deliveryStatus.replace(/_/g, ' ')}
           </span>
-          {order.riderLocation && (
-            <span className="text-xs font-bold text-slate-200 bg-slate-800/80 px-2.5 py-1 rounded-full backdrop-blur-xs">
+          {order.riderLocation && order.deliveryStatus !== 'DELIVERED' && (
+            <span className="text-xs font-bold text-slate-900 bg-white/95 border border-slate-200 px-2.5 py-1 rounded-full shadow-md">
               ETA: {order.riderLocation.etaMinutes} mins ({order.riderLocation.distanceRemainingKm} km)
             </span>
           )}
         </div>
 
         {/* Rider Details Card on Map */}
-        <div className="relative z-10 bg-slate-800/90 backdrop-blur-md rounded-xl p-2.5 border border-slate-700/80 flex items-center justify-between">
+        <div className="relative z-10 m-3 bg-slate-900/92 backdrop-blur-md rounded-xl p-2.5 border border-slate-700/80 flex items-center justify-between shadow-lg">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-full bg-emerald-600/30 text-emerald-400 flex items-center justify-center font-bold text-xs border border-emerald-500/40">
               <Bike className="w-4 h-4" />
@@ -152,47 +227,12 @@ export const LiveTrackingMapTimeline: React.FC<LiveTrackingMapTimelineProps> = (
           <button
             type="button"
             onClick={() => alert(`Calling rider: ${order.proofOfDelivery.riderPhoneMasked}`)}
-            className="text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors"
+            className="text-[11px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
           >
             <Phone className="w-3 h-3" /> Call
           </button>
         </div>
       </div>
-
-      {/* Doorstep Proof of Delivery OTP Input */}
-      {order.deliveryStatus === 'OUT_FOR_DELIVERY' && !order.proofOfDelivery.isOtpVerified && (
-        <div className="bg-emerald-50 border-2 border-emerald-300 rounded-2xl p-3.5 shadow-xs">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-emerald-900 flex items-center gap-1.5">
-              <KeyRound className="w-4 h-4 text-emerald-600" />
-              Doorstep 4-Digit Proof of Delivery OTP
-            </span>
-            <span className="text-xs font-mono font-extrabold bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded">
-              Your Code: {order.proofOfDelivery.deliveryOtp}
-            </span>
-          </div>
-          <p className="text-[11px] text-emerald-800 mb-2">
-            Test simulation: Enter the 4-digit OTP below as the rider would upon verifying the cold-chain package.
-          </p>
-          <form onSubmit={handleOtpSubmit} className="flex gap-2">
-            <input
-              type="text"
-              maxLength={4}
-              value={otpInput}
-              onChange={(e) => setOtpInput(e.target.value)}
-              placeholder="e.g. 8841"
-              className="flex-1 text-xs font-mono font-bold tracking-widest text-center px-3 py-2 rounded-xl border border-emerald-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-            <button
-              type="submit"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2 rounded-xl transition-colors"
-            >
-              Verify OTP
-            </button>
-          </form>
-          {otpError && <p className="text-[11px] text-red-600 font-semibold mt-1.5">{otpError}</p>}
-        </div>
-      )}
 
       {/* Delivered Success Message */}
       {order.deliveryStatus === 'DELIVERED' && (

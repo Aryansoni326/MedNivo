@@ -27,7 +27,7 @@ import {
   CartItemEntry,
 } from '../../surfaces/patient-mobile/screens/WishlistAndCartViews';
 import { WellnessProduct } from '../../data/wellnessCatalog';
-import { CustomerOrderRecord, useMedNivoSaasDb } from '../../services/mednivoSaasDb';
+import { CustomerOrderRecord, resolveCoordinatesFromLocation, useMedNivoSaasDb } from '../../services/mednivoSaasDb';
 import { LiveTrackingMapTimeline } from '../../components/orders/LiveTrackingMapTimeline';
 
 interface OrderHistoryScreenProps {
@@ -82,8 +82,32 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
   const totalOrdersCount = liveOrders.length + orders.length;
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [trackingOrder, setTrackingOrder] = useState<CustomerOrderRecord | null>(null);
+  const [invoicePreviewOrder, setInvoicePreviewOrder] = useState<CustomerOrderRecord | null>(null);
   const [downloadNotice, setDownloadNotice] = useState<string | null>(null);
   const totalCartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+
+  const formatOrderDateTime = (iso?: string) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  };
+
+  const getDeliveredTimestamp = (lo: CustomerOrderRecord) => {
+    if (lo.deliveredAt) return lo.deliveredAt;
+    const branchInvoices = saasDb.invoicesByBranch?.[lo.branchId] || [];
+    const matched = lo.finalInvoiceNumber
+      ? branchInvoices.find(inv => inv.invoiceNumber === lo.finalInvoiceNumber)
+      : undefined;
+    return matched?.createdAt || lo.createdAt;
+  };
 
   useEffect(() => {
     setActiveSubTab(initialTab);
@@ -100,7 +124,56 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
     }, 3000);
   };
 
+  const handleDownloadLiveInvoice = (lo: CustomerOrderRecord) => {
+    const invoiceId = lo.finalInvoiceNumber || lo.orderNumber;
+    const rowsHtml = lo.items
+      .map(
+        it =>
+          `<tr>
+            <td style="padding:8px;border-bottom:1px solid #e2e8f0;">${it.medicineName} (${it.strength || ''})<br/><small style="color:#64748b;">Batch: ${it.batchNumber || 'N/A'}</small></td>
+            <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:center;">${it.quantity}</td>
+            <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${it.sellingPrice.toFixed(2)}</td>
+            <td style="padding:8px;border-bottom:1px solid #e2e8f0;text-align:right;">₹${(it.sellingPrice * it.quantity).toFixed(2)}</td>
+          </tr>`
+      )
+      .join('');
+    const html = `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"/><title>Invoice ${invoiceId}</title></head>
+<body style="font-family:Arial,sans-serif;max-width:680px;margin:24px auto;color:#0f172a;">
+  <div style="border:1px solid #cbd5e1;border-radius:12px;padding:24px;">
+    <h2 style="margin:0 0 4px;color:#059669;">${lo.pharmacyName}</h2>
+    <p style="margin:0 0 16px;font-size:12px;color:#475569;">Official GST Tax Invoice • ${invoiceId}</p>
+    <p style="font-size:13px;"><strong>Order No:</strong> ${lo.orderNumber}<br/><strong>Customer:</strong> ${lo.customerName}<br/><strong>Mode:</strong> ${lo.fulfilmentType}<br/><strong>Payment:</strong> ${lo.paymentMode}<br/><strong>Date:</strong> ${new Date(lo.createdAt).toLocaleString()}</p>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:12px;">
+      <thead><tr style="background:#f8fafc;"><th style="padding:8px;text-align:left;">Medicine</th><th style="padding:8px;text-align:center;">Qty</th><th style="padding:8px;text-align:right;">Rate</th><th style="padding:8px;text-align:right;">Amount</th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <div style="text-align:right;margin-top:16px;font-size:15px;"><strong>Grand Total: ₹${lo.grandTotal.toFixed(2)}</strong></div>
+  </div>
+</body>
+</html>`;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `MedNivo_Invoice_${invoiceId}.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setDownloadNotice(`Downloaded Official GST Tax Invoice (${invoiceId})`);
+    setTimeout(() => {
+      setDownloadNotice(null);
+    }, 3500);
+  };
+
   if (trackingOrder) {
+    const pharmacyTenant = saasDb.tenants.find(t => t.branchId === trackingOrder.branchId);
+    const customerLoc = resolveCoordinatesFromLocation(trackingOrder.deliveryAddressText || 'Ahmedabad');
+    const pharmacyCoords = pharmacyTenant
+      ? { lat: pharmacyTenant.latitude, lng: pharmacyTenant.longitude }
+      : { lat: customerLoc.lat - 0.012, lng: customerLoc.lng - 0.01 };
     const mappedDeliveryStatus =
       trackingOrder.otpVerified ||
       trackingOrder.status === 'COMPLETED_DELIVERED' ||
@@ -169,6 +242,8 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
           order={mappedOrder}
           fulfillmentMode={trackingOrder.fulfilmentType === 'PICKUP' ? 'pickup' : 'delivery'}
           isPharmacyApproved={trackingOrder.status !== 'PENDING_CONFIRMATION'}
+          pharmacyCoords={pharmacyCoords}
+          customerCoords={customerLoc}
           onVerifyOtp={() => true}
           onCancelOrder={() => setTrackingOrder(null)}
         />
@@ -269,25 +344,46 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
               <div className="text-[11px] font-black uppercase tracking-wider text-purple-700">
                 Placed Orders History ({liveOrders.length})
               </div>
-              {liveOrders.map(lo => (
-                <div
-                  key={`hist_${lo.id}`}
-                  className="p-3.5 rounded-2xl bg-white border border-purple-200 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="font-black text-slate-900 truncate">{lo.pharmacyName}</div>
-                    <div className="text-[10px] font-mono text-slate-500">
-                      {lo.orderNumber} • {lo.fulfilmentType === 'DELIVERY' ? 'Delivery' : 'Pickup'} • OTP {lo.otpCode}
+              {liveOrders.map(lo => {
+                const isCompleted =
+                  lo.otpVerified ||
+                  lo.status === 'COMPLETED_DELIVERED' ||
+                  lo.status === 'COMPLETED_PICKED_UP';
+                return (
+                  <div
+                    key={`hist_${lo.id}`}
+                    className="p-3.5 rounded-2xl bg-white border border-purple-200 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-black text-slate-900 truncate">{lo.pharmacyName}</div>
+                      <div className="text-[10px] font-mono text-slate-500">
+                        {lo.orderNumber} • {lo.fulfilmentType === 'DELIVERY' ? 'Delivery' : 'Pickup'} • OTP {lo.otpCode}
+                      </div>
+                      <div className="text-[10px] text-slate-500">
+                        {isCompleted
+                          ? `${lo.fulfilmentType === 'DELIVERY' ? 'Delivered' : 'Picked Up'}: ${formatOrderDateTime(getDeliveredTimestamp(lo))}`
+                          : `Ordered: ${formatOrderDateTime(lo.createdAt)}`}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 space-y-1">
+                      <div className="font-black text-purple-700">₹{lo.grandTotal}</div>
+                      {isCompleted ? (
+                        <button
+                          type="button"
+                          onClick={() => setInvoicePreviewOrder(lo)}
+                          className="text-[10px] font-extrabold text-emerald-700 underline hover:text-emerald-800 cursor-pointer"
+                        >
+                          {lo.finalInvoiceNumber || lo.draftNumber}
+                        </button>
+                      ) : (
+                        <div className="text-[10px] font-extrabold text-amber-700">
+                          {lo.draftNumber}
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-black text-purple-700">₹{lo.grandTotal}</div>
-                    <div className="text-[10px] font-extrabold text-emerald-700">
-                      {lo.otpVerified ? lo.finalInvoiceNumber : lo.draftNumber}
-                    </div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
           <MobileHistoryScreen
@@ -341,7 +437,15 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
             <div className="text-[11px] font-black uppercase tracking-wider text-purple-700">
               Live Orders &amp; Reservations ({liveOrders.length})
             </div>
-            {liveOrders.map(lo => (
+            {liveOrders.map(lo => {
+              const isCompleted =
+                lo.otpVerified ||
+                lo.status === 'COMPLETED_DELIVERED' ||
+                lo.status === 'COMPLETED_PICKED_UP';
+              const deliveredTimeText = isCompleted
+                ? formatOrderDateTime(getDeliveredTimestamp(lo))
+                : null;
+              return (
               <div
                 key={lo.id}
                 className="p-4 rounded-3xl bg-white border border-purple-200 shadow-xs space-y-2.5"
@@ -352,28 +456,58 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
                     <div className="text-[10px] font-mono text-slate-500">
                       {lo.orderNumber} • Draft {lo.draftNumber}
                     </div>
+                    <div className="text-[10px] font-semibold text-slate-500 flex items-center space-x-1 mt-0.5">
+                      <Clock className="w-3 h-3 text-purple-500" />
+                      <span>Ordered: {formatOrderDateTime(lo.createdAt)}</span>
+                    </div>
                   </div>
-                  <div className="flex items-center space-x-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">
                       {lo.fulfilmentType === 'DELIVERY' ? 'Home Delivery' : 'Store Pickup'}
                     </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-                        lo.otpVerified
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : lo.status === 'CONFIRMED_RESERVED'
+                    {isCompleted ? (
+                      <button
+                        type="button"
+                        onClick={() => setInvoicePreviewOrder(lo)}
+                        className="px-2.5 py-0.5 rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-extrabold inline-flex items-center space-x-1 cursor-pointer transition underline decoration-emerald-500/60"
+                        title="Click to view or download invoice"
+                      >
+                        <Receipt className="w-3 h-3" />
+                        <span>Completed ({lo.finalInvoiceNumber || lo.orderNumber})</span>
+                      </button>
+                    ) : (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          lo.status === 'CONFIRMED_RESERVED'
                             ? 'bg-blue-100 text-blue-700'
                             : 'bg-amber-100 text-amber-800'
-                      }`}
-                    >
-                      {lo.otpVerified
-                        ? `Completed (${lo.finalInvoiceNumber})`
-                        : lo.status === 'CONFIRMED_RESERVED'
+                        }`}
+                      >
+                        {lo.status === 'CONFIRMED_RESERVED'
                           ? `Order Confirmed • Arriving in ~${lo.estimatedMinutes || 25} mins`
                           : 'Awaiting Confirmation'}
-                    </span>
+                      </span>
+                    )}
                   </div>
                 </div>
+
+                {isCompleted && deliveredTimeText && (
+                  <div className="px-3 py-2 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="font-bold text-emerald-900 inline-flex items-center space-x-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      <span>
+                        {lo.fulfilmentType === 'DELIVERY' ? 'Order Delivered' : 'Order Picked Up'} on {deliveredTimeText}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setInvoicePreviewOrder(lo)}
+                      className="font-extrabold text-purple-700 hover:text-purple-900 underline cursor-pointer"
+                    >
+                      View Invoice ({lo.finalInvoiceNumber || lo.orderNumber})
+                    </button>
+                  </div>
+                )}
 
                 <div className="text-[11px] text-slate-700 space-y-1">
                   {lo.items.map((it, idx) => (
@@ -402,7 +536,17 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
                   </div>
                 </div>
 
-                <div className="flex justify-end pt-1">
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                  {isCompleted && (
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadLiveInvoice(lo)}
+                      className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold inline-flex items-center space-x-1.5 shadow-xs cursor-pointer transition"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download Invoice</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setTrackingOrder(lo)}
@@ -413,7 +557,8 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
                   </button>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
@@ -556,6 +701,94 @@ export const OrderHistoryScreen: React.FC<OrderHistoryScreenProps> = ({
         )}
       </div>
         </>
+      )}
+
+      {/* Clickable Invoice Preview & Download Modal */}
+      {invoicePreviewOrder && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-purple-200 space-y-4">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                  Official GST Tax Invoice
+                </div>
+                <h3 className="text-base font-black text-slate-900">
+                  {invoicePreviewOrder.finalInvoiceNumber || invoicePreviewOrder.orderNumber}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {invoicePreviewOrder.pharmacyName} • {invoicePreviewOrder.orderNumber}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInvoicePreviewOrder(null)}
+                className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="text-xs space-y-1 text-slate-600 bg-slate-50 p-3 rounded-2xl">
+              <div className="flex justify-between">
+                <span>Ordered On:</span>
+                <span className="font-bold text-slate-900">
+                  {formatOrderDateTime(invoicePreviewOrder.createdAt)}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>
+                  {invoicePreviewOrder.fulfilmentType === 'DELIVERY' ? 'Delivered On:' : 'Picked Up On:'}
+                </span>
+                <span className="font-bold text-emerald-700">
+                  {formatOrderDateTime(getDeliveredTimestamp(invoicePreviewOrder))}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>Payment Mode:</span>
+                <span className="font-bold text-slate-900">{invoicePreviewOrder.paymentMode}</span>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 text-xs border-t border-b border-slate-100 py-3">
+              {invoicePreviewOrder.items.map((it, idx) => (
+                <div key={idx} className="flex justify-between items-center">
+                  <div>
+                    <div className="font-bold text-slate-900">
+                      {it.medicineName} × {it.quantity}
+                    </div>
+                    <div className="text-[10px] text-slate-500">Batch: {it.batchNumber || 'N/A'}</div>
+                  </div>
+                  <span className="font-bold text-slate-900">
+                    ₹{(it.sellingPrice * it.quantity).toFixed(2)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between text-sm font-black text-slate-900">
+              <span>Grand Total</span>
+              <span className="text-purple-700">₹{invoicePreviewOrder.grandTotal.toFixed(2)}</span>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => handleDownloadLiveInvoice(invoicePreviewOrder)}
+                className="flex-1 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold inline-flex items-center justify-center space-x-1.5 cursor-pointer transition"
+              >
+                <Download className="w-4 h-4" />
+                <span>Download Invoice</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-extrabold cursor-pointer transition"
+              >
+                Print
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
