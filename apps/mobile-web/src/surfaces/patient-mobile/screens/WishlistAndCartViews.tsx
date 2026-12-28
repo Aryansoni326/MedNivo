@@ -247,24 +247,24 @@ export const CartView: React.FC<CartViewProps> = ({
         </div>
       ) : (
         <>
-          {/* Delivery vs Store Pickup Selector */}
+          {/* Compact Delivery vs Store Pickup Selector */}
           {onChangeFulfillmentMode && (
-            <div className="p-3 rounded-3xl bg-white border border-purple-200 space-y-2 shadow-2xs">
-              <div className="grid grid-cols-2 gap-1.5">
+            <div className="space-y-2">
+              <div className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-white border border-purple-200 shadow-2xs">
                 <button
                   type="button"
                   onClick={() => onChangeFulfillmentMode('delivery')}
-                  className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                  className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
                     fulfillmentMode === 'delivery'
                       ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                      : 'bg-[#FAF8FF] text-slate-700 border-purple-100'
+                      : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
                   }`}
                 >
-                  <div className="flex items-center space-x-1.5 text-xs font-black">
+                  <div className="flex items-center space-x-1.5 text-xs font-black whitespace-nowrap">
                     <Truck className="w-3.5 h-3.5 shrink-0" />
                     <span>Home Delivery</span>
                   </div>
-                  <p className={`text-[10px] mt-0.5 ${fulfillmentMode === 'delivery' ? 'text-purple-100' : 'text-slate-500'}`}>
+                  <p className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'delivery' ? 'text-purple-100' : 'text-slate-500'}`}>
                     {subtotal >= 99 ? 'FREE (>= ₹99)' : 'Free on orders ₹99+'}
                   </p>
                 </button>
@@ -272,17 +272,17 @@ export const CartView: React.FC<CartViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onChangeFulfillmentMode('pickup')}
-                  className={`p-2.5 rounded-2xl border text-left transition cursor-pointer ${
+                  className={`px-4 py-2 rounded-xl border text-left transition cursor-pointer ${
                     fulfillmentMode === 'pickup'
                       ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
-                      : 'bg-[#FAF8FF] text-slate-700 border-purple-100'
+                      : 'bg-[#FAF8FF] text-slate-700 border-purple-100 hover:border-purple-300'
                   }`}
                 >
-                  <div className="flex items-center space-x-1.5 text-xs font-black">
+                  <div className="flex items-center space-x-1.5 text-xs font-black whitespace-nowrap">
                     <Store className="w-3.5 h-3.5 shrink-0" />
                     <span>Store Pickup</span>
                   </div>
-                  <p className={`text-[10px] mt-0.5 ${fulfillmentMode === 'pickup' ? 'text-emerald-100' : 'text-emerald-700 font-bold'}`}>
+                  <p className={`text-[10px] mt-0.5 whitespace-nowrap ${fulfillmentMode === 'pickup' ? 'text-emerald-100' : 'text-emerald-700 font-bold'}`}>
                     ₹0 FREE (Any order)
                   </p>
                 </button>
@@ -456,7 +456,7 @@ export const CartView: React.FC<CartViewProps> = ({
               </span>
             </div>
             <div className="flex justify-between text-[10px] text-slate-400">
-              <span>Includes Form 20/21 GST (5% in MRP)</span>
+              <span>GST (5%)</span>
               <span>₹{charges.gstIncluded.toFixed(2)}</span>
             </div>
             <div className="pt-2 border-t border-purple-100 flex justify-between text-sm font-black text-slate-900">
