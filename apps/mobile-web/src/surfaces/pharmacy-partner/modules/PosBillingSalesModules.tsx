@@ -1144,11 +1144,11 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                   PHARMAOS
                 </span>
               </div>
-              <div className="px-1">
-                <div className="text-xs font-black text-slate-900 truncate">
+              <div className="px-1 text-center flex flex-col items-center justify-center">
+                <div className="text-xs font-black text-slate-900 truncate w-full">
                   {pharmacyProfile?.pharmacyName || 'MedNivo Pharmacy'}
                 </div>
-                <div className="text-[10px] font-semibold text-slate-500 truncate">
+                <div className="text-[10px] font-semibold text-slate-500 truncate w-full">
                   Pharmacy Billing &amp; Counter Software
                 </div>
               </div>
@@ -1774,26 +1774,25 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                     </div>
                   )}
 
-                  {/* ACTIVE BOX 1: MODERN WHITE-LABEL POS BILLING DESK */}
+                  {/* ACTIVE BOX 1: ZERO-SCROLL WHITE-LABEL POS BILLING DESK */}
                   {counterBox === 'BILLING' && (
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
                     {/* Left 7 Cols: Customer Details + Medicine Search & Cart */}
-                    <div className="lg:col-span-7 flex flex-col gap-4">
+                    <div className="lg:col-span-7 flex flex-col gap-3">
                       {/* 1. Customer Details Card */}
-                      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs space-y-3">
+                      <div className="bg-white border border-purple-200/80 rounded-2xl p-3 shadow-2xs space-y-2">
                         <div className="flex items-center justify-between">
-                          <div>
-                            <h2 className="text-sm font-black text-slate-900">Customer Details</h2>
-                            <p className="text-[11px] text-slate-500">Enter patient information for the pharmacy invoice</p>
-                          </div>
-                          <span className="px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-extrabold border border-purple-100">
+                          <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                            Customer Details
+                          </h2>
+                          <span className="px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 text-[10px] font-extrabold border border-purple-100">
                             {pharmacyProfile?.pharmacyName || 'Counter Bill'}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                           <div className="sm:col-span-5">
-                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-0.5">
                               Customer Name
                             </label>
                             <input
@@ -1801,11 +1800,11 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                               value={manualCustomerName}
                               onChange={e => setManualCustomerName(e.target.value)}
                               placeholder="e.g. Rajesh Patel"
-                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
+                              className="w-full px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
                             />
                           </div>
                           <div className="sm:col-span-4">
-                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-0.5">
                               Mobile Number
                             </label>
                             <input
@@ -1813,11 +1812,11 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                               value={manualCustomerPhone}
                               onChange={e => setManualCustomerPhone(e.target.value)}
                               placeholder="e.g. 9876543210"
-                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
+                              className="w-full px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
                             />
                           </div>
                           <div className="sm:col-span-3">
-                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-0.5">
                               Age
                             </label>
                             <input
@@ -1827,19 +1826,18 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                               value={manualCustomerAge}
                               onChange={e => setManualCustomerAge(e.target.value)}
                               placeholder="Years"
-                              className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
+                              className="w-full px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
                             />
                           </div>
                         </div>
                       </div>
 
                       {/* 2. Medicine Search & Selected Items */}
-                      <div className="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-2xs flex-1 flex flex-col gap-3">
+                      <div className="bg-white border border-purple-200/80 rounded-2xl p-3 shadow-2xs flex-1 flex flex-col gap-2">
                         <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <h2 className="text-sm font-black text-slate-900">Medicine Search</h2>
-                            <p className="text-[11px] text-slate-500">Search stocked medicines by name, salt, or barcode</p>
-                          </div>
+                          <h2 className="text-xs font-black text-slate-900 uppercase tracking-wider">
+                            Medicine Search &amp; Items ({cart.length})
+                          </h2>
                           {cart.length > 0 && (
                             <button
                               type="button"
@@ -1852,7 +1850,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                         </div>
 
                         <div className="relative">
-                          <Search className="w-4 h-4 text-purple-600 absolute left-3.5 top-2.5" />
+                          <Search className="w-4 h-4 text-purple-600 absolute left-3 top-2" />
                           <input
                             type="text"
                             value={posSearch}
@@ -1865,7 +1863,7 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                               }
                             }}
                             placeholder="Search medicine name or scan barcode..."
-                            className="w-full pl-10 pr-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
+                            className="w-full pl-9 pr-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-900 focus:outline-none focus:bg-white focus:border-purple-500 transition"
                           />
                         </div>
 
@@ -1957,11 +1955,11 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                         )}
 
                         {cart.length === 0 ? (
-                          <div className="flex-1 min-h-[110px] p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 flex items-center justify-center text-center text-xs font-semibold text-slate-400">
+                          <div className="flex-1 min-h-[68px] p-3 rounded-xl bg-[#FAF8FF] border border-dashed border-purple-200 flex items-center justify-center text-center text-xs font-semibold text-slate-400">
                             Search and add medicines above to build the customer bill
                           </div>
                         ) : (
-                          <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                          <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
                             {cart.map(item => {
                               const mode = item.purchaseMode || 'STRIP';
                               const stripTabs = item.tabletsPerStrip || 10;
@@ -2084,24 +2082,24 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                       </div>
                     </div>
 
-                    {/* Right 5 Cols: Payment Options & White-Label Generate Bill */}
+                    {/* Right 5 Cols: White Payment Options & White-Label Generate Bill */}
                     <div className="lg:col-span-5">
-                      <div className="bg-slate-900 text-white rounded-2xl p-5 h-full flex flex-col justify-between gap-5 shadow-lg border border-purple-500/20">
-                        <div className="space-y-4">
-                          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                      <div className="bg-white text-slate-900 rounded-2xl p-3.5 h-full flex flex-col justify-between gap-3 shadow-2xs border border-purple-200/80">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between border-b border-purple-100 pb-2">
                             <div>
-                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-purple-300">
+                              <div className="text-[10px] font-extrabold uppercase tracking-wider text-purple-600">
                                 {pharmacyProfile?.pharmacyName || 'Pharmacy Counter'}
                               </div>
-                              <h3 className="text-base font-black text-white">Payment &amp; Bill Summary</h3>
+                              <h3 className="text-sm font-black text-slate-900">Payment &amp; Bill Summary</h3>
                             </div>
-                            <span className="px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-400/30 text-purple-200 text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded-lg bg-purple-50 border border-purple-200 text-purple-700 text-[10px] font-extrabold">
                               {cart.length} {cart.length === 1 ? 'item' : 'items'}
                             </span>
                           </div>
 
                           <div>
-                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-purple-200/80 mb-2">
+                            <label className="block text-[10px] font-extrabold uppercase tracking-wider text-slate-500 mb-1.5">
                               Select Payment Option
                             </label>
                             <div className="grid grid-cols-2 gap-2">
@@ -2120,22 +2118,22 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                                     key={opt.label}
                                     type="button"
                                     onClick={() => setPaymentMode(opt.value)}
-                                    className={`p-3 rounded-xl text-left border transition cursor-pointer flex items-center space-x-2.5 ${
+                                    className={`p-2 rounded-xl text-left border transition cursor-pointer flex items-center space-x-2 ${
                                       active
-                                        ? 'bg-purple-500 border-purple-300 text-white shadow-md'
-                                        : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-purple-400/50'
+                                        ? 'bg-purple-600 border-purple-600 text-white shadow-xs'
+                                        : 'bg-[#FAF8FF] border-purple-200/80 text-slate-700 hover:border-purple-400'
                                     }`}
                                   >
                                     <div
-                                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                                        active ? 'bg-white/20 text-white' : 'bg-slate-900 text-purple-300'
+                                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                        active ? 'bg-white/20 text-white' : 'bg-white text-purple-600 border border-purple-100'
                                       }`}
                                     >
-                                      <Icon className="w-4 h-4" />
+                                      <Icon className="w-3.5 h-3.5" />
                                     </div>
                                     <div>
                                       <div className="text-xs font-black leading-tight">{opt.label}</div>
-                                      <div className={`text-[10px] ${active ? 'text-purple-100' : 'text-slate-400'}`}>
+                                      <div className={`text-[10px] ${active ? 'text-purple-100' : 'text-slate-500'}`}>
                                         {opt.sub}
                                       </div>
                                     </div>
@@ -2146,19 +2144,19 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                           </div>
                         </div>
 
-                        <div className="space-y-4">
-                          <div className="p-4 rounded-xl bg-slate-800/70 border border-purple-500/20 space-y-2 text-xs">
-                            <div className="flex justify-between text-slate-300">
+                        <div className="space-y-2.5">
+                          <div className="p-3 rounded-xl bg-[#FAF8FF] border border-purple-200/80 space-y-1 text-xs">
+                            <div className="flex justify-between text-slate-600">
                               <span>Subtotal</span>
-                              <span className="font-bold">₹{billTotals.subtotal}</span>
+                              <span className="font-bold text-slate-900">₹{billTotals.subtotal}</span>
                             </div>
-                            <div className="flex justify-between text-slate-300">
+                            <div className="flex justify-between text-slate-600">
                               <span>GST (12%)</span>
-                              <span className="font-bold">₹{billTotals.gstTotal}</span>
+                              <span className="font-bold text-slate-900">₹{billTotals.gstTotal}</span>
                             </div>
-                            <div className="flex justify-between items-baseline pt-2 border-t border-slate-700">
-                              <span className="text-sm font-black text-white">Total Payable</span>
-                              <span className="text-2xl font-black text-purple-300">
+                            <div className="flex justify-between items-baseline pt-1.5 border-t border-purple-200">
+                              <span className="text-xs font-black text-slate-900">Total Payable</span>
+                              <span className="text-xl font-black text-purple-700">
                                 ₹{billTotals.grandTotal}
                               </span>
                             </div>
@@ -2167,21 +2165,21 @@ export const PosBillingSalesModules: React.FC<PosBillingSalesModulesProps> = ({
                           <button
                             type="button"
                             onClick={() => handleCheckoutAndPrint(true)}
-                            className="w-full py-3.5 rounded-xl bg-purple-400 hover:bg-purple-300 text-slate-950 text-sm font-black flex items-center justify-center space-x-2 shadow-lg cursor-pointer transition"
+                            className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-black flex items-center justify-center space-x-2 shadow-sm cursor-pointer transition"
                           >
                             <Printer className="w-4 h-4" />
                             <span>Generate Bill</span>
                           </button>
 
                           {activeInvoicePreview && (
-                            <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+                            <div className="flex items-center justify-between text-[10px] text-slate-500">
                               <span className="truncate">
-                                Last: <strong className="text-white">{activeInvoicePreview.invoiceNumber}</strong> (₹{activeInvoicePreview.grandTotal})
+                                Last: <strong className="text-slate-900">{activeInvoicePreview.invoiceNumber}</strong> (₹{activeInvoicePreview.grandTotal})
                               </span>
                               <button
                                 type="button"
                                 onClick={() => handlePrintProfessionalBillPdf(activeInvoicePreview)}
-                                className="text-purple-300 hover:text-purple-200 font-bold underline cursor-pointer shrink-0"
+                                className="text-purple-700 hover:text-purple-800 font-bold underline cursor-pointer shrink-0"
                               >
                                 Print Last
                               </button>
