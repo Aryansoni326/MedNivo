@@ -16,6 +16,7 @@ import { findBestProductMatch } from '../utils/productMatcher';
 import {
   MedRouteMissionOrder,
   PosCartItem,
+  PurchaseOrderRecord,
   SalesInvoiceRecord,
   StockReservationRecord,
 } from '../surfaces/pharmacy-partner/pharmaOsTypes';
@@ -94,6 +95,17 @@ function mergeSaasStates(local: MedNivoSaasDbState, remote: MedNivoSaasDbState):
     ...(primary.invoicesByBranch || {}),
   };
 
+  const mergedPurchasesByBranch: Record<string, PurchaseOrderRecord[]> = {
+    ...(secondary.purchasesByBranch || {}),
+    ...(primary.purchasesByBranch || {}),
+  };
+  Object.keys(mergedPurchasesByBranch).forEach(bId => {
+    mergedPurchasesByBranch[bId] = mergeById(
+      primary.purchasesByBranch?.[bId] || [],
+      secondary.purchasesByBranch?.[bId] || []
+    );
+  });
+
   const mergedArchivedIds = Array.from(
     new Set([...(primary.archivedProductIds || []), ...(secondary.archivedProductIds || [])])
   );
@@ -142,6 +154,7 @@ function mergeSaasStates(local: MedNivoSaasDbState, remote: MedNivoSaasDbState):
     draftBills: mergeById(primary.draftBills, secondary.draftBills),
     customerOrders: mergeById(primary.customerOrders || [], secondary.customerOrders || []),
     invoicesByBranch: mergedInvoicesByBranch,
+    purchasesByBranch: mergedPurchasesByBranch,
   };
 }
 
@@ -475,6 +488,7 @@ export interface MedNivoSaasDbState {
   draftBills: DraftReservationBillRecord[];
   customerOrders: CustomerOrderRecord[];
   invoicesByBranch?: Record<string, SalesInvoiceRecord[]>;
+  purchasesByBranch?: Record<string, PurchaseOrderRecord[]>;
   updatedAt: string;
 }
 

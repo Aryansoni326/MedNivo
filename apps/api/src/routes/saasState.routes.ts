@@ -111,6 +111,7 @@ export async function registerSaasStateRoutes(app: FastifyInstance) {
         archivedProductIds: mergedArchivedIds,
         branchStocks: mergeBranchStocks(primary.branchStocks, secondary.branchStocks, archivedSet),
         invoicesByBranch: mergeInvoicesByBranch(primary.invoicesByBranch, secondary.invoicesByBranch),
+        purchasesByBranch: mergeInvoicesByBranch(primary.purchasesByBranch, secondary.purchasesByBranch),
         customProducts: mergeById(primary.customProducts, secondary.customProducts).filter(
           (p: any) => !archivedSet.has(String(p.id))
         ),

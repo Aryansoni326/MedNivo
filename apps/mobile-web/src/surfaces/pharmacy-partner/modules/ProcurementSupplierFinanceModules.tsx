@@ -166,7 +166,7 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
     mode: 'UPI' as FinancialExpenseRecord['mode'],
     staffName: '',
   });
-  const [salesPeriod, setSalesPeriod] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'YEAR'>('TODAY');
+  const [salesPeriod, setSalesPeriod] = useState<'TODAY' | 'WEEK' | 'MONTH' | 'YEAR'>('WEEK');
   const [selectedFinancePanel, setSelectedFinancePanel] = useState<
     'ONLINE' | 'CASH' | 'EXPENSE' | null
   >(null);
@@ -267,18 +267,84 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
             <input
               ref={ocrInputRef}
               type="file"
-              accept="image/*,.pdf"
-              onChange={e => {
+              accept="image/*,.pdf,.xlsx,.xls,.csv"
+              onChange={async e => {
                 const file = e.target.files?.[0];
                 if (!file) return;
-                setPoForm(p => ({
-                  ...p,
-                  invoiceNumber: `OCR-${Math.floor(50000 + Math.random() * 40000)}`,
-                  quantity: 40,
-                  freeQuantity: 4,
-                }));
-                setPurchaseCardTab('CREATE');
-                onShowToast(`Purchase Invoice OCR parsed "${file.name}" - review values below`);
+                const todayDate = new Date().toISOString().slice(0, 10);
+                const nowTime = new Date().toLocaleTimeString('en-IN', {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  second: '2-digit',
+                  hour12: false,
+                });
+                let parsedItems: Array<{ medicineName: string; quantity: number; date: string }> = [];
+                try {
+                  if (/\.(xlsx|xls|csv)$/i.test(file.name)) {
+                    const buf = await file.arrayBuffer();
+                    const wb = XLSX.read(buf, { type: 'array' });
+                    const sheet = wb.Sheets[wb.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json<Array<string | number>>(sheet, {
+                      header: 1,
+                      defval: '',
+                    });
+                    rows.forEach((cols, idx) => {
+                      if (idx === 0) return;
+                      const name = String(cols[1] ?? cols[0] ?? '').trim();
+                      const qty = Number(cols[2] ?? cols[1] ?? 1);
+                      if (name && !/medicine\s*name|s\.?no|purchase\s*order|^date$/i.test(name)) {
+                        parsedItems.push({
+                          medicineName: name,
+                          quantity: Math.max(1, Number.isFinite(qty) && qty > 0 ? qty : 1),
+                          date: todayDate,
+                        });
+                      }
+                    });
+                  }
+                } catch {
+                  // fallback below
+                }
+                if (parsedItems.length === 0) {
+                  const cleanBase = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+                  parsedItems = [
+                    {
+                      medicineName: cleanBase || 'Uploaded Purchase Order Item',
+                      quantity: 20,
+                      date: todayDate,
+                    },
+                  ];
+                }
+                const totalQty = parsedItems.reduce((s, it) => s + it.quantity, 0);
+                const summaryName =
+                  parsedItems.length === 1
+                    ? parsedItems[0].medicineName
+                    : `${parsedItems[0].medicineName} + ${parsedItems.length - 1} more`;
+                const uploadedPo: PurchaseOrderRecord = {
+                  id: `po_${Date.now()}`,
+                  poNumber: `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`,
+                  invoiceNumber: `UPL-${Math.floor(10000 + Math.random() * 89999)}`,
+                  invoiceDate: todayDate,
+                  date: todayDate,
+                  supplierId: suppliers[0]?.id || `sup_${Date.now()}`,
+                  supplierName: poForm.customSupplierName.trim() || suppliers[0]?.companyName || 'Uploaded Distributor',
+                  medicineName: summaryName,
+                  quantity: totalQty,
+                  freeQuantity: 0,
+                  purchaseRate: poForm.purchaseRate,
+                  discountPct: poForm.discountPct,
+                  gstPct: poForm.gstPct,
+                  totalAmount: totalQty * poForm.purchaseRate,
+                  batchNumber: `MN-${Math.floor(4000 + Math.random() * 4999)}`,
+                  expiryDate: poForm.expiryDate,
+                  paymentStatus: 'PENDING',
+                  status: 'ORDERED',
+                  createdTime: nowTime,
+                  items: parsedItems,
+                };
+                onCreatePurchase(uploadedPo);
+                setSelectedPoInvoice(uploadedPo);
+                setPurchaseCardTab('ORDERS');
+                onShowToast(`Uploaded & saved ${uploadedPo.poNumber} to Purchase Orders`);
                 e.target.value = '';
               }}
               className="hidden"

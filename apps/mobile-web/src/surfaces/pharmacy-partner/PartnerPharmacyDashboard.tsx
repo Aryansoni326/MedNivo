@@ -409,7 +409,10 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
     });
     return Array.from(map.values());
   }, [saasDb.customerOrders, activeTenant.branchId, customers]);
-  const [purchases, setPurchases] = useState<PurchaseOrderRecord[]>([]);
+  const purchases: PurchaseOrderRecord[] = useMemo(() => {
+    const stored = saasDb.purchasesByBranch?.[activeTenant.branchId];
+    return stored ?? [];
+  }, [saasDb.purchasesByBranch, activeTenant.branchId]);
   const invoices: SalesInvoiceRecord[] = useMemo(() => {
     const stored = saasDb.invoicesByBranch?.[activeTenant.branchId];
     return stored ?? [];
@@ -1326,15 +1329,44 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
             }}
             onAutoCreateMissingBatches={() => showToast('All products synced with live branch stock')}
             onCreatePurchase={po => {
-              setPurchases(prev => [po, ...prev]);
-              showToast(`Created ${po.poNumber}`);
+              updateSaas(prev => {
+                const prevPos = prev.purchasesByBranch?.[activeTenant.branchId] ?? [];
+                return {
+                  ...prev,
+                  purchasesByBranch: {
+                    ...(prev.purchasesByBranch || {}),
+                    [activeTenant.branchId]: [po, ...prevPos],
+                  },
+                };
+              });
+              showToast(`Created ${po.poNumber} — saved to Purchase Orders`);
             }}
             onReceivePurchase={poId => {
-              setPurchases(prev => prev.map(p => (p.id === poId ? { ...p, status: 'RECEIVED' } : p)));
+              updateSaas(prev => {
+                const prevPos = prev.purchasesByBranch?.[activeTenant.branchId] ?? [];
+                return {
+                  ...prev,
+                  purchasesByBranch: {
+                    ...(prev.purchasesByBranch || {}),
+                    [activeTenant.branchId]: prevPos.map(p =>
+                      p.id === poId ? { ...p, status: 'RECEIVED' } : p
+                    ),
+                  },
+                };
+              });
               showToast('Goods received & batch updated');
             }}
             onDeleteDraftPo={poId => {
-              setPurchases(prev => prev.filter(p => p.id !== poId));
+              updateSaas(prev => {
+                const prevPos = prev.purchasesByBranch?.[activeTenant.branchId] ?? [];
+                return {
+                  ...prev,
+                  purchasesByBranch: {
+                    ...(prev.purchasesByBranch || {}),
+                    [activeTenant.branchId]: prevPos.filter(p => p.id !== poId),
+                  },
+                };
+              });
               showToast('Draft PO deleted');
             }}
             onSaveSupplier={(sup, isNew) => {
