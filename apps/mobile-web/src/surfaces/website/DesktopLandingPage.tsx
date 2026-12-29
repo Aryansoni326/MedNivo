@@ -1884,7 +1884,7 @@ export const DesktopLandingPage: React.FC<DesktopLandingPageProps> = ({
                     <span className="block whitespace-nowrap">{renderAnimatedWords(accentText, true)}</span>
                   </h1>
 
-                  <p className="max-w-lg mx-auto sm:mx-0 text-slate-700 font-medium line-clamp-2 drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)] sm:drop-shadow-none">
+                  <p className="max-w-lg mx-auto sm:mx-0 text-[16px] leading-[24px] text-slate-700 font-medium line-clamp-2 drop-shadow-[0_1px_1px_rgba(255,255,255,0.85)] sm:drop-shadow-none">
                     {audience === 'patient'
                       ? 'Check real-time stock at verified nearby pharmacies in seconds, reserve with a QR pass, and never waste a trip.'
                       : 'Receive live 3 km patient enquiries, confirm shelf stock in one tap, and grow 0% commission counter sales.'}
