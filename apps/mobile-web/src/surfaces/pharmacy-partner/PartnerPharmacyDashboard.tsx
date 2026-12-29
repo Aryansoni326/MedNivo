@@ -107,16 +107,35 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
   );
   const [showProfilePage, setShowProfilePage] = useState<boolean>(false);
   const [unlockedPortals, setUnlockedPortals] = useState<MedNivoPortalType[]>(() => {
+    const base = new Set<MedNivoPortalType>(['POS_SOFTWARE']);
     try {
+      const savedRaw = localStorage.getItem('mednivo_unlocked_portals_v1');
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw) as MedNivoPortalType[];
+        if (Array.isArray(parsed)) parsed.forEach(p => base.add(p));
+      }
       if (sessionStorage.getItem('mednivo_auto_unlock_owner') === '1') {
         sessionStorage.removeItem('mednivo_auto_unlock_owner');
-        return ['POS_SOFTWARE', 'OWNER_ADMIN'];
+        base.add('OWNER_ADMIN');
+        localStorage.setItem('mednivo_unlocked_portals_v1', JSON.stringify(Array.from(base)));
       }
     } catch {
       // ignore
     }
-    return ['POS_SOFTWARE'];
+    return Array.from(base);
   });
+
+  const updateUnlockedPortals = (updater: (prev: MedNivoPortalType[]) => MedNivoPortalType[]) => {
+    setUnlockedPortals(prev => {
+      const next = updater(prev);
+      try {
+        localStorage.setItem('mednivo_unlocked_portals_v1', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onPopState = () => {
@@ -936,7 +955,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
               // ignore
             }
           }
-          setUnlockedPortals(prev => (prev.includes(portal) ? prev : [...prev, portal]));
+          updateUnlockedPortals(prev => (prev.includes(portal) ? prev : [...prev, portal]));
           showToast(`Signed in to ${PORTAL_CREDENTIALS[portal].label}`);
         }}
         onRegisterPharmacy={handleRegisterNewPharmacy}
@@ -1095,7 +1114,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
               } catch {
                 // ignore
               }
-              setUnlockedPortals(prev =>
+              updateUnlockedPortals(prev =>
                 prev.includes('OWNER_ADMIN') ? prev : [...prev, 'OWNER_ADMIN']
               );
               navigatePortalRoute('OWNER_ADMIN');
@@ -1512,7 +1531,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
             onOpenVoiceAssistant={() => setIsVoiceModalOpen(true)}
             onSwitchToPosBilling={() => navigatePortalRoute('POS_SOFTWARE')}
             onLogout={() => {
-              setUnlockedPortals(prev => prev.filter(p => p !== 'OWNER_ADMIN'));
+              updateUnlockedPortals(prev => prev.filter(p => p !== 'OWNER_ADMIN'));
               showToast('Logged out of Owner Admin');
             }}
             onShowToast={showToast}
@@ -1538,7 +1557,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
               showToast(`Ticket ${tId} resolved`);
             }}
             onLogout={() => {
-              setUnlockedPortals(prev => prev.filter(p => p !== 'SUPER_STAFF_ADMIN'));
+              updateUnlockedPortals(prev => prev.filter(p => p !== 'SUPER_STAFF_ADMIN'));
               showToast('Logged out of Super Staff Admin');
             }}
             onShowToast={showToast}
@@ -1550,7 +1569,7 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
             invoices={invoices}
             consumerUsersCount={consumerUsersCount}
             onLogout={() => {
-              setUnlockedPortals(prev => prev.filter(p => p !== 'SUPER_ADMIN'));
+              updateUnlockedPortals(prev => prev.filter(p => p !== 'SUPER_ADMIN'));
               showToast('Logged out of Super Admin');
             }}
           />
