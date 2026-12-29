@@ -451,9 +451,9 @@ export const OwnerAdminPortal: React.FC<OwnerAdminPortalProps> = props => {
       </aside>
 
       {/* Main Content Area (Offset by fixed sidebar width on desktop) */}
-      <div className="flex-1 min-w-0 lg:pl-[17.5rem] space-y-5">
+      <div className="flex-1 min-w-0 lg:pl-[17.5rem]">
         {/* Mobile-only sidebar toggle */}
-        <div className="lg:hidden flex items-center justify-between">
+        <div className="lg:hidden flex items-center justify-between mb-4">
           <button
             type="button"
             onClick={() => setMobileSidebarOpen(true)}
