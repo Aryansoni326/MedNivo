@@ -38,6 +38,7 @@ import {
   StaffMemberRecord,
   StockReservationRecord,
   SupportTicketItem,
+  toIsoDateKey,
 } from './pharmaOsTypes';
 import {
   buildInitialCategories,
@@ -223,10 +224,10 @@ export const PartnerPharmacyDashboard: React.FC<PartnerPharmacyDashboardProps> =
           inv => inv.status !== 'CANCELLED'
         );
         const todaySales = branchInvoices
-          .filter(inv => !inv.date || inv.date.startsWith(todayStr))
+          .filter(inv => toIsoDateKey(inv.date) === todayStr)
           .reduce((s, inv) => s + inv.grandTotal, 0);
         const monthlySales = branchInvoices
-          .filter(inv => !inv.date || inv.date.startsWith(monthStr))
+          .filter(inv => toIsoDateKey(inv.date).startsWith(monthStr))
           .reduce((s, inv) => s + inv.grandTotal, 0);
         return {
           id: t.branchId,

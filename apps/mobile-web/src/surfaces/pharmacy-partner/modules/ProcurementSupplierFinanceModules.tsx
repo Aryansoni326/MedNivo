@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import * as XLSX from 'xlsx';
 import { mednivoApi } from '../../../api-client/mednivoApi';
 import {
   FileText,
@@ -28,6 +29,7 @@ import {
   SalesInvoiceRecord,
   SalesReturnRecord,
   StockReservationRecord,
+  toIsoDateKey,
 } from '../pharmaOsTypes';
 
 interface ProcurementSupplierFinanceModulesProps {
@@ -101,6 +103,32 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
   const [savedDistributors, setSavedDistributors] = useState<string[]>([]);
   const [distDropdownOpen, setDistDropdownOpen] = useState(false);
   const [selectedPoInvoice, setSelectedPoInvoice] = useState<PurchaseOrderRecord | null>(null);
+  const [poDraftItems, setPoDraftItems] = useState<
+    Array<{ id: string; medicineName: string; quantity: number; date: string }>
+  >([]);
+
+  const downloadPoExcel = (po: PurchaseOrderRecord) => {
+    const storeName = pharmacyProfile?.pharmacyName || 'Pharmacy Store';
+    const poItems =
+      po.items && po.items.length > 0
+        ? po.items
+        : [{ medicineName: po.medicineName, quantity: po.quantity, date: po.invoiceDate }];
+    const rows: Array<Array<string | number>> = [
+      [storeName, '', '', ''],
+      ['Purchase Order', po.poNumber, 'Distributor', po.supplierName],
+      ['Date', po.invoiceDate, 'Time', po.createdTime || new Date().toLocaleTimeString('en-IN', { hour12: false })],
+      [],
+      ['S.No', 'Medicine Name', 'Quantity', 'Order Date'],
+      ...poItems.map((it, idx) => [idx + 1, it.medicineName, it.quantity, it.date || po.invoiceDate]),
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws['!cols'] = [{ wch: 10 }, { wch: 32 }, { wch: 14 }, { wch: 18 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Purchase Order');
+    const safePharmacy = storeName.replace(/[^a-zA-Z0-9]+/g, '_');
+    XLSX.writeFile(wb, `${safePharmacy}_PO_${po.poNumber}.xlsx`);
+    onShowToast(`Downloaded Excel sheet for ${po.poNumber} (${storeName})`);
+  };
 
   useEffect(() => {
     if (!pharmacyId || pharmacyId === 'no_approved_pharmacy') return;
@@ -371,37 +399,71 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
           </button>
         </div>
 
-        {/* PANEL 1: CREATE PURCHASE ORDER */}
+        {/* PANEL 1: CREATE PURCHASE ORDER (Medicine Name, Quantity, Date -> Add Items -> Select Distributor at end) */}
         {purchaseCardTab === 'CREATE' && (
           <form
             onSubmit={e => {
               e.preventDefault();
-              if (!poForm.medicineName.trim()) {
-                onShowToast('Please enter Medicine Name.');
+              const finalItems =
+                poDraftItems.length > 0
+                  ? poDraftItems
+                  : poForm.medicineName.trim()
+                    ? [
+                        {
+                          id: `item_${Date.now()}`,
+                          medicineName: poForm.medicineName.trim(),
+                          quantity: Math.max(1, Number(poForm.quantity) || 1),
+                          date: poForm.invoiceDate,
+                        },
+                      ]
+                    : [];
+              if (finalItems.length === 0) {
+                onShowToast('Add at least one medicine with quantity and date.');
                 return;
               }
               const sup = suppliers.find(s => s.id === poForm.supplierId);
               const distributorName =
-                poForm.customSupplierName.trim() || sup?.companyName || 'Direct Pharma Distributor';
+                poForm.customSupplierName.trim() || sup?.companyName || '';
+              if (!distributorName) {
+                onShowToast('Please select or enter a Medicine Distributor.');
+                return;
+              }
+              const nowTime = new Date().toLocaleTimeString('en-IN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false,
+              });
+              const totalQty = finalItems.reduce((s, it) => s + it.quantity, 0);
+              const summaryName =
+                finalItems.length === 1
+                  ? finalItems[0].medicineName
+                  : `${finalItems[0].medicineName} + ${finalItems.length - 1} more`;
               const newPo: PurchaseOrderRecord = {
                 id: `po_${Date.now()}`,
                 poNumber: `PO-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`,
                 invoiceNumber: poForm.invoiceNumber,
-                invoiceDate: poForm.invoiceDate,
-                date: poForm.invoiceDate,
+                invoiceDate: finalItems[0].date || poForm.invoiceDate,
+                date: finalItems[0].date || poForm.invoiceDate,
                 supplierId: sup?.id || `sup_${Date.now()}`,
                 supplierName: distributorName,
-                medicineName: poForm.medicineName.trim(),
-                quantity: Number(poForm.quantity),
-                freeQuantity: Number(poForm.freeQuantity),
+                medicineName: summaryName,
+                quantity: totalQty,
+                freeQuantity: 0,
                 purchaseRate: Number(poForm.purchaseRate),
                 discountPct: Number(poForm.discountPct),
                 gstPct: Number(poForm.gstPct),
-                totalAmount: calcTotal,
+                totalAmount: totalQty * Number(poForm.purchaseRate),
                 batchNumber: poForm.batchNumber,
                 expiryDate: poForm.expiryDate,
                 paymentStatus: 'PENDING',
-                status: poForm.status,
+                status: 'ORDERED',
+                createdTime: nowTime,
+                items: finalItems.map(({ medicineName, quantity, date }) => ({
+                  medicineName,
+                  quantity,
+                  date,
+                })),
               };
               onCreatePurchase(newPo);
               if (!savedDistributors.some(d => d.toLowerCase() === distributorName.toLowerCase())) {
@@ -410,18 +472,30 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
               if (pharmacyId && pharmacyId !== 'no_approved_pharmacy') {
                 void mednivoApi.savePharmacyDistributor(pharmacyId, distributorName).catch(() => {});
               }
+              setPoDraftItems([]);
+              setPoForm(p => ({ ...p, medicineName: '', quantity: 30 }));
               setSelectedPoInvoice(newPo);
               setPurchaseCardTab('ORDERS');
-              onShowToast(`Purchase Order created for ${poForm.medicineName.trim()}`);
+              onShowToast(`Purchase Order ${newPo.poNumber} created for ${distributorName}`);
             }}
             className="p-5 rounded-3xl bg-white border border-purple-200 space-y-4 shadow-2xs"
           >
-            <h2 className="text-sm font-black text-slate-900">Create New Purchase Order</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="flex items-center justify-between">
               <div>
+                <h2 className="text-sm font-black text-slate-900">Create New Purchase Order</h2>
+                <p className="text-[11px] text-slate-500">
+                  1. Enter Medicine Name, Quantity &amp; Date → 2. Add medicines → 3. Select Distributor at the end
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-purple-50 border border-purple-200 text-purple-700 text-[10px] font-extrabold">
+                {poDraftItems.length} item(s) added
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-5">
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">Medicine Name *</label>
                 <input
-                  required
                   list="mednivo-po-meds"
                   placeholder="Enter or select medicine..."
                   value={poForm.medicineName}
@@ -434,8 +508,92 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
                   ))}
                 </datalist>
               </div>
-              <div className="relative">
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Medicine Distributor *</label>
+              <div className="sm:col-span-3">
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Quantity *</label>
+                <input
+                  type="number"
+                  min={1}
+                  value={poForm.quantity}
+                  onChange={e => setPoForm(p => ({ ...p, quantity: Number(e.target.value) || 1 }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">Date *</label>
+                <input
+                  type="date"
+                  value={poForm.invoiceDate}
+                  onChange={e => setPoForm(p => ({ ...p, invoiceDate: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const name = poForm.medicineName.trim();
+                    if (!name) {
+                      onShowToast('Enter a Medicine Name first');
+                      return;
+                    }
+                    setPoDraftItems(prev => [
+                      ...prev,
+                      {
+                        id: `po_item_${Date.now()}_${prev.length}`,
+                        medicineName: name,
+                        quantity: Math.max(1, Number(poForm.quantity) || 1),
+                        date: poForm.invoiceDate,
+                      },
+                    ]);
+                    setPoForm(p => ({ ...p, medicineName: '', quantity: 30 }));
+                  }}
+                  className="w-full px-3 py-2 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-800 border border-purple-300 text-xs font-extrabold cursor-pointer transition"
+                >
+                  + Add Medicine
+                </button>
+              </div>
+            </div>
+
+            {poDraftItems.length > 0 && (
+              <div className="rounded-2xl border border-purple-100 bg-[#FAF8FF] overflow-hidden">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-purple-50/70 text-[10px] uppercase text-slate-500 border-b border-purple-100">
+                    <tr>
+                      <th className="py-2 px-3">#</th>
+                      <th className="py-2 px-3">Medicine Name</th>
+                      <th className="py-2 px-3">Quantity</th>
+                      <th className="py-2 px-3">Date</th>
+                      <th className="py-2 px-3 text-right">Remove</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-purple-50">
+                    {poDraftItems.map((it, idx) => (
+                      <tr key={it.id}>
+                        <td className="py-2 px-3 font-bold text-slate-500">{idx + 1}</td>
+                        <td className="py-2 px-3 font-extrabold text-slate-900">{it.medicineName}</td>
+                        <td className="py-2 px-3 font-bold text-purple-700">{it.quantity}</td>
+                        <td className="py-2 px-3 text-slate-600">{it.date}</td>
+                        <td className="py-2 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setPoDraftItems(prev => prev.filter(x => x.id !== it.id))}
+                            className="text-rose-600 hover:text-rose-800 font-bold text-xs cursor-pointer"
+                          >
+                            Remove
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-purple-100 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-8 relative">
+                <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                  Select Medicine Distributor (at end) *
+                </label>
                 <input
                   required
                   placeholder="Type or select distributor..."
@@ -474,56 +632,14 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
                   );
                 })()}
               </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Quantity *</label>
-                <input type="number" min={1} required value={poForm.quantity} onChange={e => setPoForm(p => ({ ...p, quantity: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
+              <div className="sm:col-span-4">
+                <button
+                  type="submit"
+                  className="w-full px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-extrabold cursor-pointer transition shadow-xs"
+                >
+                  Create Purchase Order
+                </button>
               </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Free Qty</label>
-                <input type="number" min={0} value={poForm.freeQuantity} onChange={e => setPoForm(p => ({ ...p, freeQuantity: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Purchase Rate (₹)</label>
-                <input type="number" min={1} value={poForm.purchaseRate} onChange={e => setPoForm(p => ({ ...p, purchaseRate: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Discount %</label>
-                <input type="number" min={0} value={poForm.discountPct} onChange={e => setPoForm(p => ({ ...p, discountPct: Number(e.target.value) }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Batch Number</label>
-                <input value={poForm.batchNumber} onChange={e => setPoForm(p => ({ ...p, batchNumber: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Expiry Date</label>
-                <input type="date" value={poForm.expiryDate} onChange={e => setPoForm(p => ({ ...p, expiryDate: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Invoice No</label>
-                <input value={poForm.invoiceNumber} onChange={e => setPoForm(p => ({ ...p, invoiceNumber: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 font-mono text-xs font-bold" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">PO Date</label>
-                <input type="date" value={poForm.invoiceDate} onChange={e => setPoForm(p => ({ ...p, invoiceDate: e.target.value }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold" />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">Status</label>
-                <select value={poForm.status} onChange={e => setPoForm(p => ({ ...p, status: e.target.value as any }))} className="w-full px-3 py-2 rounded-xl bg-[#FAF8FF] border border-purple-200 text-xs font-bold">
-                  <option value="ORDERED">Ordered PO</option>
-                  <option value="DRAFT">Save as Draft</option>
-                </select>
-              </div>
-              <div className="flex items-end">
-                <div className="w-full px-3 py-2 rounded-xl bg-purple-50 text-purple-800 text-xs font-black flex items-center justify-between">
-                  <span>Est. Total:</span>
-                  <span>₹{calcTotal}</span>
-                </div>
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <button type="submit" className="px-5 py-2.5 rounded-xl bg-purple-600 text-white text-xs font-extrabold cursor-pointer">
-                + Submit Purchase Order
-              </button>
             </div>
           </form>
         )}
@@ -612,7 +728,10 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
                 {searchedPos.map(po => (
                   <div
                     key={po.id}
-                    onClick={() => setSelectedPoInvoice(po)}
+                    onClick={() => {
+                      setSelectedPoInvoice(po);
+                      downloadPoExcel(po);
+                    }}
                     className="p-4 rounded-2xl bg-[#FAF8FF] border border-purple-100 hover:border-purple-400 transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
                   >
                     <div>
@@ -620,10 +739,14 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
                         <span className="font-mono text-xs font-black text-purple-700">{po.poNumber}</span>
                         <span className="text-xs font-extrabold text-slate-900">{po.medicineName}</span>
                         <span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 text-[10px] font-extrabold">{po.status}</span>
-                        <span className="text-[10px] font-bold text-purple-600 underline">View Bill</span>
+                        <span className="text-[10px] font-bold text-purple-600 underline inline-flex items-center space-x-1">
+                          <Download className="w-3 h-3" />
+                          <span>Download Excel (.xlsx)</span>
+                        </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        {po.supplierName} • Date {po.invoiceDate || po.date} • Inv {po.invoiceNumber} • Qty {po.quantity} (+{po.freeQuantity} free) • Batch {po.batchNumber} • Total ₹{po.totalAmount}
+                        {po.supplierName} • Date {po.invoiceDate}
+                        {po.createdTime ? ` • Time ${po.createdTime}` : ''} • Total Qty {po.quantity}
                       </p>
                     </div>
                     <div className="flex items-center space-x-2 shrink-0" onClick={e => e.stopPropagation()}>
@@ -920,21 +1043,21 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
   // ---------------- VIEW 3: FINANCIAL & PAYMENT MANAGEMENT ----------------
   if (activeView === 'finance') {
     const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const monthStr = todayStr.slice(0, 7);
     const yearStr = todayStr.slice(0, 4);
     const weekAgoMs = now.getTime() - 7 * 24 * 60 * 60 * 1000;
 
     const validInvoices = invoices.filter(i => i.status !== 'CANCELLED');
     const filteredSalesInvoices = validInvoices.filter(inv => {
-      const d = inv.date || todayStr;
-      if (salesPeriod === 'TODAY') return d.startsWith(todayStr);
+      const dk = toIsoDateKey(inv.date);
+      if (salesPeriod === 'TODAY') return dk === todayStr;
       if (salesPeriod === 'WEEK') {
-        const t = new Date(d).getTime();
+        const t = new Date(dk).getTime();
         return Number.isFinite(t) ? t >= weekAgoMs : true;
       }
-      if (salesPeriod === 'MONTH') return d.startsWith(monthStr);
-      return d.startsWith(yearStr);
+      if (salesPeriod === 'MONTH') return dk.startsWith(monthStr);
+      return dk.startsWith(yearStr);
     });
     const totalSalesAmount = filteredSalesInvoices.reduce((s, i) => s + i.grandTotal, 0);
 
@@ -946,11 +1069,11 @@ export const ProcurementSupplierFinanceModules: React.FC<ProcurementSupplierFina
     const onlineTotal = onlineInvoices.reduce((s, i) => s + i.grandTotal, 0);
 
     const todayCashInvoices = validInvoices.filter(
-      i => i.paymentMode === 'CASH' && (!i.date || i.date.startsWith(todayStr))
+      i => i.paymentMode === 'CASH' && toIsoDateKey(i.date) === todayStr
     );
     const todayCashTotal = todayCashInvoices.reduce((s, i) => s + i.grandTotal, 0);
 
-    const todayExpenses = expenses.filter(e => !e.date || e.date.startsWith(todayStr));
+    const todayExpenses = expenses.filter(e => toIsoDateKey(e.date) === todayStr);
     const todayExpenseTotal = todayExpenses.reduce((s, e) => s + e.amount, 0);
 
     return (

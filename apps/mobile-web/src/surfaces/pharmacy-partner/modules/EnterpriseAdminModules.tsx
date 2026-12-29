@@ -28,6 +28,7 @@ import { SupportedLanguage } from '@mednivo/types';
 import {
   AuditLogEntry,
   FranchiseRequestItem,
+  toIsoDateKey,
   PharmaModuleId,
   PharmaNotificationItem,
   PharmaSettingsState,
@@ -679,14 +680,14 @@ export const EnterpriseAdminModules: React.FC<EnterpriseAdminModulesProps> = ({
     const validInvoices = invoices.filter(i => i.status !== 'CANCELLED');
     const branchFilteredSales = validInvoices
       .filter(inv => {
-        const d = inv.date || todayStr;
-        if (branchSalesPeriod === 'TODAY') return d.startsWith(todayStr);
+        const dk = toIsoDateKey(inv.date);
+        if (branchSalesPeriod === 'TODAY') return dk === todayStr;
         if (branchSalesPeriod === 'WEEK') {
-          const t = new Date(d).getTime();
+          const t = new Date(dk).getTime();
           return Number.isFinite(t) ? t >= weekAgoMs : true;
         }
-        if (branchSalesPeriod === 'MONTH') return d.startsWith(monthStr);
-        return d.startsWith(yearStr);
+        if (branchSalesPeriod === 'MONTH') return dk.startsWith(monthStr);
+        return dk.startsWith(yearStr);
       })
       .reduce((s, i) => s + i.grandTotal, 0);
 

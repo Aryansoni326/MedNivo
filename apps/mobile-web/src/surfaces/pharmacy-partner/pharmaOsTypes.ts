@@ -244,6 +244,28 @@ export interface PurchaseOrderRecord {
   paymentStatus: 'PAID' | 'PENDING' | 'PARTIAL';
   status: 'DRAFT' | 'ORDERED' | 'RECEIVED' | 'CANCELLED';
   creditNoteAmount?: number;
+  createdTime?: string;
+  items?: Array<{ medicineName: string; quantity: number; date: string }>;
+}
+
+export function toIsoDateKey(raw?: string): string {
+  const now = new Date();
+  const fallback = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (!raw || !raw.trim()) return fallback;
+  const datePart = raw.split('•')[0].trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(datePart)) {
+    return datePart.slice(0, 10);
+  }
+  const slashMatch = datePart.match(/^(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{4})$/);
+  if (slashMatch) {
+    const [, dd, mm, yyyy] = slashMatch;
+    return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  }
+  const parsed = new Date(datePart);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+  }
+  return fallback;
 }
 
 export interface PharmaPrescriptionRecord {
