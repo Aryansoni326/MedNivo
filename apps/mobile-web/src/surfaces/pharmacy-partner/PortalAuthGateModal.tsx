@@ -47,7 +47,7 @@ export const PORTAL_CREDENTIALS: Record<
     subtitle: 'Pharmacy Approvals, Encrypted Profile Ops & Omni-Channel Support Desk',
     usernames: ['MedNivo SuperStaff Admin', 'MedNivo SuperStaffAdmin', 'superstaff'],
     defaultUser: 'MedNivo SuperStaff Admin',
-    defaultPass: 'MedNivo@123',
+    defaultPass: 'MedNivo@Staff2027',
     audience: 'MedNivo Operations Team',
   },
   SUPER_ADMIN: {
@@ -56,7 +56,7 @@ export const PORTAL_CREDENTIALS: Record<
     subtitle: 'Founder Executive Console • Open/Closed Pharmacies, Users & Live Revenue',
     usernames: ['MedNivo Super Admin', 'MedNivo SuperAdmin', 'superadmin'],
     defaultUser: 'MedNivo Super Admin',
-    defaultPass: 'MedNivo@123',
+    defaultPass: 'MedNivo@1030',
     audience: 'MedNivo Founder Only',
   },
 };
