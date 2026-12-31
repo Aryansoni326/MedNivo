@@ -180,14 +180,7 @@ export const DesktopAuthPage: React.FC<DesktopAuthPageProps> = ({
           />
         </div>
 
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          aria-label="Toggle theme"
-          className="w-9 h-9 rounded-xl bg-white dark:bg-[#120F1D] border border-purple-200 dark:border-[#2E254B] text-purple-600 dark:text-purple-300 flex items-center justify-center"
-        >
-          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
+        <div className="w-9" aria-hidden="true" />
       </header>
 
       {/* Center Auth Card */}
