@@ -45,18 +45,25 @@ class MedNivoApiClient {
       headers['Authorization'] = `Bearer ${this.accessToken}`;
     }
 
-    const retryDelays = [350, 850, 1600];
+    const baseUrl = getApiBaseUrl();
+    const isLocalhost = baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1');
+    const requestTimeoutMs = isLocalhost ? 15000 : 45000;
+    const retryDelays = isLocalhost ? [500, 1200] : [1500, 3500];
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
       const controller = new AbortController();
+      let timedOut = false;
       const timeoutId =
         typeof window !== 'undefined'
-          ? window.setTimeout(() => controller.abort(), 12000)
+          ? window.setTimeout(() => {
+              timedOut = true;
+              controller.abort();
+            }, requestTimeoutMs)
           : null;
 
       try {
-        const res = await fetch(`${getApiBaseUrl()}${path}`, {
+        const res = await fetch(`${baseUrl}${path}`, {
           ...init,
           headers,
           signal: init.signal ?? controller.signal,
@@ -80,21 +87,34 @@ class MedNivoApiClient {
         return data as T;
       } catch (err: any) {
         if (timeoutId !== null) window.clearTimeout(timeoutId);
-        const isNetworkOrAbort =
+        const rawMsg = String(err?.message || '').toLowerCase();
+        const isAbort = err?.name === 'AbortError' || rawMsg.includes('aborted');
+        const isNetwork =
           err?.name === 'TypeError' ||
-          err?.name === 'AbortError' ||
-          String(err?.message || '').toLowerCase().includes('failed to fetch');
+          rawMsg.includes('failed to fetch') ||
+          rawMsg.includes('networkerror');
 
-        if (isNetworkOrAbort && attempt < retryDelays.length) {
-          lastError = err instanceof Error ? err : new Error(String(err));
+        if ((isNetwork || isAbort || timedOut) && attempt < retryDelays.length) {
+          lastError = timedOut || isAbort
+            ? new Error('Server is waking up from sleep. Please wait a moment and try again.')
+            : err instanceof Error
+              ? err
+              : new Error(String(err));
           await new Promise(r => setTimeout(r, retryDelays[attempt]));
           continue;
+        }
+
+        if (timedOut || isAbort) {
+          throw new Error('Server is waking up from sleep and timed out. Please try again in a few seconds.');
+        }
+        if (isNetwork) {
+          throw new Error('Unable to reach MedNivo server. Please check your internet connection or try again in a few seconds.');
         }
         throw err;
       }
     }
 
-    throw lastError || new Error('Failed to fetch');
+    throw lastError || new Error('Unable to reach MedNivo server. Please try again.');
   }
 
   health() {
@@ -220,31 +240,55 @@ class MedNivoApiClient {
 
   private saasListeners = new Set<() => void>();
   private saasEventSource: EventSource | null = null;
+  private sseReconnectTimer: number | null = null;
+
+  private openSaasEventSource() {
+    if (typeof EventSource === 'undefined' || this.saasEventSource || this.saasListeners.size === 0) {
+      return;
+    }
+    const source = new EventSource(`${getApiBaseUrl()}/events/saas`);
+    const notifyAll = () => {
+      this.saasListeners.forEach(cb => {
+        try {
+          cb();
+        } catch {
+          // ignore listener error
+        }
+      });
+    };
+    source.addEventListener('saas_state_updated', notifyAll);
+    source.addEventListener('inventory_changed', notifyAll);
+    source.addEventListener('reservation_changed', notifyAll);
+    source.onerror = () => {
+      source.close();
+      if (this.saasEventSource === source) {
+        this.saasEventSource = null;
+      }
+      if (this.saasListeners.size > 0 && typeof window !== 'undefined' && this.sseReconnectTimer === null) {
+        this.sseReconnectTimer = window.setTimeout(() => {
+          this.sseReconnectTimer = null;
+          this.openSaasEventSource();
+        }, 30000);
+      }
+    };
+    this.saasEventSource = source;
+  }
 
   subscribeSaasEvents(onUpdate: () => void): () => void {
     if (typeof EventSource === 'undefined') return () => {};
     this.saasListeners.add(onUpdate);
-    if (!this.saasEventSource) {
-      const source = new EventSource(`${getApiBaseUrl()}/events/saas`);
-      const notifyAll = () => {
-        this.saasListeners.forEach(cb => {
-          try {
-            cb();
-          } catch {
-            // ignore listener error
-          }
-        });
-      };
-      source.addEventListener('saas_state_updated', notifyAll);
-      source.addEventListener('inventory_changed', notifyAll);
-      source.addEventListener('reservation_changed', notifyAll);
-      this.saasEventSource = source;
-    }
+    this.openSaasEventSource();
     return () => {
       this.saasListeners.delete(onUpdate);
-      if (this.saasListeners.size === 0 && this.saasEventSource) {
-        this.saasEventSource.close();
-        this.saasEventSource = null;
+      if (this.saasListeners.size === 0) {
+        if (this.sseReconnectTimer !== null && typeof window !== 'undefined') {
+          window.clearTimeout(this.sseReconnectTimer);
+          this.sseReconnectTimer = null;
+        }
+        if (this.saasEventSource) {
+          this.saasEventSource.close();
+          this.saasEventSource = null;
+        }
       }
     };
   }
