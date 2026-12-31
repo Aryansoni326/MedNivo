@@ -27,6 +27,8 @@ export interface ApiAuthTokens {
 
 class MedNivoApiClient {
   private accessToken: string | null = null;
+  private isServerWarm = false;
+  private warmupPromise: Promise<boolean> | null = null;
 
   setAccessToken(token: string | null) {
     this.accessToken = token;
@@ -34,6 +36,26 @@ class MedNivoApiClient {
 
   getAccessToken(): string | null {
     return this.accessToken;
+  }
+
+  async ensureWarm(): Promise<boolean> {
+    if (this.isServerWarm) return true;
+    if (this.warmupPromise) return this.warmupPromise;
+    if (typeof window === 'undefined') return true;
+    this.warmupPromise = fetch(`${getApiBaseUrl()}/health`, { method: 'GET' })
+      .then(r => {
+        if (r.ok) {
+          this.isServerWarm = true;
+          this.openSaasEventSource();
+          return true;
+        }
+        return false;
+      })
+      .catch(() => false)
+      .finally(() => {
+        this.warmupPromise = null;
+      });
+    return this.warmupPromise;
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -48,7 +70,7 @@ class MedNivoApiClient {
     const baseUrl = getApiBaseUrl();
     const isLocalhost = baseUrl.includes('localhost') || baseUrl.includes('127.0.0.1');
     const requestTimeoutMs = isLocalhost ? 15000 : 45000;
-    const retryDelays = isLocalhost ? [500, 1200] : [1500, 3500];
+    const retryDelays = isLocalhost ? [500, 1200] : [1000, 2500, 4500];
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
@@ -84,6 +106,8 @@ class MedNivoApiClient {
           }
           throw err;
         }
+        this.isServerWarm = true;
+        this.openSaasEventSource();
         return data as T;
       } catch (err: any) {
         if (timeoutId !== null) window.clearTimeout(timeoutId);
@@ -243,7 +267,12 @@ class MedNivoApiClient {
   private sseReconnectTimer: number | null = null;
 
   private openSaasEventSource() {
-    if (typeof EventSource === 'undefined' || this.saasEventSource || this.saasListeners.size === 0) {
+    if (
+      typeof EventSource === 'undefined' ||
+      !this.isServerWarm ||
+      this.saasEventSource ||
+      this.saasListeners.size === 0
+    ) {
       return;
     }
     const source = new EventSource(`${getApiBaseUrl()}/events/saas`);
@@ -730,5 +759,5 @@ export const mednivoApi = new MedNivoApiClient();
 
 // Proactively wake up the API server & PostgreSQL pool on page load to eliminate first-login latency
 if (typeof window !== 'undefined') {
-  void fetch(`${getApiBaseUrl()}/health`, { method: 'GET' }).catch(() => {});
+  void mednivoApi.ensureWarm();
 }

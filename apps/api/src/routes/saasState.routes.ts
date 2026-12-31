@@ -3,6 +3,9 @@ import { prisma, withDbRetry } from '../lib/prisma.ts';
 import { sseHub } from '../lib/sseHub.ts';
 
 const SAAS_STATE_KEY = 'mednivo_unified_saas_db_v2';
+let cachedSaasState: Record<string, any> | null = null;
+let cachedAtMs = 0;
+const SAAS_CACHE_TTL_MS = 30_000;
 
 function mergeById(primary: any[] = [], secondary: any[] = []): any[] {
   const map = new Map<string, any>();
@@ -71,6 +74,9 @@ function mergeInvoicesByBranch(
 
 export async function registerSaasStateRoutes(app: FastifyInstance) {
   app.get('/api/saas-state', async (_request, reply) => {
+    if (cachedSaasState && Date.now() - cachedAtMs < SAAS_CACHE_TTL_MS) {
+      return reply.status(200).send(cachedSaasState);
+    }
     const record = await withDbRetry(() =>
       prisma.platformState.findUnique({
         where: { key: SAAS_STATE_KEY },
@@ -79,6 +85,8 @@ export async function registerSaasStateRoutes(app: FastifyInstance) {
     if (!record) {
       return reply.status(200).send({ empty: true });
     }
+    cachedSaasState = record.value as Record<string, any>;
+    cachedAtMs = Date.now();
     return reply.status(200).send(record.value);
   });
 
@@ -132,6 +140,9 @@ export async function registerSaasStateRoutes(app: FastifyInstance) {
         create: { key: SAAS_STATE_KEY, value: merged },
       })
     );
+
+    cachedSaasState = merged;
+    cachedAtMs = Date.now();
 
     sseHub.publish('saas:global', 'saas_state_updated', {
       updatedAt: merged.updatedAt || new Date().toISOString(),
